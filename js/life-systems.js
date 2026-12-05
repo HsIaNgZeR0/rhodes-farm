@@ -18,9 +18,13 @@ export function installLifeSystems(G, UI) {
   G.inventoryBatch=fn=>{G.inventoryBatchDepth=(G.inventoryBatchDepth||0)+1;try{return fn();}finally{if(!--G.inventoryBatchDepth)UI.hotbar();}};
   // 動森：倉庫整疊收納、同類歸位與擴建；工具保留在口袋。
   G.storageCount=id=>S().storage?.[id]||0;
-  G.salePrice=id=>Math.round((ITEMS[id]?.sell||0)*(1+(ITEMS[id]?.type==='fish'?G.perk('fish','trade'):0)));
-  G.craftCount=id=>G.count(id)+G.storageCount(id);
-  G.consumeSupplies=(id,n)=>{const fromBag=Math.min(G.count(id),n);if(fromBag)G.removeItem(id,fromBag);const rest=n-fromBag;if(rest){S().storage[id]-=rest;if(!S().storage[id])delete S().storage[id];}};
+  G.salePrice=id=>id==='ori_future'?G.turnipPrice():Math.round((ITEMS[id]?.sell||0)*(1+(ITEMS[id]?.type==='fish'?G.perk('fish','trade'):0)));
+  // 品質作物（_q1/_q2）一併計入；扣除時先口袋後倉庫、先一般品質
+  G.craftCount=id=>G.variants(id).reduce((a,x)=>a+G.count(x)+G.storageCount(x),0);
+  G.consumeSupplies=(id,n)=>{
+    for(const x of G.variants(id)){const k=Math.min(G.count(x),n);if(k){G.removeItem(x,k);n-=k;}}
+    for(const x of G.variants(id)){const k=Math.min(G.storageCount(x),n);if(k){S().storage[x]-=k;n-=k;if(!S().storage[x])delete S().storage[x];}}
+  };
   G.store=(id,n=Infinity)=>{
     if(n!==Infinity&&(!Number.isInteger(n)||n<=0))return false;
     if(!ITEMS[id]||ITEMS[id].type==='tool')return false;

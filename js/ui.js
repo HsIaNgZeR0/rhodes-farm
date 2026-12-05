@@ -299,7 +299,7 @@ function setupWheelDrag() {
 }
 
 // ───────── 商店／商人／製造站共用版面（二遊商店式：分類→卡片格→右側詳細與數量） ─────────
-const TYPE_CAT = { seed: '種子', crop: '食材', meat: '食材', fish: '食材', food: '料理', feed: '畜牧', animal: '畜牧', machine: '設施', place: '設施', scout: '設施', decor: '家具', gift: '家具', tool: '工具', mat: '材料', sapling: '種子', fert: '種子', artisan: '加工品' };
+const TYPE_CAT = { seed: '種子', crop: '食材', meat: '食材', fish: '食材', food: '料理', feed: '畜牧', animal: '畜牧', machine: '設施', place: '設施', scout: '設施', decor: '家具', gift: '家具', tool: '工具', mat: '材料', sapling: '種子', fert: '種子', artisan: '加工品', future: '期貨' };
 const catName = id => TYPE_CAT[G.ITEMS[id]?.type] || '其他';
 const CAT_ORDER = ['收購', '種子', '料理', '食材', '加工品', '畜牧', '設施', '家具', '工具', '材料', '配方', '鍛造', '其他'];
 const price0 = p => Math.round(p * (S().relics.includes('r_trade') ? .9 : 1)); // 貿易遺物打九折（與 G.buy 相同）
@@ -342,7 +342,7 @@ function pickHtml(scope, filter, tag, detail, opts = {}) {
     detail: st => dHead(sl.id, `${catName(sl.id)}・持有 ${sl.n}`) + detail(sl, i, st) }));
   return list.length ? storeHtml(scope, list, opts) : `<p class="muted">${opts.empty || '口袋裡沒有合適的物品。'}</p>`;
 }
-const reqHtml = s => `<div class="list">${s.requests.filter(q => !q.done).map(q => { const n = G.NPCS.find(x => x.id === q.npc); return `<div class="li"><img class="av" src="assets/avatar/${n.char}.png" alt=""><div class="grow"><b>${esc(n.name)}</b>：需要 ${icon(q.item, 'sm')}${esc(G.ITEMS[q.item].name)} ×${q.n} <span class="muted">（持有 ${G.count(q.item)}）</span><small class="muted">報酬 ${q.reward} 龍門幣・信賴 +6%・期限到第 ${q.until} 天</small></div></div>`; }).join('') || '<p class="muted">目前沒有委託。明天再來看看吧。</p>'}</div><p class="muted">備齊物品後，直接找委託人交談即可交付。</p>`;
+const reqHtml = s => `<div class="list">${s.requests.filter(q => !q.done).map(q => { const n = G.NPCS.find(x => x.id === q.npc); return `<div class="li"><img class="av" src="assets/avatar/${n.char}.png" alt=""><div class="grow"><b>${esc(n.name)}</b>：需要 ${icon(q.item, 'sm')}${esc(G.ITEMS[q.item].name)} ×${q.n} <span class="muted">（持有 ${G.countAny(q.item)}）</span><small class="muted">報酬 ${q.reward} 龍門幣・信賴 +6%・期限到第 ${q.until} 天</small></div></div>`; }).join('') || '<p class="muted">目前沒有委託。明天再來看看吧。</p>'}</div><p class="muted">備齊物品後，直接找委託人交談即可交付。</p>`;
 function panel(title, body, cls = '') {
   return `<div class="panel ${cls}"><header><h2>${title}</h2><button class="x" data-act="close" aria-label="關閉">✕</button></header><div class="body">${body}</div></div>`;
 }
@@ -447,13 +447,25 @@ function render() {
       }), { only: '可製造' })}`, 'wide');
       break;
     case 'shop': {
-      if (ui.tab !== 'sell') ui.tab = 'buy';
-      const tabs = `<nav class="tabs">${[['buy', '購買'], ['sell', '出售']].map(([k, n]) => `<button class="${ui.tab === k ? 'on' : ''}" data-act="tab" data-t="${k}">${n}</button>`).join('')}<span class="grow"></span>${gold(s.money)}</nav>`;
+      if (ui.tab !== 'sell' && ui.tab !== 'future') ui.tab = 'buy';
+      const tabs = `<nav class="tabs">${[['buy', '購買'], ['sell', '出售'], ['future', '期貨']].map(([k, n]) => `<button class="${ui.tab === k ? 'on' : ''}" data-act="tab" data-t="${k}">${n}</button>`).join('')}<span class="grow"></span>${gold(s.money)}</nav>`;
       let b = '';
       if (ui.tab === 'buy') {
         const list = [...G.SHOP.map(e => buyEntry('shop', e.id, G.priceOf(e.id), 'buy', s.day < e.unlock ? { lock: `第 ${e.unlock} 天`, lockText: `第 ${e.unlock} 天開始販售。` } : {})),
           ...G.FURNITURE.filter(id => !G.SHOP.some(e => e.id === id)).map(id => buyEntry('shop', id, G.priceOf(id), 'buy'))];
         b = storeHtml('shop', list, { only: '買得起' }) + `<p class="muted">家具擺在空地上可以提高舒適度（目前 ${G.comfort()}），用十字鎬收回。工具升級請到市集「年的鍛造鋪」，更多種子在「調香師的花圃」。</p>`;
+      } else if (ui.tab === 'future') {
+        // 動森大頭菜：週日上午買進，週一～週六看行情賣出
+        const t = G.turnipSync(), slot = G.turnipSlot(), now = G.turnipPrice(), have = G.count('ori_future');
+        const days = ['一', '二', '三', '四', '五', '六'];
+        const cells = t.prices.map((p, i) => { const known = slot >= 0 && i <= slot; return `<div class="tp${i === slot ? ' now' : ''}"><small>週${days[i >> 1]}${i & 1 ? '下午' : '上午'}</small><b>${known ? p : '？'}</b>${known ? `<i style="height:${Math.min(100, p / 4)}%"></i>` : ''}</div>`; }).join('');
+        const canBuy = G.turnipCanBuy(), bundle = G.TURNIP_BUNDLE, cost = t.buy * bundle;
+        b = `<div class="turnip"><p>本週買進價：<b>${t.buy}</b> 龍門幣／份${t.bought ? `　已買 ${t.bought} 份（花費 ${t.spent}）` : ''}</p>
+          <p>現在收購價：<b class="${now > t.buy ? 'up' : 'down'}">${slot < 0 ? '週日不收購' : now}</b>　持有 ${have} 份${have && now ? `（可換 ${now * have} 龍門幣）` : ''}</p>
+          <div class="tchart">${cells}</div>
+          <div class="row">${[1, 5, 10].map(k => `<button ${canBuy && s.money >= cost * k ? '' : 'disabled'} data-act="turnipbuy" data-n="${k}">買 ${bundle * k} 份（${cost * k}）</button>`).join('')}
+          <button class="primary" ${have && now ? '' : 'disabled'} data-act="turnipsell">全部賣出</button></div>
+          <p class="muted">週日 12:00 前販售，每 ${bundle} 份一組；週一到週六每天上午、下午各換一次價格，走勢有波動、遞減、小高峰、大高峰四種。下週日沒賣掉就會過期。期貨不能放進出貨箱。</p></div>`;
       } else b = sellHtml('shopsell', sl => G.ITEMS[sl.id].sell ? G.salePrice(sl.id) : 0, 'sellone', '也可以放進出貨箱，隔天結算（價格相同）。');
       h = panel('雜貨店 · 傑西卡代管', tabs + b, 'wide');
       break;
@@ -472,7 +484,7 @@ function render() {
       else if (bt === 'req') b = reqHtml(s);
       else {
         const doneN = G.BUNDLES.filter(x => G.bundleState(x.id).done).length;
-        b = `<p class="muted">羅德島各部門的長期補給需求。把東西交到委託板上（可以分次交），交齊一整組就能領到設施或遺物。全部完成（${doneN}/${G.BUNDLES.length}）還有特別獎勵「紀念」。</p><div class="list">${G.BUNDLES.map(x => { const st = G.bundleState(x.id); return `<div class="li bundle ${st.done ? 'dim' : ''}"><div class="grow"><b>${esc(x.name)}</b> ${st.done ? '<span class="tag">已完成</span>' : ''}<small class="muted">獎勵：${esc(x.text)}</small><div class="needs">${x.need.map(([id, n], idx) => { const got = st.got[id] || 0, full = got >= n; return `<button class="need ${full ? 'ok' : G.count(id) ? 'can' : 'no'}" ${full || !G.count(id) ? 'disabled' : ''} data-act="bgive" data-id="${x.id}" data-i="${idx}" title="${full ? '已交齊' : '點擊交付'}">${icon(id, 'sm')}${esc(G.ITEMS[id].name)} ${got}/${n}</button>`; }).join('')}</div></div></div>`; }).join('')}</div>`;
+        b = `<p class="muted">羅德島各部門的長期補給需求。把東西交到委託板上（可以分次交），交齊一整組就能領到設施或遺物。全部完成（${doneN}/${G.BUNDLES.length}）還有特別獎勵「紀念」。</p><div class="list">${G.BUNDLES.map(x => { const st = G.bundleState(x.id); return `<div class="li bundle ${st.done ? 'dim' : ''}"><div class="grow"><b>${esc(x.name)}</b> ${st.done ? '<span class="tag">已完成</span>' : ''}<small class="muted">獎勵：${esc(x.text)}</small><div class="needs">${x.need.map(([id, n], idx) => { const got = st.got[id] || 0, full = got >= n; return `<button class="need ${full ? 'ok' : G.countAny(id) ? 'can' : 'no'}" ${full || !G.countAny(id) ? 'disabled' : ''} data-act="bgive" data-id="${x.id}" data-i="${idx}" title="${full ? '已交齊' : '點擊交付'}">${icon(id, 'sm')}${esc(G.ITEMS[id].name)} ${got}/${n}</button>`; }).join('')}</div></div></div>`; }).join('')}</div>`;
       }
       h = panel('委託板', tabs + b, bt !== 'req' ? 'wide' : 'narrow');
       break;
@@ -511,7 +523,7 @@ function render() {
       let body;
       if (ui.giftMode) body = `<p class="muted">選擇要送給${esc(d.name)}的禮物（每天一次）：</p>${pickHtml('gift', sl => G.ITEMS[sl.id].type !== 'tool', sl => `×${sl.n}`, (sl, i) => `<button class="primary wide" data-act="gift" data-i="${i}">送給${esc(d.name)}</button>`)}<div class="row"><button data-act="nogift">算了</button></div>`;
       else body = `<p class="say">${esc(t.text)}</p>${(t.msgs || []).map(x => `<p class="reward">★ ${esc(x)}</p>`).join('')}
-        <div class="row">${r.gift !== s.day ? '<button data-act="giftmode">送禮</button>' : ''}${q ? `<button ${G.count(q.item) >= q.n ? '' : 'disabled'} data-act="deliver">交付委託（${esc(G.ITEMS[q.item].name)} ${G.count(q.item)}/${q.n}）</button>` : ''}${d.shop ? '<button data-act="open" data-n="shop">看看商品</button>' : ''}${d.m ? (G.merchantOpen(d) ? '<button class="primary" data-act="tomerchant">看看商品</button>' : '') : ''}${d.id === 'kaltsit' ? '<button data-act="open" data-n="clinic">接受治療</button>' : ''}${!d.shop && !d.m && d.id !== 'kaltsit' ? `<button data-act="toassign">派駐${s.assign[d.id] ? '（' + esc(G.STATIONS[s.assign[d.id]].name) + '）' : ''}</button>` : ''}<button data-act="more">聊聊</button><button class="primary" data-act="close">再見</button></div>`;
+        <div class="row">${r.gift !== s.day ? '<button data-act="giftmode">送禮</button>' : ''}${q ? `<button ${G.countAny(q.item) >= q.n ? '' : 'disabled'} data-act="deliver">交付委託（${esc(G.ITEMS[q.item].name)} ${G.countAny(q.item)}/${q.n}）</button>` : ''}${d.shop ? '<button data-act="open" data-n="shop">看看商品</button>' : ''}${d.m ? (G.merchantOpen(d) ? '<button class="primary" data-act="tomerchant">看看商品</button>' : '') : ''}${d.id === 'kaltsit' ? '<button data-act="open" data-n="clinic">接受治療</button>' : ''}${!d.shop && !d.m && d.id !== 'kaltsit' ? `<button data-act="toassign">派駐${s.assign[d.id] ? '（' + esc(G.STATIONS[s.assign[d.id]].name) + '）' : ''}</button>` : ''}<button data-act="more">聊聊</button><button class="primary" data-act="close">再見</button></div>`;
       h = `<div class="panel talk"><div class="who"><img src="assets/avatar/${d.char}.png" alt=""><b>${esc(d.name)}</b><div class="trust"><i style="width:${r.trust / 2}%"></i></div><small>信賴 ${r.trust}%</small></div><div class="body">${body}</div></div>`;
       break;
     }
@@ -659,7 +671,9 @@ function onModalClick(e) {
     case 'backtalk': { const a = openArg; UI.close(); UI.open('talk', a); return; }
     case 'assign': ui.assignMsg = G.assignTo(b.dataset.id, b.dataset.st || null); break;
     case 'buy': G.buy(b.dataset.id, +b.dataset.n); break;
-    case 'sellone': G.sellSlot(i, 1); break;
+    case 'turnipbuy': G.buyTurnip(+b.dataset.n); break;
+    case 'turnipsell': { while (G.count('ori_future') && G.turnipPrice()) { const j = S().inv.findIndex(x => x && x.id === 'ori_future'); G.sellSlot(j, 999); } break; }
+    case 'sellone': G.sellSlot(i, +b.dataset.n || 1); break;
     case 'up': G.upgrade(b.dataset.t); G.npcs; UI.hotbar(); break;
     case 'ship': G.ship(i, !e.shiftKey); break;
     case 'shipn': { const n = +b.dataset.n, sl = s.inv[i]; if (!sl) break; if (n >= sl.n) G.ship(i, true); else for (let k = 0; k < n; k++) G.ship(i, false); break; }

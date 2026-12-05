@@ -4,7 +4,7 @@ import { FOOD_BUFFS } from './life-data.js';
 const catalog = new Map(), seasons = ['春', '夏', '秋', '冬'];
 const regions = { grass: '草原', farm: '農田', forest: '森林', sand: '礦區', beach: '海灘', any: '各地草地' };
 export const RARITIES = ['常見', '少見', '稀有', '珍稀', '傳說'];
-export const TYPES = { tool:'工具',seed:'種苗',crop:'食材',meat:'肉類',mat:'材料',food:'料理／補給',place:'灌溉',machine:'設施',decor:'家具',animal:'畜養動物',fish:'漁獲',bug:'蟲類',relic:'遺物',permit:'開採資格',scout:'偵察',feed:'飼料',box:'盲盒',gift:'禮物',bait:'魚餌',tackle:'釣具',sapling:'樹苗',fert:'肥料',artisan:'加工品' };
+export const TYPES = { tool:'工具',seed:'種苗',crop:'食材',meat:'肉類',mat:'材料',food:'料理／補給',place:'灌溉',machine:'設施',decor:'家具',animal:'畜養動物',fish:'漁獲',bug:'蟲類',relic:'遺物',permit:'開採資格',scout:'偵察',feed:'飼料',box:'盲盒',gift:'禮物',bait:'魚餌',tackle:'釣具',sapling:'樹苗',fert:'肥料',artisan:'加工品',future:'期貨' };
 function build() {
   const source = new Map(Object.keys(D.ITEMS).map(id => [id, new Set()]));
   const add = (id, text) => source.get(id)?.add(text);
@@ -44,6 +44,7 @@ function build() {
     if (it.type === 'artisan') add(id, `${id.startsWith('drink_') ? '發酵槽放入' : '保存罐放入'}${D.ITEMS[it.from].name}`);
   }
   for (const r of D.MUSEUM_REWARDS) if (r.item) add(r.item[0], `羅德島資料室收藏 ${r.n} 件獎勵`);
+  add('ori_future','週日 12:00 前在雜貨店「期貨」分頁購買'); add('ori_future_x','源石錠期貨放超過一週');
   add('shard','向流星許願，隔天到海灘採集'); add('box','完成當日全部目標'); add('f_odd','目前版本尚未開放取得途徑');
   for(const [id,it]of Object.entries(D.ITEMS)) {
     const bug=D.BUGS.find(x=>x.id===id), fish=[...D.FISH,...D.SEA_FISH].find(x=>x.id===id);

@@ -439,3 +439,11 @@ button.need:disabled{cursor:default}
 .grid.museum .slot .n{color:var(--acc)}
 .grid.museum .slot:not(.can){cursor:default}
 @media(max-width:700px){.grid.museum{grid-template-columns:repeat(6,1fr)}}
+/* 源石錠期貨行情 */
+.turnip p { margin: 4px 0; }
+.turnip .up { color: #2e9e5a; } .turnip .down { color: #c0392b; }
+.tchart { display: grid; grid-template-columns: repeat(12, 1fr); gap: 4px; margin: 8px 0; }
+.tchart .tp { position: relative; height: 96px; border-radius: 6px; background: #00000014; display: flex; flex-direction: column; align-items: center; justify-content: space-between; padding: 3px 0; overflow: hidden; font-size: 11px; }
+.tchart .tp b, .tchart .tp small { position: relative; z-index: 1; }
+.tchart .tp i { position: absolute; left: 0; right: 0; bottom: 0; background: #f4c43080; }
+.tchart .tp.now { outline: 2px solid #f4c430; }

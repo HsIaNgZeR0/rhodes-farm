@@ -140,6 +140,14 @@ G.removeItem = (id, n = 1) => {
   for (let i = inv.length - 1; i >= 0 && n > 0; i--) { const s = inv[i]; if (s && s.id === id) { const k = Math.min(n, s.n); s.n -= k; n -= k; if (!s.n) inv[i] = null; } }
   UI.hotbar(); return true;
 };
+// 星露谷：銀星／金星作物照樣能交委託、做料理（先用一般品質，再用高品質）
+G.variants = id => [id, id + '_q1', id + '_q2'].filter(x => ITEMS[x]);
+G.countAny = id => G.variants(id).reduce((a, x) => a + G.count(x), 0);
+G.removeAny = (id, n = 1) => {
+  if (G.countAny(id) < n) return false;
+  for (const x of G.variants(id)) { const k = Math.min(n, G.count(x)); if (k) { G.removeItem(x, k); n -= k; } }
+  return true;
+};
 // 手持道具（動森式）：記住「拿著什麼」而不是第幾格，用完就自動變空手
 G.selected = () => {
   const s = S(); if (!s.hold) return null;
@@ -1166,9 +1174,9 @@ G.BUNDLES = BUNDLES;
 G.bundleState = id => (S().bundles[id] ||= { got: {}, done: 0 });
 G.bundleGive = (id, idx) => {
   const b = BUNDLES.find(x => x.id === id), st = G.bundleState(id), [it, n] = b.need[idx];
-  const have = st.got[it] || 0, give = Math.min(n - have, G.count(it));
+  const have = st.got[it] || 0, give = Math.min(n - have, G.countAny(it));
   if (give <= 0) return;
-  G.removeItem(it, give); st.got[it] = have + give;
+  G.removeAny(it, give); st.got[it] = have + give;
   if (!st.done && b.need.every(([i2, n2]) => (st.got[i2] || 0) >= n2)) {
     st.done = 1; const r = b.reward;
     if (r.item) G.addItem(r.item[0], r.item[1], true);
@@ -1419,8 +1427,8 @@ G.giftReact = (a, slotIdx) => {
 };
 G.requestFor = id => S().requests.find(q => q.npc === id && !q.done);
 G.deliver = a => {
-  const q = G.requestFor(a.def.id); if (!q || G.count(q.item) < q.n) return null;
-  G.removeItem(q.item, q.n); q.done = true; G.money(q.reward); S().stats.earned += q.reward;
+  const q = G.requestFor(a.def.id); if (!q || G.countAny(q.item) < q.n) return null;
+  G.removeAny(q.item, q.n); q.done = true; G.money(q.reward); S().stats.earned += q.reward;
   const msgs = G.trustAdd(a.def.id, 6);
   return { text: `謝謝你，${G.playerName()}！這是說好的報酬。`, msgs: [`獲得 ${q.reward} 龍門幣`, ...msgs] };
 };
@@ -1482,7 +1490,7 @@ G.unlock = id => {
   if (s.money < price) { UI.toast('GOLD', '龍門幣不足。'); return; }
   G.money(-price); s.unlocked.push(id); UI.toast(ITEMS[id].icon, `學會了「${ITEMS[id].name}」的做法！到製造站就能製作。`);
 };
-G.sellSlot = (i, n) => { const s = S(), sl = s.inv[i]; if (!sl || !ITEMS[sl.id].sell) return; n = Math.min(n, sl.n); const v = G.salePrice(sl.id) * n; G.removeItem(sl.id, n); G.money(v); s.stats.earned += v; UI.toast('GOLD', `+${v} 龍門幣`); };
+G.sellSlot = (i, n) => { const s = S(), sl = s.inv[i]; if (!sl || !ITEMS[sl.id].sell) return; n = Math.min(n, sl.n); if (!G.salePrice(sl.id)) { UI.toast(null, ITEMS[sl.id].type === 'future' ? '週日沒有收購價，週一再來賣。' : '這個賣不出去。'); return; } const v = G.salePrice(sl.id) * n; G.removeItem(sl.id, n); G.money(v); s.stats.earned += v; UI.toast('GOLD', `+${v} 龍門幣`); };
 G.canCraft = r => (!r.lock || S().unlocked.includes(r.lock)) && r.need.every(([id, n]) => G.count(id) >= n);
 G.craft = r => {
   if (!G.canCraft(r)) return false;
@@ -1499,7 +1507,60 @@ G.upgrade = tool => {
   G.money(-u.cost); for (const [id, n] of u.mats) G.removeItem(id, n); s.tools[tool]++; if (tool === 'can') s.water = G.canCap();
   UI.toast(null, `${ITEMS[tool].name}升級為「${u.name}」！`); return true;
 };
-G.ship = (i, all) => { const s = S(), sl = s.inv[i]; if (!sl || !ITEMS[sl.id].sell) return; const n = all ? sl.n : 1; G.removeItem(sl.id, n); const b = s.bin.find(e => e.id === sl.id); b ? b.n += n : s.bin.push({ id: sl.id, n }); };
+// ───────── 源石錠期貨（動森大頭菜行情） ─────────
+// 動森：週日上午向曹賣買大頭菜，週一至週六上午、下午各一個收購價，四種走勢（波動、遞減、小高峰、大高峰），隔週日爛掉。
+// 這裡換成週日 12:00 前在雜貨店買「源石錠期貨」，價格每半天變一次，下週日變成「過期的期貨」。
+const TURNIP_BUNDLE = 10;
+G.TURNIP_BUNDLE = TURNIP_BUNDLE;
+G.TURNIP_PATTERNS = ['波動', '遞減', '小高峰', '大高峰'];
+function turnipRoll(week) {
+  let seed = (week + 1) * 2654435761 >>> 0;
+  const R = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
+  const buy = 90 + Math.floor(R() * 21), rnd = (a, b) => Math.round(buy * (a + R() * (b - a)));
+  const pattern = [0, 0, 1, 2, 2, 3][Math.floor(R() * 6)];
+  let p = [];
+  if (pattern === 0) p = Array.from({ length: 12 }, (_, i) => rnd(i % 4 < 2 ? .9 : .6, i % 4 < 2 ? 1.4 : .85));
+  else if (pattern === 1) { let r = .9 - R() * .05; for (let i = 0; i < 12; i++) { p.push(Math.round(buy * r)); r -= .03 + R() * .02; } }
+  else {
+    const peak = 2 + Math.floor(R() * 6), up = pattern === 3 ? [[.9, 1.4], [1.4, 2], [2, 6], [1.4, 2], [.9, 1.4]] : [[.9, 1.4], [.9, 1.4], [1.4, 2], [1.4, 2], [1.3, 1.6]];
+    let r = .85 - R() * .1;
+    for (let i = 0; i < 12; i++) {
+      const k = i - peak;
+      if (k >= 0 && k < 5) p.push(rnd(...up[k])); else { p.push(Math.round(buy * r)); r -= .03 + R() * .02; if (r < .4) r = .4; }
+    }
+  }
+  return { week, buy, prices: p.map(v => Math.max(9, v)), pattern };
+}
+G.turnipSync = () => {
+  // 動森以週日為一週開頭：第 7 天（週日）買進，第 8～13 天賣，第 14 天（下個週日）過期
+  const s = S(), week = Math.floor(s.day / 7);
+  if (s.turnip?.week === week) return s.turnip;
+  // 動森：上週的大頭菜爛掉（口袋、倉庫、出貨箱都算）
+  const rot = 'ori_future', bad = 'ori_future_x';
+  let lost = 0;
+  for (const sl of s.inv) if (sl && sl.id === rot) { sl.id = bad; lost += sl.n; }
+  if (s.storage?.[rot]) { lost += s.storage[rot]; s.storage[bad] = (s.storage[bad] || 0) + s.storage[rot]; delete s.storage[rot]; }
+  for (const b of s.bin) if (b.id === rot) { b.id = bad; lost += b.n; }
+  if (lost && s.turnip) UI.toast(null, `上週的源石錠期貨過期了（${lost} 份）。`);
+  s.turnip = turnipRoll(week);
+  return s.turnip;
+};
+// 本週第幾個半天（週一上午＝0…週六下午＝11）；週日回傳 -1
+G.turnipSlot = () => { const wd = weekday(); return wd === 6 ? -1 : wd * 2 + (S().time >= 720 ? 1 : 0); };
+G.turnipPrice = () => { const t = G.turnipSync(), i = G.turnipSlot(); return i < 0 ? 0 : t.prices[i]; };
+G.turnipCanBuy = () => weekday() === 6 && S().time < 720;
+G.buyTurnip = bundles => {
+  const s = S(), t = G.turnipSync(); bundles = Math.max(1, bundles | 0);
+  if (!G.turnipCanBuy()) { UI.toast(null, '期貨只在週日 12:00 前販售。'); return false; }
+  const cost = t.buy * TURNIP_BUNDLE * bundles;
+  if (s.money < cost) { UI.toast(null, '龍門幣不足。'); return false; }
+  if (!G.canReceive('ori_future', TURNIP_BUNDLE * bundles)) { UI.toast(null, '背包放不下。'); return false; }
+  G.money(-cost); G.addItem('ori_future', TURNIP_BUNDLE * bundles);
+  t.bought = (t.bought || 0) + TURNIP_BUNDLE * bundles; t.spent = (t.spent || 0) + cost;
+  return true;
+};
+G.ship = (i, all) => { const s = S(), sl = s.inv[i]; if (!sl || !ITEMS[sl.id].sell) return;
+  if (ITEMS[sl.id].type === 'future') { UI.toast(null, '期貨只能在雜貨店依當下行情賣出。'); return; } const n = all ? sl.n : 1; G.removeItem(sl.id, n); const b = s.bin.find(e => e.id === sl.id); b ? b.n += n : s.bin.push({ id: sl.id, n }); };
 G.unship = i => { const s = S(), b = s.bin[i]; if (!b) return; const got = G.addItem(b.id, b.n, true); b.n -= got; if (!b.n) s.bin.splice(i, 1); };
 G.clinic = () => {
   const s = S();
@@ -1526,7 +1587,7 @@ G.endDay = (passout = false) => {
     else so.wet = 0;
   }
   s.day++;
-  s.buff = null; G.syncWeekly();
+  s.buff = null; G.syncWeekly(); G.turnipSync();
   // 物件重生
   for (const [k, d] of Object.entries(s.removed)) if (d <= s.day) delete s.removed[k];
   // 野外採集物

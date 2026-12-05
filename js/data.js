@@ -20,6 +20,7 @@ SVG_ICONS.keg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><el
 SVG_ICONS.jar = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><ellipse cx="32" cy="58" rx="16" ry="4" fill="#00000026"/><rect x="20" y="6" width="24" height="9" rx="2" fill="#5a5f68" stroke="#2b2f36" stroke-width="2.5"/><path d="M18 16h28c4 6 4 34 0 40H18c-4-6-4-34 0-40z" fill="#bfe6ea" stroke="#3a6a72" stroke-width="3"/><path d="M19 30h26v22H19z" fill="#e5552f" opacity=".75"/><rect x="22" y="22" width="20" height="8" fill="#f2ead8" stroke="#6a5a48" stroke-width="1.5"/></svg>';
 SVG_ICONS.drink = c => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><ellipse cx="32" cy="58" rx="12" ry="3.5" fill="#00000026"/><rect x="27" y="4" width="10" height="8" rx="2" fill="#8a5a3a" stroke="#3a2418" stroke-width="2"/><path d="M27 12h10v8c8 4 10 10 10 16v18c0 3-2 4-4 4H21c-2 0-4-1-4-4V36c0-6 2-12 10-16z" fill="#7fb8a0" fill-opacity=".55" stroke="#2f4a40" stroke-width="2.5"/><path d="M18.5 34h27v20c0 2-1 3-3 3h-21c-2 0-3-1-3-3z" fill="${c}"/><rect x="20" y="38" width="24" height="10" fill="#f2ead8" stroke="#6a5a48" stroke-width="1.5"/></svg>`;
 SVG_ICONS.preserve = c => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><ellipse cx="32" cy="58" rx="15" ry="3.5" fill="#00000026"/><path d="M20 10h24v6H20z" fill="#c8a040" stroke="#5a4418" stroke-width="2.5"/><path d="M19 16h26c4 6 4 34 0 40H19c-4-6-4-34 0-40z" fill="#e8f4f2" fill-opacity=".6" stroke="#3a5a5a" stroke-width="2.5"/><path d="M18 26h28v26c0 3-1 4-3 4H21c-2 0-3-1-3-4z" fill="${c}"/><circle cx="26" cy="36" r="3" fill="#ffffff80"/><circle cx="36" cy="44" r="2.5" fill="#ffffff80"/></svg>`;
+SVG_ICONS.future = c => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect x="6" y="14" width="52" height="36" rx="4" fill="#f2ead8" stroke="#3a3f48" stroke-width="3"/><path d="M14 22h36" stroke="#3a3f48" stroke-width="2"/><path d="M13 42l9-8 7 5 9-11 7 4 6-7" fill="none" stroke="${c}" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/><path d="M24 8l8 8 8-8" fill="${c}" stroke="#3a3f48" stroke-width="2"/></svg>`;
 export const ICON = id => {
   if (id.startsWith('svg:')) { const [, k, c, m] = id.split(':'); const v = SVG_ICONS[k]; return svgURL(typeof v === 'function' ? v('#' + c, +m) : v); }
   return `assets/item/${id}.png`;
@@ -239,6 +240,9 @@ for (const [id, f] of Object.entries(FRUITS)) {
 // 肥料（星露谷）：施在耕地上，收成前一直有效
 ITEMS.fert_q = { name: '基礎肥料', type: 'fert', icon: 'svg:fert:7bd88f', price: 60, sell: 8, desc: '施在耕地上，收成出現銀星、金星品質的機率提高。（自繪圖示）' };
 ITEMS.fert_s = { name: '速效肥料', type: 'fert', icon: 'svg:fert:2ec4d6', price: 90, sell: 12, desc: '施在耕地上，作物每天有 1/3 機率多長一天。（自繪圖示）' };
+// 源石錠期貨（動森大頭菜）：售價看當下行情（main.js G.turnipPrice），隔週過期
+ITEMS.ori_future = { name: '源石錠期貨', type: 'future', icon: 'svg:future:f4c430', sell: 1, desc: '週日上午在雜貨店買進、週一到週六依當下行情賣回雜貨店的票券。價格每天上午、下午各變一次，下週日就會過期。不能放進出貨箱。（自繪圖示）' };
+ITEMS.ori_future_x = { name: '過期的期貨', type: 'future', icon: 'svg:future:8a8f96', sell: 0, desc: '超過一週沒賣掉的源石錠期貨，已經沒有價值了。（自繪圖示）' };
 // 加工設施（星露谷酒桶、醃漬罐）
 ITEMS.m_keg = { name: '發酵槽', type: 'machine', icon: 'svg:keg', sell: 400, desc: '放入作物或果實，3 天後做成發酵飲（約 2.25 倍售價）。對著它互動即放入手上的作物。（自繪圖示）' };
 ITEMS.m_jar = { name: '保存罐', type: 'machine', icon: 'svg:jar', sell: 250, desc: '放入作物或果實，2 天後做成醃漬品或果醬（約 2 倍＋50 售價）。對著它互動即放入手上的作物。（自繪圖示）' };

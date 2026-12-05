@@ -65,8 +65,10 @@
 
 ## 第一梯隊玩法（2026-12-05 加入，出自星露谷／動森）
 - **天氣**：`main.js` 的 `rollWeather`（晴／雨／雷雨／強風／冬天下雪），`G.wetWeather()` 判斷雨天類；蟲的 `wind: true` 為強風天限定。
-- **作物品質**：`data.js` 依 `QUALITY_BASE` 自動產生 `<id>_q1`（銀星）、`<id>_q2`（金星），`base` 指回原作物；料理、委託只認一般品質；圖鑑不收品質變體。肥料 `fert_q`（品質）、`fert_s`（生長）記在 `soil.fert`。
+- **作物品質**：`data.js` 依 `QUALITY_BASE` 自動產生 `<id>_q1`（銀星）、`<id>_q2`（金星），`base` 指回原作物；料理、委託也收高品質（先扣一般品質）；圖鑑不收品質變體。肥料 `fert_q`（品質）、`fert_s`（生長）記在 `soil.fert`。
 - **加工設施**：`PROCESS`（`m_keg` 發酵槽 3 天、`m_jar` 保存罐 2 天），產物 `drink_<id>`、`jam_<id>`；進度記在 `s.mach[k].proc`。
 - **果樹**：`FRUITS`、`tree_<id>` 樹苗（type `sapling`，放在 `s.placed`，年齡記在 `s.mach[k].age`），`TREE_DAYS` 天長成，當季每天結果（樹上最多 3 顆）。
 - **羅德島資料室**（動森博物館）：廣場 `SPOTS.museum`，捐贈記在 `s.museum`，里程碑 `MUSEUM_REWARDS`。
 - 新道具圖示都是自繪 SVG（`SVG_ICONS.fruit/sapling/fert/keg/jar/drink/preserve`），尚未找到同名官方圖。
+- **源石錠期貨**（動森大頭菜）：`main.js` 的「源石錠期貨」區塊，`s.turnip`（週次＝floor(day/7)，週日起算）；週日 12:00 前在雜貨店「期貨」分頁買，週一～週六依上午／下午價格賣，四種走勢，下週日變成 `ori_future_x`；不能進出貨箱。
+- 品質作物可交委託、補給委託與做料理：`G.countAny`／`G.removeAny`、`G.craftCount` 都會算 `_q1/_q2`（先扣一般品質）。
