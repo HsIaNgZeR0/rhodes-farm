@@ -16,6 +16,7 @@ import { TOWN } from './town-data.js';
 import { installFrontier } from './frontier-systems.js';
 import { installTown } from './town-systems.js';
 import { installFurniture } from './furniture-systems.js';
+import { installDorm } from './dorm-systems.js';
 
 const SAVE_KEY = 'rhodesFarm.save.v1';
 const MIN_PER_SEC = 10 / 14;         // 遊戲分鐘／現實秒；完整一天約 28 分鐘
@@ -196,12 +197,12 @@ G.money = d => { S().money += d; UI.hud(true); };
 // ───────── 物件與地塊 ─────────
 const rockMeshes = new Map(), cropMeshes = new Map(), placedMeshes = new Map(), forageMeshes = new Map();
 const objAt = (x, z) => { const o = map.objs.get(key(x, z)); return o && !o.removed ? o : null; };
-const tileAt = (x, z) => (x < 0 || z < 0 || x >= W || z >= H) ? -1 : map.tiles[z][x];
+const tileAt = (x, z) => G.dormTile?.(x, z) ?? ((x < 0 || z < 0 || x >= W || z >= H) ? -1 : map.tiles[z][x]);
 function blocked(x, z) {
   const t = tileAt(x, z);
   if (t < 0 || t === T.WATER) return true;
   const k = key(x, z);
-  if (map.blockStatic.has(k) || G.visitorBlocked?.(x,z) || G.expeditionBlocked?.(x,z) || G.townBlocked?.(x,z) || G.frontierBlocked?.(x,z) || S()?.placed[k] || S()?.foot?.[k]) return true;
+  if (map.blockStatic.has(k) || G.visitorBlocked?.(x,z) || G.expeditionBlocked?.(x,z) || G.townBlocked?.(x,z) || G.frontierBlocked?.(x,z) || G.dormBlocked?.(x,z) || S()?.placed[k] || S()?.foot?.[k]) return true;
   return !!objAt(x, z);
 }
 G.blocked = blocked;
@@ -544,6 +545,7 @@ function useTool() {
   const slot = G.selected();
   if (!slot) return;
   const it = ITEMS[slot.id];
+  if (G.dormTile?.(x, z) != null && ['machine', 'place', 'sapling', 'seed', 'animal', 'fert'].includes(it.type)) { UI.toast(it.icon, '宿舍裡只能擺放家具。'); return; }
   if (it.type === 'bait' || it.type === 'tackle') { if (G.equipFishing(slot.id)) UI.toast(it.icon, `已裝備${it.name}。`); return; }
   if (slot.id === 'net') { swingNet(); UI.hud(true); return; }
   if (slot.id === 'hoe') {
@@ -655,6 +657,7 @@ function useTool() {
     if (blocked(x, z) || s.soil[k]?.crop || !G.canFarmTile(x,z) || (Math.floor(player.x) === x && Math.floor(player.z) === z)) { UI.toast(null, '這裡不能放置（只能放在農田或家園的空地）。'); return; }
     delete s.soil[k]; s.placed[k] = slot.id; G.removeItem(slot.id, 1); refreshObjects(); burst(x + .5, .3, z + .5, 0x2ec4d6, 10);
   } else if (it.type === 'decor') {
+    if (G.dormPlace?.(x, z, slot.id)) { UI.hud(true); return; } // 宿舍室內由 dorm-systems 處理（大型家具佔 3×3）
     const t = tileAt(x, z);
     if (blocked(x, z) || s.soil[k] || s.forage[k] || t === T.WATER || (Math.abs(x + .5 - player.x) < .6 && Math.abs(z + .5 - player.z) < .6)) { UI.toast(null, '這裡不能擺放家具。'); return; }
     s.placed[k] = slot.id; G.removeItem(slot.id, 1); refreshObjects(); burst(x + .5, .3, z + .5, 0xf4c430, 12);
@@ -921,7 +924,8 @@ function harvest(x, z) {
 function interactables() {
   const list = [...G.visitorInteractions(),...G.expeditionInteractions(),...G.townInteractions(),...G.frontierInteractions(),...G.furniInteractions()];
   for (const a of G.npcs) if (a.chibi.group.visible) list.push({ x: a.x, z: a.z, label: `與 ${a.def.name} 交談`, run: () => UI.open('talk', a), npc: a });
-  for (const b of BUILDINGS) list.push({ x: b.door[0], z: b.door[1], label: b.prompt, run: () => UI.open(b.id) });
+  for (const b of BUILDINGS) list.push({ x: b.door[0], z: b.door[1], label: b.id === 'house' ? '進入宿舍' : b.prompt, run: () => G.buildingDoor?.(b) || UI.open(b.id) });
+  list.push(...G.dormInteractions());
   list.push({ x: SPOTS.bin.x + .5, z: SPOTS.bin.z + 1, label: SPOTS.bin.prompt, run: () => UI.open('bin') });
   list.push({ x: SPOTS.board.x + .5, z: SPOTS.board.z + 1, label: SPOTS.board.prompt, run: () => UI.open('board') });
   list.push({ x: SPOTS.museum.x + .5, z: SPOTS.museum.z + 1, label: SPOTS.museum.prompt, run: () => UI.open('museum') });
@@ -1976,7 +1980,9 @@ function tick(dt) {
   player.chibi.mesh.quaternion.copy(camera.quaternion);
   for (const a of G.npcs) a.chibi.mesh.quaternion.copy(camera.quaternion);
   // 鏡頭
-  camTarget.lerp(new THREE.Vector3(Math.max(9, Math.min(W - 9, player.x)), 0, Math.max(6, Math.min(H - 4, player.z))), Math.min(1, dt * 5));
+  // 宿舍室內在地圖外，不套用地圖邊界；進出宿舍等遠距移動時鏡頭直接跳過去
+  const camGoal = G.inDorm?.() ? new THREE.Vector3(player.x, 0, player.z) : new THREE.Vector3(Math.max(9, Math.min(W - 9, player.x)), 0, Math.max(6, Math.min(H - 4, player.z)));
+  if (camTarget.distanceTo(camGoal) > 30) { camTarget.copy(camGoal); renderer.shadowMap.needsUpdate = true; } else camTarget.lerp(camGoal, Math.min(1, dt * 5));
   const k = Math.min(1, dt * 8);
   cam.yaw += (cam.tYaw - cam.yaw) * k; cam.pitch += (cam.tPitch - cam.pitch) * k; cam.dist += (cam.tDist - cam.dist) * k;
   const hd = cam.dist * Math.cos(cam.pitch);
@@ -2069,5 +2075,6 @@ installExpeditions(G,UI,{scene,camera,act});
 installTown(G,UI,{scene,camera,map,walkable});
 installFrontier(G,UI,{scene,camera,act});
 installFurniture(G,UI,{scene,iconTex,sitAt});
+installDorm(G,UI,{scene,T,refreshObjects});
 UI.init(G);
 requestAnimationFrame(frame);

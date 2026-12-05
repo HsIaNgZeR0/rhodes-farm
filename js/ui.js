@@ -6,6 +6,7 @@ import { foodPanel,foodButton,foodInline } from './food-panels.js';
 import { frontierPanel,frontierLegend } from './frontier-panels.js';
 import { homePanel } from './town-panels.js';
 import { furniCatalogHtml } from './furniture-panels.js';
+import { dormPanel } from './dorm-panels.js';
 import { hasCreature, creatureIdForIcon } from './creatures.js';
 let G;
 const $ = s => document.querySelector(s);
@@ -189,6 +190,7 @@ export const UI = {
   },
   open(name, arg) {
     if (name === 'house') name = 'sleep';
+    if (name === 'storage') { ui.invTab = 'storage'; name = 'inv'; }
     G.joyReset?.();
     openName = name; openArg = arg; ui.giftMode = false; ui.assignMsg = ''; ui.swap = null; ui.pick = null; ui.msg = ''; ui.tab = ui.tab || 'buy';
     if (name === 'talk') ui.talk = G.talkLine(arg);
@@ -576,6 +578,7 @@ function render() {
     }
     case 'plazatravel': {h=panel('傳送至中央廣場？','<p>是否返回中央生活商圈的廣場？免費，不會推進遊戲時間。其他地區目前不開放傳送。</p><div class="row"><button class="primary" data-act="confirmplaza">確認傳送</button><button data-act="open" data-n="map">取消，回到地圖</button></div>','narrow');break;}
     case 'frontier': {h=panel(G.FRONTIER.find(a=>a.id===openArg)?.name||'東部功能地區',frontierPanel(G,openArg,icon,esc),'wide');break;}
+    case 'dorm': {h=panel('宿舍管理台',dormPanel(G,{icon,esc,needHtml,gold}),'wide');break;}
     case 'home': {h=panel('我的家園 · 自由布景',homePanel(G,ui,icon,esc),'wide');break;}
     case 'food': {h=panel('食用前確認',foodPanel(G,openArg,icon,esc),'narrow');break;}
     case 'expedition': {
@@ -680,6 +683,7 @@ function onModalClick(e) {
     case 'heal': ui.clinicMsg = G.clinic(); break;
     case 'craft': if (G.craft(G.RECIPES[i])) UI.toast(G.ITEMS[G.RECIPES[i].out].icon, `製造了 ${G.ITEMS[G.RECIPES[i].out].name}`); break;
     case 'tab': ui.tab = b.dataset.t; break;
+    case 'dormup': G.dormUpgrade(); break;
     case 'fxset': ui.fxset = b.dataset.id; if (ui.store?.fx) ui.store.fx.sel = null; break;
     case 'mtab': ui.mtab = b.dataset.t; ui.msg = ''; break;
     case 'tomerchant': { const a = openArg; UI.close(); ui.mtab = 'buy'; UI.open('merchant', a); return; }

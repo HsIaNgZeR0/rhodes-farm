@@ -98,3 +98,9 @@
 ## 官方家具系列（2026-12-06，Claude）
 - `js/furniture-data.js`（自動產生）登錄 200 件 `fx_*` 家具，18 個官方宿舍主題；模型 `assets/furni/fx_*/model.obj`（已依 prefab 變換合併），同系列貼圖共用 `assets/furni/_tex/`。圖示 `assets/item/fx/`：29 張 PRTS 官方圖，其餘由官方模型渲染。
 - 互動在 `furniture-systems.js`：`furni.act` = sit／bed／table（擺料理，`s.furniFood`）／cook（開製造）；其餘純擺設。型錄在雜貨店「家具型錄」分頁（`furniture-panels.js`）。
+
+## 多層宿舍（2026-12-06，GPT 起草 dorm-data/dorm-art，Claude 接上系統）
+- 室內在地圖外 x200～224、z10～30（`dorm-data.js` 的 `DORM`）。`main.js` 的 `tileAt` 先問 `G.dormTile`，`blocked` 加 `G.dormBlocked`；鏡頭在室內不套地圖邊界，遠距移動直接跳。
+- 外面宿舍門＝進屋（`G.buildingDoor`）；室內有出口、管理台（`UI.open('dorm')` 擴建）、床（睡覺面板）、倉庫、上下樓梯。
+- 存檔 `s.dorm={floors,cur,store[]}`：目前樓層家具在 `s.placed`，其他樓層收在 `store[i].placed/food`；舒適度含所有樓層。預設 2 層，擴建到 3～5 層依 `DORM_UPGRADES`。
+- 室內只能擺家具；`model.size>1` 的家具佔 3×3（`s.foot`），擺放時往面向推一格。
