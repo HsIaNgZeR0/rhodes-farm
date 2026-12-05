@@ -14,7 +14,9 @@ export class ChibiAtlas {
   constructor(opts = {}) {
     this.path = opts.path || (ch => ({ base: `assets/spine/${ch}/`, file: `build_${ch}` }));
     this.fitBounds = !!opts.fitBounds;
-    const SIZE = this.SIZE = opts.size || 1280; this.COLS = SIZE / CELL; this.free = [];
+    this.fps = opts.fps || 24;
+    const cell = this.CELL = opts.cell || CELL;
+    const SIZE = this.SIZE = opts.size || 1280; this.COLS = SIZE / cell; this.free = [];
     this.canvas = document.createElement('canvas');
     this.canvas.width = this.canvas.height = SIZE;
     const gl = this.canvas.getContext('webgl', { alpha: true, premultipliedAlpha: false, antialias: true, preserveDrawingBuffer: true });
@@ -79,7 +81,7 @@ export class ChibiAtlas {
   // 建立一個角色，回傳 { mesh, setAnim, face }
   async create(ch, height = 1.55) {
     // 先保留格位（多位幹員同時載入時，不能等載完才決定位置）
-    const COLS = this.COLS;
+    const COLS = this.COLS, CELL = this.CELL, FOOT = 14 * CELL / 256;
     let idx;
     if (this.free.length) idx = this.free.pop();
     else { this.reserved = (this.reserved || 0) + 1; idx = this.reserved - 1; }
@@ -91,8 +93,8 @@ export class ChibiAtlas {
     st.data.defaultMix = 0.15;
     const has = n => !!info.data.findAnimation(n);
     const pick = n => has(n) ? n : (ALIAS[n] || []).find(has) || ALIAS.Relax.find(has) || info.data.animations[0].name;
-    // 小人在格子中約 190px 高
-    const scale = Math.min(190 / Math.max(80, info.h), 230 / Math.max(60, info.w));
+    // 以 256px 格中的 190px 高為基準，場景小圖集按比例縮放。
+    const scale = Math.min(190 / Math.max(80, info.h), 230 / Math.max(60, info.w)) * CELL / 256;
     sk.scaleX = sk.scaleY = scale;
     const col = idx % COLS, row = Math.floor(idx / COLS);
     const slot = { sk, st, col, row, scale, ox: this.fitBounds ? info.ox + info.w / 2 : 0, oy: this.fitBounds ? info.oy : 0, face: 1, anim: '', has, visible: true };
@@ -124,6 +126,7 @@ export class ChibiAtlas {
       },
       face(dir) { if (dir) slot.face = dir > 0 ? 1 : -1; },
       show(v) { slot.visible = v; group.visible = v; },
+      setCulled(v) { slot.culled = v; mesh.visible = shadow.visible = !v; },
       // 釋放格位（蟲消失時），讓之後生成的敵人可以重用
       dispose: () => { const i = this.slots.indexOf(slot); if (i >= 0) this.slots.splice(i, 1); this.free.push(idx); geo.dispose(); shadow.geometry.dispose(); },
       duration: n => info.data.findAnimation(n)?.duration || 0,
@@ -134,18 +137,19 @@ export class ChibiAtlas {
 
   // 每幀：推進動畫並重畫圖集（約 24fps 上傳一次貼圖）
   update(dt) {
-    for (const s of this.slots) s.st.update(dt);
+    const active = this.slots.filter(s => s.visible && !s.culled);
+    if (!active.length) return;
+    for (const s of active) s.st.update(dt);
     this.acc += dt;
-    if (this.acc < 1 / 24) return;
+    if (this.acc < 1 / this.fps) return;
     this.acc = 0;
-    const gl = this.gl, r = this.renderer, SIZE = this.SIZE;
+    const gl = this.gl, r = this.renderer, SIZE = this.SIZE, CELL = this.CELL, FOOT = 14 * CELL / 256;
     gl.viewport(0, 0, SIZE, SIZE);
     gl.disable(gl.SCISSOR_TEST);
     gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
     const cam = r.camera; cam.position.x = SIZE / 2; cam.position.y = SIZE / 2; cam.viewportWidth = SIZE; cam.viewportHeight = SIZE; cam.update();
     gl.enable(gl.SCISSOR_TEST);
-    for (const s of this.slots) {
-      if (!s.visible) continue;
+    for (const s of active) {
       const x0 = s.col * CELL, y0 = s.row * CELL;
       gl.scissor(x0, y0, CELL, CELL);
       s.st.apply(s.sk);

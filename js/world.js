@@ -359,56 +359,59 @@ export function buildScene(scene, map) {
   soil.count = 0; soil.receiveShadow = true; soil.frustumCulled = false; root.add(soil);
   soil.setColorAt(0, new THREE.Color(0x8b5a3a)); // 先建立 instanceColor，讓著色器編譯時就帶顏色
 
-  // 樹（instanced，樹冠帶一點顏色變化）
+  // 樹木依 12×12 區域合批，畫面外區塊可剔除；松樹不再占用闊葉樹的空白實例。
   const trees = [...map.objs.values()].filter(o => o.type === 'tree');
   const crownMat = new THREE.MeshToonMaterial({ color: 0xffffff, gradientMap });
-  const tTrunk = new THREE.InstancedMesh(GEO.trunk, MAT.trunk, trees.length);
-  const tCrown = new THREE.InstancedMesh(GEO.crown, crownMat, trees.length);
-  const tCrown2 = new THREE.InstancedMesh(GEO.crown, crownMat, trees.length);
-  const tCrown3 = new THREE.InstancedMesh(GEO.crown, crownMat, trees.length);
-  const tPine = new THREE.InstancedMesh(GEO.cone, crownMat, trees.length * 3);
-  tTrunk.name = '樹幹'; tCrown.name = '樹冠'; tCrown2.name = '樹冠上層'; tCrown3.name = '樹冠側層'; tPine.name = '松樹冠';
-  for (const im of [tTrunk, tCrown, tCrown2, tCrown3, tPine]) { im.castShadow = true; im.receiveShadow = true; root.add(im); }
-  const cc = new THREE.Color();
-  trees.forEach((o, n) => {
-    o.ti = n; o.v = R();
-  });
-  // 季節配色：0 春（嫩綠夾粉白花樹）1 夏 2 秋（橙紅）3 冬（覆雪）
+  const chunks = new Map(), treeLayers = [], cc = new THREE.Color();
+  for (const o of trees) {
+    const tile = key(Math.floor(o.x / 12), Math.floor(o.z / 12));
+    if (!chunks.has(tile)) chunks.set(tile, { x: Math.floor(o.x / 12) * 12, z: Math.floor(o.z / 12) * 12, members: [] });
+    chunks.get(tile).members.push(o);
+  }
+  for (const chunk of chunks.values()) {
+    const leaves = chunk.members.filter(o => !o.pine), pines = chunk.members.filter(o => o.pine);
+    const layer = (name, geo, mat, count) => {
+      if (!count) return null;
+      const mesh = new THREE.InstancedMesh(geo, mat, count); mesh.name = name;
+      mesh.castShadow = mesh.receiveShadow = true;
+      mesh.boundingSphere = new THREE.Sphere(new THREE.Vector3(chunk.x + 6, 2, chunk.z + 6), 12);
+      mesh.userData.treeTiles = chunk.members.map(o => key(o.x, o.z));
+      treeLayers.push(mesh); root.add(mesh); return mesh;
+    };
+    chunk.trunk = layer('樹幹', GEO.trunk, MAT.trunk, chunk.members.length);
+    chunk.crown = layer('樹冠', GEO.crown, crownMat, leaves.length);
+    chunk.top = layer('樹冠上層', GEO.crown, crownMat, leaves.length);
+    chunk.side = layer('樹冠側層', GEO.crown, crownMat, leaves.length);
+    chunk.pine = layer('松樹冠', GEO.cone, crownMat, pines.length * 3);
+    chunk.members.forEach((o, i) => { o.ti = i; o.chunk = chunk; o.v = R(); });
+    leaves.forEach((o, i) => o.li = i); pines.forEach((o, i) => o.li = i);
+  }
   const paintTrees = season => {
-    trees.forEach((o, n) => {
-      const v = o.v;
-      if (season === 2) { tCrown.setColorAt(n, cc.setHSL(.02 + v * .1, .7, .45 + v * .06)); tCrown2.setColorAt(n, cc.setHSL(.05 + v * .08, .75, .55)); }
-      else if (season === 3) { tCrown.setColorAt(n, cc.setHSL(.3, .12, .62 + v * .05)); tCrown2.setColorAt(n, cc.setHSL(.6, .25, .92)); }
-      else if (season === 0 && v > .72) { tCrown.setColorAt(n, cc.setHSL(.95, .32, .75)); tCrown2.setColorAt(n, cc.setHSL(.96, .36, .82)); }
-      else { tCrown.setColorAt(n, cc.setHSL(.29 + v * .04 - (season === 0 ? .02 : 0), .32, .40 + v * .06 + (season === 0 ? .05 : 0))); tCrown2.setColorAt(n, cc.setHSL(.27 + v * .04, .36, .49 + v * .05)); }
-      for (let k = 0; k < 3; k++) tPine.setColorAt(n * 3 + k, season === 3 && k === 2 ? cc.setHSL(.6, .2, .92) : cc.setHSL(.36 + v * .04, season === 3 ? .25 : .42, .3 + k * .05 + v * .04));
-      tCrown3.setColorAt(n, new THREE.Color().fromArray(tCrown.instanceColor.array, n * 3).multiplyScalar(.94));
-    });
-    for (const im of [tCrown, tCrown2, tCrown3, tPine]) if (im.instanceColor) im.instanceColor.needsUpdate = true;
+    for (const o of trees) {
+      const { crown, top, side, pine } = o.chunk, n = o.li, v = o.v;
+      if (o.pine) {
+        for (let k = 0; k < 3; k++) pine.setColorAt(n * 3 + k, season === 3 && k === 2 ? cc.setHSL(.6,.2,.92) : cc.setHSL(.36+v*.04,season===3?.25:.42,.3+k*.05+v*.04));
+      } else {
+        if (season === 2) { crown.setColorAt(n,cc.setHSL(.02+v*.1,.7,.45+v*.06)); top.setColorAt(n,cc.setHSL(.05+v*.08,.75,.55)); }
+        else if (season === 3) { crown.setColorAt(n,cc.setHSL(.3,.12,.62+v*.05)); top.setColorAt(n,cc.setHSL(.6,.25,.92)); }
+        else if (season === 0 && v > .72) { crown.setColorAt(n,cc.setHSL(.95,.32,.75)); top.setColorAt(n,cc.setHSL(.96,.36,.82)); }
+        else { crown.setColorAt(n,cc.setHSL(.29+v*.04-(season===0?.02:0),.32,.40+v*.06+(season===0?.05:0))); top.setColorAt(n,cc.setHSL(.27+v*.04,.36,.49+v*.05)); }
+        crown.getColorAt(n,cc); side.setColorAt(n,cc.multiplyScalar(.94));
+      }
+    }
+    for (const mesh of treeLayers) if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
   };
   paintTrees(1);
-  const zero = new THREE.Matrix4().makeScale(0, 0, 0);
-  const up = new THREE.Vector3(0, 1, 0);
+  const zero = new THREE.Matrix4().makeScale(0,0,0), up = new THREE.Vector3(0,1,0);
   const treeMatrix = (o, visible, shake = 0) => {
     visible = visible && !o.removed;
-    const s = visible ? o.s : 0, px = o.x + .5 + shake, pz = o.z + .5;
-    const mk = (y, sx, sy, dx = 0, dz = 0) => new THREE.Matrix4().compose(new THREE.Vector3(px + dx * s, y * s, pz + dz * s), new THREE.Quaternion().setFromAxisAngle(up, o.x * 1.7 + o.z), new THREE.Vector3(sx * s || 0, sy * s || 0, sx * s || 0));
-    tTrunk.setMatrixAt(o.ti, visible ? mk(0, 1, o.pine ? 1 : 1.1) : zero);
-    if (o.pine) {
-      tPine.setMatrixAt(o.ti * 3, visible ? mk(1.05, 1.05, .95) : zero);
-      tPine.setMatrixAt(o.ti * 3 + 1, visible ? mk(1.6, .82, .85) : zero);
-      tPine.setMatrixAt(o.ti * 3 + 2, visible ? mk(2.1, .58, .7) : zero);
-      tCrown.setMatrixAt(o.ti, zero); tCrown2.setMatrixAt(o.ti, zero); tCrown3.setMatrixAt(o.ti, zero);
-    } else {
-      // 三片交疊的樹冠形成不對稱剪影，避免上下兩顆球的積木外觀。
-      tCrown.setMatrixAt(o.ti, visible ? mk(1.48, 1.16, .96) : zero);
-      tCrown2.setMatrixAt(o.ti, visible ? mk(1.85, .86, .76, .27, -.08) : zero);
-      tCrown3.setMatrixAt(o.ti, visible ? mk(1.55, .88, .72, -.43, .15) : zero);
-      for (let k = 0; k < 3; k++) tPine.setMatrixAt(o.ti * 3 + k, zero);
-    }
-    for (const im of [tTrunk, tCrown, tCrown2, tCrown3, tPine]) im.instanceMatrix.needsUpdate = true;
+    const s = visible ? o.s : 0, px = o.x+.5+shake, pz = o.z+.5, {trunk,crown,top,side,pine}=o.chunk;
+    const mk=(y,sx,sy,dx=0,dz=0)=>new THREE.Matrix4().compose(new THREE.Vector3(px+dx*s,y*s,pz+dz*s),new THREE.Quaternion().setFromAxisAngle(up,o.x*1.7+o.z),new THREE.Vector3(sx*s,sy*s,sx*s));
+    trunk.setMatrixAt(o.ti,visible?mk(0,1,o.pine?1:1.1):zero);trunk.instanceMatrix.needsUpdate=true;
+    if(o.pine){pine.setMatrixAt(o.li*3,visible?mk(1.05,1.05,.95):zero);pine.setMatrixAt(o.li*3+1,visible?mk(1.6,.82,.85):zero);pine.setMatrixAt(o.li*3+2,visible?mk(2.1,.58,.7):zero);pine.instanceMatrix.needsUpdate=true;}
+    else {crown.setMatrixAt(o.li,visible?mk(1.48,1.16,.96):zero);top.setMatrixAt(o.li,visible?mk(1.85,.86,.76,.27,-.08):zero);side.setMatrixAt(o.li,visible?mk(1.55,.88,.72,-.43,.15):zero);for(const mesh of [crown,top,side])mesh.instanceMatrix.needsUpdate=true;}
   };
-  for (const o of trees) treeMatrix(o, true);
+  for(const o of trees)treeMatrix(o,true);
 
   // 柵欄
   const fences = [...map.objs.values()].filter(o => o.type === 'fence');

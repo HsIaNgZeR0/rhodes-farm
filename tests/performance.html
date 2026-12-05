@@ -1,0 +1,15 @@
+<!DOCTYPE html><html lang="zh-Hant"><meta charset="utf-8"><title>效能量測</title>
+<style>body{margin:0;background:#202831;color:white;font:14px sans-serif}nav{padding:8px}iframe{width:100%;height:650px;border:0}button{padding:8px}pre{display:inline;white-space:pre-wrap}</style>
+<nav><button id="bench">量測固定場景</button><button id="live">量測移動場景</button><button id="finish">結束並還原</button><pre id="out">尚未執行</pre></nav><iframe src="../index.html"></iframe>
+<script type="module">
+const frame=document.querySelector('iframe'),out=document.querySelector('#out'),key='rhodesFarm.save.v1',original=localStorage.getItem(key);let done=false;
+function restore(){if(done)return;done=true;frame.remove();if(original===null)localStorage.removeItem(key);else localStorage.setItem(key,original);}
+document.querySelector('#finish').onclick=restore;addEventListener('pagehide',restore);
+const bench=async live=>{
+ const G=frame.contentWindow.RF;await G.start('amiya',false);const doc=frame.contentDocument;doc.querySelector('#title').hidden=true;doc.querySelector('#hud').hidden=false;doc.querySelector('#modal [data-act="close"]')?.click();G.state.time=720;
+ G.paused=!live;if(live){G.player.x=26.5;G.player.z=10.5;frame.contentWindow.dispatchEvent(new frame.contentWindow.KeyboardEvent('keydown',{key:'s'}));}G.step(12);const r=G.post.r;r.info.autoReset=false;
+ const samples=[];let calls=0,triangles=0;
+ for(let i=0;i<40;i++){r.info.reset();const start=performance.now();G.step(1,1/30);samples.push(performance.now()-start);calls+=r.info.render.calls;triangles+=r.info.render.triangles;await new Promise(resolve=>setTimeout(resolve,0));}
+ if(live)frame.contentWindow.dispatchEvent(new frame.contentWindow.KeyboardEvent('keyup',{key:'s'}));G.paused=true;r.info.autoReset=true;samples.sort((a,b)=>a-b);
+ out.textContent=JSON.stringify({scene:live?'移動':'固定',medianMs:+samples[20].toFixed(2),p95Ms:+samples[38].toFixed(2),drawCalls:Math.round(calls/40),triangles:Math.round(triangles/40),renderSize:r.getContext().drawingBufferWidth+'×'+r.getContext().drawingBufferHeight});
+};document.querySelector('#bench').onclick=()=>bench(false);document.querySelector('#live').onclick=()=>bench(true);</script></html>

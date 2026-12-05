@@ -20,7 +20,7 @@ export const ITEMS = {
   axe:   { name: '斧頭', type: 'tool', desc: '砍樹，取得木材。' },
   pick:  { name: '十字鎬', type: 'tool', desc: '敲碎礦岩，取得礦物。也能收回擺放的東西。' },
   rod:   { name: '釣竿', type: 'tool', desc: '對著水面使用來拋竿。魚上鉤（出現「！」）時再按一次使用，接著按住使用鍵讓綠色框罩住魚。' },
-  net:   { name: '捕蟲網', type: 'tool', price: 300, desc: '對著前方的小蟲使用來捕捉。慢慢靠近（按住 R 或輕推搖桿）比較不會嚇跑牠們；按住 Shift 跑步會更容易嚇跑。' },
+  net:   { name: '捕蟲網', type: 'tool', price: 300, desc: '對著前方的小蟲使用來捕捉。慢慢靠近（Caps Lock 開啟 或輕推搖桿）比較不會嚇跑牠們；按住 Shift 跑步會更容易嚇跑。' },
 
   // 種子（圖示用作物本身的官方圖，介面加上「種」字角標）
   seed_rice:     { name: '稻穀種苗', type: 'seed', crop: 'rice', icon: 'sandbox_1_wheat', price: 25, desc: '當季：春、夏。4 天成熟。稻穀是生息演算裡最常見的食材，幾乎每道料理都用得到。' },

@@ -7,7 +7,7 @@ import { Post, makeSky } from './look.js';
 import { UI } from './ui.js';
 import { InteractionHints } from './interaction-hints.js';
 import { WHEEL_MAX, normalizeWheel, insertWheel } from './wheel-config.js';
-import { createCreature, updateCreatures, updateCreaturePreviews } from './creatures.js';
+import { createCreature, updateCreatures, updateCreaturePreviews, warmCreatures } from './creatures.js';
 
 const SAVE_KEY = 'rhodesFarm.save.v1';
 const MIN_PER_SEC = 10 / 7;          // 遊戲分鐘／現實秒
@@ -19,9 +19,10 @@ const G = window.RF = { ITEMS, CROPS, RECIPES, SHOP, UPGRADES, NPCS, PLAYABLE, I
 // ───────── 渲染器與場景 ─────────
 const canvas = document.getElementById('view');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
-renderer.setPixelRatio(Math.min(2, devicePixelRatio || 1));
+renderer.setPixelRatio(Math.min(1.5, devicePixelRatio || 1));
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.shadowMap.autoUpdate = false;
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x9fd8f0);
 scene.fog = new THREE.Fog(0x9fd8f0, 40, 150);
@@ -192,6 +193,7 @@ function walkable(px, pz, r = .26) {
 }
 
 function refreshObjects() {
+  renderer.shadowMap.needsUpdate = true;
   const s = S();
   for (const o of map.objs.values()) {
     if (o.type === 'fence') continue;
@@ -227,6 +229,7 @@ function refreshObjects() {
 const outMarks = new Map();
 function cropStage(c) { const d = CROPS[c.id].days; return c.age >= d ? 3 : c.age === 0 ? 0 : c.age < d * .5 ? 1 : 2; }
 function refreshSoil() {
+  renderer.shadowMap.needsUpdate = true;
   const s = S(), list = [];
   for (const [k, v] of Object.entries(s.soil)) { const [x, z] = k.split(',').map(Number); list.push({ x, z, wet: v.wet, fert: v.fert }); }
   world.setSoil(list);
@@ -276,7 +279,7 @@ let atlas = null;
 const player = { x: 7.5, z: 7.2, fx: 0, fz: 1, lock: 0, chibi: null, moving: false };
 
 async function spawnActors() {
-  atlas = G.atlas = new ChibiAtlas();
+  atlas = G.atlas = new ChibiAtlas({ size: 640, cell: 128 });
   const me = NPCS.find(n => n.id === S().char);
   player.chibi = await atlas.create(me.char);
   scene.add(player.chibi.group);
@@ -344,11 +347,14 @@ const groundY = (x, z) => { const t = tileAt(Math.floor(x), Math.floor(z)); retu
 
 // ───────── 輸入 ─────────
 const keys = new Set();
+G.sneakLocked = false;
 const joy = { x: 0, z: 0 };
 let hoverTile = null, pointerMouse = false;
 addEventListener('keydown', e => {
   if (e.target.tagName === 'INPUT') return;
   const k = e.key.toLowerCase();
+  G.sneakLocked = e.getModifierState('CapsLock');
+  if (k === 'capslock' && !e.repeat && G.state) UI.toast(null, G.sneakLocked ? '慢行已開啟（Caps Lock）' : '慢行已關閉（Caps Lock）');
   if (UI.wheelOpen()) {
     if (/^[0-9]$/.test(k)) { const w = G.wheelItems(), i = (Number(k) + 9) % 10; if (i < w.length) G.holdItem(w[i]); UI.wheel(false); }
     else if (k === 'escape' || k === 'tab') UI.wheel(false);
@@ -720,7 +726,7 @@ function updateFishing(dt) {
   lineGeo.attributes.position.needsUpdate = true;
 }
 // ───────── 捕蟲 ─────────
-// 小蟲在玩家附近依地區、時間與天氣生成；走太快靠近會被嚇跑（跑步更容易），慢慢走（R／輕推搖桿）比較安全。
+// 小蟲在玩家附近依地區、時間與天氣生成；走太快靠近會被嚇跑（跑步更容易），慢慢走（Caps Lock／輕推搖桿）比較安全。
 const bugs = [];
 const isNight = () => { const t = S().time; return t >= 1140 || t < 300; };
 function bugSpotOk(def, x, z) {
@@ -895,9 +901,14 @@ G.endTalk = () => { for (const a of G.npcs) a.talking = false; };
 
 // ───────── 可互動物件辨識（動森的靠近提示） ─────────
 const interactionHints = new InteractionHints(scene);
-function updateInteractionHints(list, nearestTarget, tx, tz, visible) {
+let hintElapsed = 1, hintSignature = '', hintCandidates = [], hintFocus = null;
+function updateInteractionHints(list, nearestTarget, tx, tz, visible, dt) {
   if (!visible) { interactionHints.update([], null, 0, false); return; }
   const s = S(), candidates = [];
+  hintElapsed += dt;
+  const signature = `${tx},${tz}|${s.hold}|${s.day}|${nearestTarget?.label}|${s.soil[key(tx,tz)]?.crop?.age}|${s.forage[key(tx,tz)]}|${G.starNow}`;
+  if (signature === hintSignature && hintElapsed < .12) { interactionHints.update(hintCandidates, hintFocus, clock.elapsedTime, true); return; }
+  hintSignature = signature; hintElapsed = 0;
   const hint = (id, x, z, label, kind = 'use', height = 1.15, extra = {}) => ({
     id, x, z, label, kind, ground: groundY(x, z), y: groundY(x, z) + height,
     distance: Math.hypot(x - player.x, z - player.z), ...extra,
@@ -930,7 +941,8 @@ function updateInteractionHints(list, nearestTarget, tx, tz, visible) {
     else if (pk) target = hint('remove:' + pk, tx + .5, tz + .5, `收回${ITEMS[s.placed[pk]].name}`, 'tool');
   }
   if (G.starNow || player.sitting) target = null;
-  interactionHints.update(candidates.filter(c => c.distance <= 8), target, clock.elapsedTime, true);
+  hintCandidates = candidates.filter(c => c.distance <= 8); hintFocus = target;
+  interactionHints.update(hintCandidates, hintFocus, clock.elapsedTime, true);
 }
 
 // ───────── 生息演算設施：建築、獸欄、挖寶、補給委託、節慶 ─────────
@@ -1541,7 +1553,7 @@ G.start = async (char, cont) => {
   if (!mailbox) { mailbox = makeMailbox(); mailbox.position.set(9.6, 0, 6.5); scene.add(mailbox); }
   refreshObjects();
   UI.loading(true);
-  try { await spawnActors(); } catch (e) { console.error(e); UI.toast(null, '小人載入失敗：' + e.message); }
+  try { await Promise.all([spawnActors(), warmCreatures()]); } catch (e) { console.error(e); UI.toast(null, '小人載入失敗：' + e.message); }
   UI.loading(false);
   if (!st) { // 第一天：採集物
     const R = rng(1);
@@ -1629,8 +1641,8 @@ function updatePlayer(dt) {
     }
   }
   const moving = len > .15 && player.lock <= 0;
-  // 按住 R 或輕推搖桿＝躡手躡腳（捕蟲用）；按住 Shift＝跑步
-  const sneak = keys.has('r') || (len > .15 && len < .62 && (joy.x || joy.z));
+  // Caps Lock 開啟或輕推搖桿＝躡手躡腳（捕蟲用）；按住 Shift＝跑步
+  const sneak = G.sneakLocked || (len > .15 && len < .62 && (joy.x || joy.z));
   const run = !sneak && keys.has('shift');
   player.gait = !moving ? 'still' : sneak ? 'sneak' : run ? 'run' : 'walk';
   if (moving) {
@@ -1679,9 +1691,20 @@ function fadeOccluders() {
 }
 
 let promptText = '';
+const viewFrustum = new THREE.Frustum(), viewProjection = new THREE.Matrix4(), actorBounds = new THREE.Sphere(new THREE.Vector3(), 2);
+let shadowElapsed = 1;
+let frameAverage = 1 / 60, qualityElapsed = 0;
 function frame() {
   requestAnimationFrame(frame);
-  tick(Math.min(.05, clock.getDelta()));
+  const elapsed = clock.getDelta();
+  // 依實際前景幀時間調整解析度；介面仍維持原生解析度，避免弱裝置持續掉幀。
+  if (!document.hidden && player.chibi && elapsed < .2) {
+    frameAverage += (elapsed - frameAverage) * .025; qualityElapsed += elapsed;
+    if (qualityElapsed > 3 && frameAverage > .028 && renderer.getPixelRatio() > .85) {
+      renderer.setPixelRatio(Math.max(.85, renderer.getPixelRatio() * .8)); resize(); qualityElapsed = 0;
+    }
+  }
+  tick(Math.min(.05, elapsed));
 }
 // 測試用：在背景分頁中手動推進 n 幀
 G.step = (n = 1, dt = 1 / 30) => { for (let i = 0; i < n; i++) tick(dt); };
@@ -1704,7 +1727,6 @@ function tick(dt) {
     updateBugs(dt);
   } else if (player.lock <= 0 && !UI.isOpen('talk') && !player.sitting) player.chibi.setAnim('Relax');
   if (live || UI.isOpen('talk')) updateNpcs(dt);
-  atlas?.update(live || UI.isOpen('talk') ? dt : dt * .3);
   updateCreaturePreviews(dt);
   // 看板朝向鏡頭
   player.chibi.mesh.quaternion.copy(camera.quaternion);
@@ -1716,9 +1738,16 @@ function tick(dt) {
   const hd = cam.dist * Math.cos(cam.pitch);
   camera.position.set(camTarget.x + Math.sin(cam.yaw) * hd, cam.dist * Math.sin(cam.pitch) + .8, camTarget.z + Math.cos(cam.yaw) * hd);
   camera.lookAt(camTarget.x, .8, camTarget.z);
+  camera.updateMatrixWorld();
+  viewFrustum.setFromProjectionMatrix(viewProjection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+  for (const a of G.npcs) { actorBounds.center.copy(a.chibi.group.position); a.chibi.setCulled(!viewFrustum.intersectsSphere(actorBounds)); }
+  atlas?.update(live || UI.isOpen('talk') ? dt : dt * .3);
   fadeOccluders();
   sun.position.set(camTarget.x + 12, 26, camTarget.z + 8); sun.target.position.copy(camTarget);
   lighting();
+  // 靜態場景陰影保留快取；移動與物件變化最遲在下一次更新反映。
+  shadowElapsed += dt;
+  if (shadowElapsed >= .2) { renderer.shadowMap.needsUpdate = true; shadowElapsed = 0; }
   // 游標
   const [tx, tz] = targetTile();
   cursor.position.set(tx + .5, Math.max(.02, tileTop(tileAt(tx, tz))) + .03, tz + .5);
@@ -1726,7 +1755,7 @@ function tick(dt) {
   // 提示
   const available = live ? interactables() : [];
   const n = live ? nearest(available) : null;
-  updateInteractionHints(available, n, tx, tz, live && !fishing);
+  updateInteractionHints(available, n, tx, tz, live && !fishing, dt);
   const so = s.soil[key(tx, tz)];
   const p = fishing ? (fishing.phase === 'wait' ? '等待魚上鉤……（按使用收竿）' : fishing.phase === 'bite' ? '！ 上鉤了！按使用' : '') : player.sitting ? '休息中・理智回復' : so?.crop && cropStage(so.crop) === 3 ? `收成 ${CROPS[so.crop.id].name}` : s.forage[key(tx, tz)] ? `採集 ${ITEMS[s.forage[key(tx, tz)]].name}` : s.treasure?.some(t => t.x === tx && t.z === tz && treasureMeshes.get(key(tx, tz))?.visible) ? '用鋤頭挖開埋沒金屬箱' : s.bottle && s.bottle.x === tx && s.bottle.z === tz ? '撿起漂流瓶' : G.starNow ? '★ 流星！按「互動」許願' : n?.npc ? n.label : (live && objAt(tx, tz)?.type === 'tree' && !s.shook?.includes(key(tx, tz))) ? '搖一搖樹' : n ? n.label : '';
   updateSeasonFx(dt, live);
@@ -1737,7 +1766,7 @@ function tick(dt) {
   for (const sp of forageMeshes.values()) sp.position.y = .5 + Math.sin(tt * 2 + sp.userData.ph) * .08;
   for (const [k, sp] of outMarks) sp.position.y = (sizeOf(s.placed[k]) > 1 ? 2.2 : 1.6) + Math.sin(tt * 2.5 + sp.userData.ph) * .1;
   updatePens(dt); updateTreasure();
-  updateCreatures(live ? dt : dt * .3, camera);
+  updateCreatures(live ? dt : dt * .3, camera, viewFrustum);
   world.water.material.opacity = .74 + Math.sin(tt) * .04;
   // 家具：夜間發光、能源核心旋轉
   for (const m of placedMeshes.values()) {
