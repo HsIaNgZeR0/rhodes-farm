@@ -1,6 +1,8 @@
 // 地圖配置與 3D 場景建構。1 格地磚＝1 單位；x 向東、z 向南，鏡頭從南方斜看。
+// 畫風：卡通著色＋後製描邊（look.js），地面是一整張手繪感的貼圖，建築走羅德島本艦的工業風。
 import * as THREE from '../vendor/three.module.min.js';
 import { ROCKS, CROPS, MERCHANTS, ITEMS } from './data.js';
+import { toon, gradientMap, Batch } from './look.js';
 
 export const W = 80, H = 64;
 export const T = { GRASS: 0, PATH: 1, SAND: 2, WATER: 3, FLOOR: 4 };
@@ -15,10 +17,10 @@ export const inFarm = (x, z) => x >= FARM.x0 && x <= FARM.x1 && z >= FARM.z0 && 
 
 // 建築：x,z＝左上角格，w,d＝寬深，door＝互動點
 export const BUILDINGS = [
-  { id: 'house', label: '宿舍', x: 5, z: 2, w: 5, d: 4, h: 2.4, wall: 0xe9e2d4, roof: 0x3a3f4a, accent: 0xf0a23a, door: [7.5, 6.1], prompt: '回宿舍休息' },
-  { id: 'craft', label: '製造站', x: 14, z: 2, w: 5, d: 4, h: 2.8, wall: 0xdfe3e8, roof: 0x2b2f36, accent: 0xf4c430, door: [16.5, 6.1], prompt: '使用製造站' },
-  { id: 'shop', label: '雜貨店', x: 30, z: 2, w: 6, d: 4, h: 2.6, wall: 0xf2f2f0, roof: 0x24282f, accent: 0x2ec4d6, door: [33, 6.1], prompt: '逛雜貨店', awning: true },
-  { id: 'clinic', label: '醫療部', x: 39, z: 2, w: 5, d: 4, h: 2.6, wall: 0xf7f7f7, roof: 0x2b2f36, accent: 0xe0474c, door: [41.5, 6.1], prompt: '查看醫療部' },
+  { id: 'house', label: '宿舍', x: 5, z: 2, w: 5, d: 4, h: 2.9, wall: 0xe8e4dc, roof: 0x3a3f4a, accent: 0xf0a23a, door: [7.5, 6.1], prompt: '回宿舍休息' },
+  { id: 'craft', label: '製造站', x: 14, z: 2, w: 5, d: 4, h: 3.1, wall: 0xd4d8de, roof: 0x2b2f36, accent: 0xf4c430, door: [16.5, 6.1], prompt: '使用製造站' },
+  { id: 'shop', label: '雜貨店', x: 30, z: 2, w: 6, d: 4, h: 2.7, wall: 0xf0efe9, roof: 0x24282f, accent: 0x2ec4d6, door: [33, 6.1], prompt: '逛雜貨店', awning: true },
+  { id: 'clinic', label: '醫療部', x: 39, z: 2, w: 5, d: 4, h: 2.8, wall: 0xf6f6f4, roof: 0x2b2f36, accent: 0x3fb8c8, door: [41.5, 6.1], prompt: '查看醫療部' },
 ];
 export const SPOTS = {
   bin: { x: 11, z: 5, prompt: '打開貿易站出貨箱' },
@@ -27,7 +29,7 @@ export const SPOTS = {
 
 // 海岸線：越往西，海越靠南（西南角是森林）
 export const isSea = (x, z) => z >= 53 + Math.max(0, 26 - x) * .5;
-// 地區（捕蟲、釣魚用）
+// 地區（捕蟲、釣魚、捕獵籠用）
 export function regionOf(x, z) {
   if (isSea(x, z) || (z >= 44 && x >= 26)) return 'beach';
   if (z >= 40 && x < 26) return 'forest';
@@ -122,19 +124,71 @@ export function generate(seed = 20261205) {
   // 建築之間與廣場外圍零星樹、草地上的樹
   for (const [x, z] of [[2, 9], [3, 14], [2, 19], [12, 3], [21, 3], [23, 4], [37, 3], [46, 12], [46, 16], [28, 18], [28, 9], [47, 14], [48, 20], [47, 27], [48, 33], [46, 41], [40, 41], [34, 40], [30, 42], [52, 40], [72, 40], [77, 42]]) if (free(x, z)) objs.set(key(x, z), { type: 'tree', x, z, pine: R() < .5, s: .9 + R() * .3 });
   for (let i = 0; i < 40; i++) { const x = 28 + Math.floor(R() * 50), z = 38 + Math.floor(R() * 6); if (free(x, z) && tiles[z][x] === T.GRASS && R() < .5) objs.set(key(x, z), { type: 'tree', x, z, pine: R() < .4, s: .8 + R() * .4 }); }
+
+  // ───── 場景裝飾（不可破壞，會擋路）─────
+  const decos = [];
+  const okAt = (x, z, floorOk) => x >= 0 && z >= 0 && x < W && z < H && !blockStatic.has(key(x, z)) && !objs.has(key(x, z)) && tiles[z][x] !== T.WATER && tiles[z][x] !== T.PATH && (floorOk || tiles[z][x] !== T.FLOOR);
+  const deco = (type, x, z, r = 0, w = 1, d = 1, floorOk = false) => {
+    for (let dz = 0; dz < d; dz++) for (let dx = 0; dx < w; dx++) if (!okAt(x + dx, z + dz, floorOk)) return false;
+    for (let dz = 0; dz < d; dz++) for (let dx = 0; dx < w; dx++) blockStatic.add(key(x + dx, z + dz));
+    decos.push({ type, x, z, r, w, d }); return true;
+  };
+  // 北側建築周邊
+  deco('crates', 12, 4); deco('barrels', 10, 5); deco('bush', 4, 5);
+  deco('container', 20, 4, 0, 2, 1); deco('barrels', 19, 2); deco('tower', 24, 2, 0, 2, 2);
+  deco('crates', 28, 3); deco('bush', 29, 5); deco('bush', 36, 5); deco('crates', 37, 5);
+  deco('container', 45, 3, 0, 2, 1); deco('bush', 44, 5); deco('tank', 38, 2);
+  // 廣場
+  for (const [x, z] of [[31, 12], [43, 12], [31, 17], [43, 17]]) deco('planter', x, z, 0, 1, 1, true);
+  deco('flag', 29, 11, 0, 1, 1, true); deco('flag', 45, 11, 0, 1, 1, true); deco('flag', 29, 17, 0, 1, 1, true); deco('flag', 45, 17, 0, 1, 1, true);
+  // 農田周邊
+  deco('hay', 3, 11); deco('hay', 3, 12, 1.2); deco('signpost', 25, 5, 0); deco('tank', 2, 16); deco('compost', 3, 20);
+  deco('bush', 12, 22); deco('signpost', 13, 22, 1.57); deco('bush', 24, 24);
+  // 池塘
+  deco('signpost', 17, 25, .4); deco('logseat', 4, 28, .3);
+  // 舊礦場
+  deco('drill', 30, 24, 0, 2, 2); deco('drill', 43, 35, 0, 2, 2); deco('cart', 36, 37); deco('crates', 45, 24); deco('signpost', 28, 21, 0); deco('barrels', 29, 37);
+  // 東部礦區
+  deco('drill', 54, 17, 0, 2, 2); deco('drill', 73, 34, 0, 2, 2); deco('container', 75, 17, 0, 2, 1); deco('cart', 66, 30); deco('barrels', 52, 36); deco('crates', 70, 16); deco('signpost', 59, 13, 0);
+  // 市集
+  for (const [x, z] of [[54, 3], [60, 4], [66, 3], [72, 4], [77, 3]]) deco('crates', x, z, 0, 1, 1, true);
+  for (const [x, z] of [[67, 9], [72, 9], [77, 9]]) deco('table', x, z, 0, 1, 1, true);
+  deco('flag', 47, 2, 0, 1, 1, true); deco('flag', 78, 2, 0, 1, 1, true);
+  // 海灘
+  deco('umbrella', 34, 48); deco('umbrella', 44, 49); deco('umbrella', 71, 48); deco('boat', 52, 50, .4); deco('lifeguard', 40, 46); deco('boat', 30, 51, -.6);
+  deco('signpost', 62, 44, 0); deco('barrels', 57, 49); deco('crates', 63, 48);
+  // 南方森林營地
+  deco('tent', 16, 51, -.5); deco('tent', 9, 55, .8); deco('fire', 11, 51); deco('logseat', 10, 50, 0); deco('logseat', 12, 50, 1.6);
+  deco('log', 5, 47, .5); deco('log', 21, 58, -.3); deco('stump', 18, 42); deco('stump', 7, 60); deco('signpost', 24, 46, 0);
+  // 電線桿：沿著中央道路
+  const poles = [];
+  for (const z of [24, 30, 36, 42]) if (deco('pole', 28, z)) poles.push([28.5, z + .5]);
+  // 草地上的大石頭與灌木
+  const RD = rng(seed + 7);
+  for (let i = 0, n = 0; i < 600 && n < 26; i++) {
+    const x = 2 + Math.floor(RD() * (W - 4)), z = 2 + Math.floor(RD() * (H - 4));
+    if (inFarm(x, z) || tiles[z][x] !== T.GRASS || Math.abs(x - 26.5) < 3) continue;
+    if (deco(RD() < .5 ? 'boulder' : 'bush', x, z, RD() * 6)) n++;
+  }
+  // 池塘睡蓮（在水面上，不擋路）
+  const lilies = [];
+  for (let i = 0; i < 40; i++) { const x = 4 + Math.floor(RD() * 15), z = 27 + Math.floor(RD() * 10); if (tiles[z][x] === T.WATER && RD() < .6) lilies.push([x + RD(), z + RD(), RD() * 6]); }
+  // 海上浮標
+  const buoys = [[38, 58], [52, 60], [70, 57], [76, 61], [46, 62]];
+
   // 礦場岩石（舊礦場：基礎礦；東部礦區：較稀有）
   let n = 0;
   while (n < 40) {
     const x = 29 + Math.floor(R() * 17), z = 23 + Math.floor(R() * 15);
     if (!free(x, z) || tiles[z][x] !== T.SAND) continue;
-    const r = R(), kind = r < .5 ? 'ori' : r < .76 ? 'iron' : r < .92 ? 'ketone' : 'mn';
+    const r = R(), kind = r < .5 ? 'ori' : r < .76 ? 'big' : r < .9 ? 'iron' : 'mn';
     objs.set(key(x, z), { type: 'rock', kind, x, z, rot: R() * 6.28 }); n++;
   }
   n = 0;
   while (n < 60) {
     const x = 51 + Math.floor(R() * 27), z = 16 + Math.floor(R() * 21);
     if (!free(x, z) || tiles[z][x] !== T.SAND) continue;
-    const r = R(), kind = r < .22 ? 'ori' : r < .42 ? 'iron' : r < .58 ? 'ketone' : r < .74 ? 'mn' : r < .9 ? 'geo' : 'deep';
+    const r = R(), kind = r < .2 ? 'ori' : r < .36 ? 'big' : r < .56 ? 'iron' : r < .72 ? 'ketone' : r < .86 ? 'mn' : 'deep';
     objs.set(key(x, z), { type: 'rock', kind, x, z, rot: R() * 6.28 }); n++;
   }
   // 農田碎石
@@ -144,92 +198,197 @@ export function generate(seed = 20261205) {
     if (!free(x, z)) continue;
     objs.set(key(x, z), { type: 'rock', kind: 'pebble', x, z, rot: R() * 6.28 }); n++;
   }
-  return { tiles, objs, blockStatic, lamps, benches };
+  return { tiles, objs, blockStatic, lamps, benches, decos, poles, lilies, buoys };
 }
 
 // ───────────── 3D 建構 ─────────────
-const M = (c, o = {}) => new THREE.MeshLambertMaterial({ color: c, ...o });
+const M = (c, o = {}) => toon(c, o);
 const GEO = {
   box: new THREE.BoxGeometry(1, 1, 1),
-  trunk: new THREE.CylinderGeometry(.11, .16, .8, 6).translate(0, .4, 0),
-  crown: new THREE.IcosahedronGeometry(.62, 0),
-  cone: new THREE.ConeGeometry(.62, 1.2, 7),
+  trunk: new THREE.CylinderGeometry(.11, .16, .8, 7).translate(0, .4, 0),
+  crown: new THREE.IcosahedronGeometry(.62, 1),
+  cone: new THREE.ConeGeometry(.62, 1.2, 8),
   rock: new THREE.DodecahedronGeometry(.36, 0),
   crystal: new THREE.OctahedronGeometry(.16, 0),
   post: new THREE.BoxGeometry(.12, .62, .12).translate(0, .31, 0),
   rail: new THREE.BoxGeometry(1, .07, .06),
+  cyl: new THREE.CylinderGeometry(.5, .5, 1, 12),
+  cyl6: new THREE.CylinderGeometry(.5, .5, 1, 6),
+  sphere: new THREE.SphereGeometry(.5, 12, 8),
+  ball: new THREE.IcosahedronGeometry(.5, 1),
+  coneS: new THREE.ConeGeometry(.5, 1, 10),
 };
 const MAT = {
-  trunk: M(0x7a5236), crown: M(0x5daa4e, { flatShading: true }), crown2: M(0x4b9447, { flatShading: true }), pine: M(0x3e7f4a, { flatShading: true }),
-  fence: M(0xc8b08a), soilDry: M(0x8b5a3a), soilWet: M(0x4f321f), window: new THREE.MeshLambertMaterial({ color: 0x9fd4e8, emissive: 0xffd27a, emissiveIntensity: 0 }),
-  dark: M(0x1f2329), stone: M(0xb7b4ad), water: new THREE.MeshLambertMaterial({ color: 0x3aa0d0, transparent: true, opacity: .78 }),
+  trunk: M(0x7a5236), fence: M(0xd2b88e), window: new THREE.MeshToonMaterial({ color: 0x8fc8e0, emissive: 0xffd27a, emissiveIntensity: 0, gradientMap }),
+  dark: M(0x2a2e35), stone: M(0xc4c0b8), water: new THREE.MeshLambertMaterial({ color: 0x3aa8d0, transparent: true, opacity: .78 }),
 };
 export const windowMat = MAT.window;
+const glowMat = c => new THREE.MeshToonMaterial({ color: c, emissive: c, emissiveIntensity: .3, gradientMap });
 
-function tileColor(t, x, z, R) {
-  const v = (R() - .5) * .06;
-  const c = new THREE.Color();
-  if (t === T.GRASS) c.setRGB(.42 + v + ((x + z) % 2 ? .02 : 0), .66 + v, .32 + v * .5);
-  else if (t === T.PATH) c.setRGB(.78 + v, .68 + v, .5 + v);
-  else if (t === T.SAND) c.setRGB(.68 + v, .55 + v, .42 + v);
-  else if (t === T.WATER) c.setRGB(.36, .48, .42);
-  else c.setRGB(.8 + v * .5 + ((x + z) % 2 ? .03 : 0), .8 + v * .5, .78 + v * .5);
-  return c;
+// 地面配色
+const PAL = {
+  grass: [0.46, 0.70, 0.34], grassFarm: [0.52, 0.70, 0.33], grassForest: [0.36, 0.60, 0.32],
+  path: [0.84, 0.74, 0.56], sand: [0.86, 0.76, 0.58], quarry: [0.74, 0.62, 0.49], floor: [0.82, 0.82, 0.80], shore: [0.62, 0.66, 0.52],
+};
+export const tileTop = t => t === T.WATER ? -.45 : t === T.PATH ? -.02 : t === T.FLOOR ? .04 : 0;
+
+// 一整張手繪感的地面貼圖：每格 16px，區域之間柔和過渡，再疊上草葉、碎石、鋪面
+function paintGround(map) {
+  const S = 16, cv = document.createElement('canvas'); cv.width = W * S; cv.height = H * S;
+  const g = cv.getContext('2d'), R = rng(99);
+  const rgb = (c, v = 0) => `rgb(${Math.round(Math.min(1, c[0] + v) * 255)},${Math.round(Math.min(1, c[1] + v) * 255)},${Math.round(Math.min(1, c[2] + v) * 255)})`;
+  const base = (t, x, z) => {
+    if (t === T.GRASS) return inFarm(x, z) ? PAL.grassFarm : regionOf(x, z) === 'forest' ? PAL.grassForest : PAL.grass;
+    if (t === T.PATH) return PAL.path;
+    if (t === T.SAND) return regionOf(x, z) === 'sand' ? PAL.quarry : PAL.sand;
+    if (t === T.WATER) return PAL.shore;
+    return PAL.floor;
+  };
+  for (let z = 0; z < H; z++) for (let x = 0; x < W; x++) { g.fillStyle = rgb(base(map.tiles[z][x], x, z), (R() - .5) * .03); g.fillRect(x * S, z * S, S, S); }
+  // 柔化區域邊界
+  try { g.filter = 'blur(6px)'; g.drawImage(cv, 0, 0); g.filter = 'none'; } catch (e) { }
+  // 草地的深淺色塊
+  for (let i = 0; i < 900; i++) {
+    const x = R() * W, z = R() * H, t = map.tiles[Math.floor(z)][Math.floor(x)];
+    if (t !== T.GRASS) continue;
+    const r = (1 + R() * 3) * S, gr = g.createRadialGradient(x * S, z * S, 0, x * S, z * S, r);
+    const lighter = R() < .5;
+    gr.addColorStop(0, lighter ? 'rgba(200,230,120,.22)' : 'rgba(40,90,40,.18)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = gr; g.fillRect(x * S - r, z * S - r, r * 2, r * 2);
+  }
+  // 草葉筆觸
+  g.lineCap = 'round';
+  for (let i = 0; i < 26000; i++) {
+    const x = R() * W, z = R() * H, t = map.tiles[Math.floor(z)][Math.floor(x)];
+    if (t !== T.GRASS) continue;
+    g.strokeStyle = R() < .5 ? 'rgba(52,112,44,.45)' : 'rgba(170,215,110,.4)'; g.lineWidth = 1.1;
+    const px = x * S, pz = z * S, a = -1.2 + R() * .5;
+    g.beginPath(); g.moveTo(px, pz); g.lineTo(px + Math.cos(a) * 3.5, pz + Math.sin(a) * 4); g.stroke();
+  }
+  // 沙地、道路的碎石點
+  for (let i = 0; i < 9000; i++) {
+    const x = R() * W, z = R() * H, t = map.tiles[Math.floor(z)][Math.floor(x)];
+    if (t !== T.SAND && t !== T.PATH) continue;
+    g.fillStyle = R() < .5 ? 'rgba(120,95,70,.35)' : 'rgba(255,245,220,.4)';
+    g.beginPath(); g.arc(x * S, z * S, .6 + R() * 1.4, 0, 6.3); g.fill();
+  }
+  // 道路邊緣的深色描線（只畫在與草地相鄰的邊）
+  g.strokeStyle = 'rgba(110,85,55,.35)'; g.lineWidth = 2;
+  for (let z = 0; z < H; z++) for (let x = 0; x < W; x++) {
+    if (map.tiles[z][x] !== T.PATH) continue;
+    for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const t = map.tiles[z + dz]?.[x + dx]; if (t !== T.GRASS) continue;
+      g.beginPath();
+      if (dx) { const ex = (x + (dx > 0 ? 1 : 0)) * S; g.moveTo(ex, z * S); g.lineTo(ex, z * S + S); }
+      else { const ez = (z + (dz > 0 ? 1 : 0)) * S; g.moveTo(x * S, ez); g.lineTo(x * S + S, ez); }
+      g.stroke();
+    }
+  }
+  // 廣場、市集、棧橋的鋪面（清楚的磚縫）
+  for (let z = 0; z < H; z++) for (let x = 0; x < W; x++) {
+    if (map.tiles[z][x] !== T.FLOOR) continue;
+    const pier = x >= 60 && x <= 61 && z >= 50;
+    g.fillStyle = pier ? '#a0784f' : (x + z) % 2 ? '#d8d6d0' : '#cfcdc6'; g.fillRect(x * S, z * S, S, S);
+    g.strokeStyle = pier ? 'rgba(60,40,20,.5)' : 'rgba(120,118,110,.55)'; g.lineWidth = 1;
+    if (pier) { for (let k = 0; k < 4; k++) { g.beginPath(); g.moveTo(x * S, z * S + k * 4); g.lineTo(x * S + S, z * S + k * 4); g.stroke(); } }
+    else { g.strokeRect(x * S + .5, z * S + .5, S - 1, S - 1); g.beginPath(); g.moveTo(x * S + 8, z * S); g.lineTo(x * S + 8, z * S + 8); g.stroke(); }
+  }
+  // 水邊的淺色浪花帶（從透明水面看得到）
+  g.fillStyle = 'rgba(220,245,240,.55)';
+  for (let z = 0; z < H; z++) for (let x = 0; x < W; x++) {
+    if (map.tiles[z][x] !== T.WATER) continue;
+    const near = [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dz]) => { const t = map.tiles[z + dz]?.[x + dx]; return t != null && t !== T.WATER; });
+    if (near) g.fillRect(x * S + 2, z * S + 2, S - 4, S - 4);
+  }
+  const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;
+  return tex;
 }
-export const tileTop = t => t === T.WATER ? -.45 : t === T.PATH ? -.03 : t === T.FLOOR ? .04 : 0;
+
+// 草叢、小花的貼圖（交叉面片）
+function tuftTex(kind) {
+  const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d');
+  if (kind === 'grass') {
+    for (let i = 0; i < 9; i++) { const x = 10 + i * 5 + Math.random() * 3, h = 30 + Math.random() * 26; g.fillStyle = i % 2 ? '#5fa84a' : '#79c05a'; g.beginPath(); g.moveTo(x - 3, 64); g.quadraticCurveTo(x - 1, 64 - h * .6, x + (Math.random() - .5) * 10, 64 - h); g.quadraticCurveTo(x + 1, 64 - h * .5, x + 3, 64); g.fill(); }
+  } else {
+    for (let i = 0; i < 5; i++) { const x = 12 + i * 10; g.strokeStyle = '#4f9a40'; g.lineWidth = 2; g.beginPath(); g.moveTo(x, 64); g.lineTo(x + 2, 34 + (i % 2) * 8); g.stroke(); }
+    for (let i = 0; i < 5; i++) { const x = 14 + i * 10, y = 32 + (i % 2) * 8; g.fillStyle = '#ffffff'; for (let k = 0; k < 5; k++) { const a = k / 5 * 6.28; g.beginPath(); g.arc(x + Math.cos(a) * 4, y + Math.sin(a) * 4, 3.2, 0, 6.3); g.fill(); } g.fillStyle = '#fff2a0'; g.beginPath(); g.arc(x, y, 2.4, 0, 6.3); g.fill(); }
+  }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+function crossGeo(w, h) {
+  const a = new THREE.PlaneGeometry(w, h).translate(0, h / 2, 0), b = a.clone().rotateY(Math.PI / 2);
+  const pos = [...a.attributes.position.array, ...b.attributes.position.array], uv = [...a.attributes.uv.array, ...b.attributes.uv.array];
+  const idx = [...a.index.array, ...[...b.index.array].map(i => i + 4)];
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  geo.setAttribute('normal', new THREE.Float32BufferAttribute(new Array(pos.length).fill(0).map((_, i) => i % 3 === 1 ? 1 : 0), 3)); // 法線朝上：跟地面一樣受光
+  geo.setIndex(idx); return geo;
+}
 
 export function buildScene(scene, map) {
   const R = rng(7);
   const root = new THREE.Group(); scene.add(root);
-  // 地面
-  const ground = new THREE.InstancedMesh(GEO.box, M(0xffffff), W * H);
-  ground.receiveShadow = true;
-  const m4 = new THREE.Matrix4();
-  let i = 0;
-  for (let z = 0; z < H; z++) for (let x = 0; x < W; x++) {
-    const t = map.tiles[z][x], top = tileTop(t);
-    m4.makeTranslation(x + .5, top - .5, z + .5);
-    ground.setMatrixAt(i, m4); ground.setColorAt(i, tileColor(t, x, z, R)); i++;
+  // 地面：一整張貼圖的網格，水邊的頂點往下壓成自然的岸
+  const gGeo = new THREE.PlaneGeometry(W, H, W, H).rotateX(-Math.PI / 2).translate(W / 2, 0, H / 2);
+  const gp = gGeo.attributes.position;
+  for (let j = 0; j <= H; j++) for (let i = 0; i <= W; i++) {
+    let wN = 0, fN = 0, tot = 0;
+    for (const [dx, dz] of [[-1, -1], [0, -1], [-1, 0], [0, 0]]) { const t = map.tiles[j + dz]?.[i + dx]; if (t == null) continue; tot++; if (t === T.WATER) wN++; if (t === T.FLOOR) fN++; }
+    const y = wN === tot && tot ? -.6 : wN ? -.24 : fN === tot && tot ? .04 : 0;
+    gp.setY(j * (W + 1) + i, y);
   }
-  root.add(ground);
+  gGeo.computeVertexNormals();
+  const ground = new THREE.Mesh(gGeo, new THREE.MeshToonMaterial({ map: paintGround(map), gradientMap }));
+  ground.receiveShadow = true; root.add(ground);
   // 遠處地面（北半）與大海（南半）
-  const far = new THREE.Mesh(new THREE.PlaneGeometry(700, 360), M(0x7c9a62));
-  far.rotation.x = -Math.PI / 2; far.position.set(W / 2, -.06, 50 - 180); far.receiveShadow = true; root.add(far);
-  const farL = new THREE.Mesh(new THREE.PlaneGeometry(300, 30), M(0x7c9a62));
-  farL.rotation.x = -Math.PI / 2; farL.position.set(-150, -.06, 65); root.add(farL);
+  const farMat = M(0x78b456);
+  const far = new THREE.Mesh(new THREE.PlaneGeometry(700, 360), farMat);
+  far.rotation.x = -Math.PI / 2; far.position.set(W / 2, -.03, 50 - 180); far.receiveShadow = true; root.add(far);
+  const farL = new THREE.Mesh(new THREE.PlaneGeometry(300, 30), farMat);
+  farL.rotation.x = -Math.PI / 2; farL.position.set(-150, -.03, 65); root.add(farL);
+  for (const [x, w] of [[-150, 300], [W + 150, 300]]) { const s = new THREE.Mesh(new THREE.PlaneGeometry(w, 70), farMat); s.rotation.x = -Math.PI / 2; s.position.set(x, -.03, 32); root.add(s); }
   // 池塘水面
   const water = new THREE.Mesh(new THREE.PlaneGeometry(20, 16, 20, 16), MAT.water);
   water.rotation.x = -Math.PI / 2; water.position.set(11, -.16, 31.5); root.add(water);
-  const seaMat = new THREE.MeshLambertMaterial({ color: 0x2f8fc0, transparent: true, opacity: .82 });
+  const seaMat = new THREE.MeshLambertMaterial({ color: 0x2b9ac8, transparent: true, opacity: .8 });
   const sea = new THREE.Mesh(new THREE.PlaneGeometry(700, 320), seaMat);
   sea.rotation.x = -Math.PI / 2; sea.position.set(W / 2, -.16, 50 + 160); root.add(sea);
 
   // 耕地
-  const soil = new THREE.InstancedMesh(new THREE.BoxGeometry(.96, .07, .96), M(0xffffff), 600);
+  const soil = new THREE.InstancedMesh(new THREE.BoxGeometry(.96, .07, .96), new THREE.MeshToonMaterial({ color: 0xffffff, gradientMap }), 600);
   soil.count = 0; soil.receiveShadow = true; soil.frustumCulled = false; root.add(soil);
   soil.setColorAt(0, new THREE.Color(0x8b5a3a)); // 先建立 instanceColor，讓著色器編譯時就帶顏色
 
-  // 樹（instanced）
+  // 樹（instanced，樹冠帶一點顏色變化）
   const trees = [...map.objs.values()].filter(o => o.type === 'tree');
+  const crownMat = new THREE.MeshToonMaterial({ color: 0xffffff, gradientMap });
   const tTrunk = new THREE.InstancedMesh(GEO.trunk, MAT.trunk, trees.length);
-  const tCrown = new THREE.InstancedMesh(GEO.crown, MAT.crown, trees.length);
-  const tCrown2 = new THREE.InstancedMesh(GEO.crown, MAT.crown2, trees.length);
-  const tPine = new THREE.InstancedMesh(GEO.cone, MAT.pine, trees.length * 2);
+  const tCrown = new THREE.InstancedMesh(GEO.crown, crownMat, trees.length);
+  const tCrown2 = new THREE.InstancedMesh(GEO.crown, crownMat, trees.length);
+  const tPine = new THREE.InstancedMesh(GEO.cone, crownMat, trees.length * 3);
   for (const im of [tTrunk, tCrown, tCrown2, tPine]) { im.castShadow = true; im.receiveShadow = true; root.add(im); }
-  trees.forEach((o, n) => { o.ti = n; });
+  const cc = new THREE.Color();
+  trees.forEach((o, n) => {
+    o.ti = n; const v = R();
+    tCrown.setColorAt(n, cc.setHSL(.26 + v * .06, .5, .42 + v * .06));
+    tCrown2.setColorAt(n, cc.setHSL(.24 + v * .06, .55, .5 + v * .05));
+    for (let k = 0; k < 3; k++) tPine.setColorAt(n * 3 + k, cc.setHSL(.36 + v * .04, .42, .3 + k * .05 + v * .04));
+  });
   const zero = new THREE.Matrix4().makeScale(0, 0, 0);
+  const up = new THREE.Vector3(0, 1, 0);
   const treeMatrix = (o, visible, shake = 0) => {
     const s = visible ? o.s : 0, px = o.x + .5 + shake, pz = o.z + .5;
-    const mk = (y, sx, sy) => new THREE.Matrix4().compose(new THREE.Vector3(px, y * s, pz), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), o.x * 1.7 + o.z), new THREE.Vector3(sx * s || 0, sy * s || 0, sx * s || 0));
-    tTrunk.setMatrixAt(o.ti, visible ? mk(0, 1, 1) : zero);
+    const mk = (y, sx, sy, dx = 0, dz = 0) => new THREE.Matrix4().compose(new THREE.Vector3(px + dx * s, y * s, pz + dz * s), new THREE.Quaternion().setFromAxisAngle(up, o.x * 1.7 + o.z), new THREE.Vector3(sx * s || 0, sy * s || 0, sx * s || 0));
+    tTrunk.setMatrixAt(o.ti, visible ? mk(0, 1, o.pine ? 1 : 1.1) : zero);
     if (o.pine) {
-      tPine.setMatrixAt(o.ti * 2, visible ? mk(1.25, 1, 1) : zero);
-      tPine.setMatrixAt(o.ti * 2 + 1, visible ? mk(1.85, .75, .8) : zero);
+      tPine.setMatrixAt(o.ti * 3, visible ? mk(1.05, 1.05, .95) : zero);
+      tPine.setMatrixAt(o.ti * 3 + 1, visible ? mk(1.6, .82, .85) : zero);
+      tPine.setMatrixAt(o.ti * 3 + 2, visible ? mk(2.1, .58, .7) : zero);
       tCrown.setMatrixAt(o.ti, zero); tCrown2.setMatrixAt(o.ti, zero);
     } else {
-      tCrown.setMatrixAt(o.ti, visible ? mk(1.25, 1.05, 1) : zero);
-      tCrown2.setMatrixAt(o.ti, visible ? new THREE.Matrix4().compose(new THREE.Vector3(px + .18 * s, 1.75 * s, pz + .1), new THREE.Quaternion(), new THREE.Vector3(.62 * s, .6 * s, .62 * s)) : zero);
-      tPine.setMatrixAt(o.ti * 2, zero); tPine.setMatrixAt(o.ti * 2 + 1, zero);
+      tCrown.setMatrixAt(o.ti, visible ? mk(1.3, 1.08, .95) : zero);
+      tCrown2.setMatrixAt(o.ti, visible ? mk(1.78, .68, .62, .16, .08) : zero);
+      for (let k = 0; k < 3; k++) tPine.setMatrixAt(o.ti * 3 + k, zero);
     }
     for (const im of [tTrunk, tCrown, tCrown2, tPine]) im.instanceMatrix.needsUpdate = true;
   };
@@ -244,17 +403,38 @@ export function buildScene(scene, map) {
   fences.forEach((o, n) => {
     fPost.setMatrixAt(n, new THREE.Matrix4().makeTranslation(o.x + .5, 0, o.z + .5));
     if (fset.has(key(o.x + 1, o.z))) for (const y of [.22, .45]) fRail.setMatrixAt(ri++, new THREE.Matrix4().makeTranslation(o.x + 1, y, o.z + .5));
-    if (fset.has(key(o.x, o.z + 1))) for (const y of [.22, .45]) fRail.setMatrixAt(ri++, new THREE.Matrix4().compose(new THREE.Vector3(o.x + .5, y, o.z + 1), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI / 2), new THREE.Vector3(1, 1, 1)));
+    if (fset.has(key(o.x, o.z + 1))) for (const y of [.22, .45]) fRail.setMatrixAt(ri++, new THREE.Matrix4().compose(new THREE.Vector3(o.x + .5, y, o.z + 1), new THREE.Quaternion().setFromAxisAngle(up, Math.PI / 2), new THREE.Vector3(1, 1, 1)));
   });
   fRail.count = ri;
   for (const im of [fPost, fRail]) { im.castShadow = true; root.add(im); }
 
+  // 草叢與小花
+  const blockedAt = (x, z) => map.blockStatic.has(key(x, z)) || map.objs.has(key(x, z));
+  const tufts = [], flowers = [];
+  const RG = rng(4242);
+  for (let z = 1; z < H - 1; z++) for (let x = 1; x < W - 1; x++) {
+    if (map.tiles[z][x] !== T.GRASS || inFarm(x, z)) continue;
+    const forest = regionOf(x, z) === 'forest';
+    const n = blockedAt(x, z) ? 1 : (forest ? 3 : 2);
+    for (let k = 0; k < n; k++) if (RG() < .55) tufts.push([x + .1 + RG() * .8, z + .1 + RG() * .8, .7 + RG() * .6]);
+    if (!blockedAt(x, z) && RG() < (forest ? .06 : .1)) flowers.push([x + .2 + RG() * .6, z + .2 + RG() * .6, .7 + RG() * .4]);
+  }
+  const inst = (geo, mat, list, colorFn) => {
+    const im = new THREE.InstancedMesh(geo, mat, list.length), m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), c = new THREE.Color();
+    list.forEach(([x, z, s], i) => { q.setFromAxisAngle(up, (x * 13 + z * 7) % 6.28); m4.compose(new THREE.Vector3(x, 0, z), q, new THREE.Vector3(s, s, s)); im.setMatrixAt(i, m4); if (colorFn) im.setColorAt(i, colorFn(c, i)); });
+    im.receiveShadow = true; root.add(im); return im;
+  };
+  inst(crossGeo(.55, .38), new THREE.MeshToonMaterial({ map: tuftTex('grass'), alphaTest: .5, side: THREE.DoubleSide, gradientMap }), tufts, (c, i) => c.setHSL(.25 + (i % 7) * .006, .45, .62 + (i % 5) * .03));
+  const flowerCols = [0xff9ac0, 0xffffff, 0xffe066, 0x9ab8ff, 0xffb46a, 0xd8a0ff];
+  inst(crossGeo(.5, .42), new THREE.MeshToonMaterial({ map: tuftTex('flower'), alphaTest: .5, side: THREE.DoubleSide, gradientMap }), flowers, (c, i) => c.setHex(flowerCols[i % flowerCols.length]));
+
   // 建築
   const buildings = [];
+  const lampLights = [];
   for (const b of BUILDINGS) {
-    const g = makeBuilding(b);
+    const g = makeBuilding(b, lampLights);
     // 每棟建築用自己的材質，被淡化時不影響其他建築
-    g.traverse(m => { if (m.isMesh) { m.material = m.material.clone(); m.userData.op = m.material.opacity; } });
+    g.traverse(m => { if (m.isMesh) { const glow = lampLights.includes(m.material) || m.material === MAT.window; m.material = m.material.clone(); if (glow) lampLights.push(m.material); m.userData.op = m.material.opacity; } });
     g.userData.box = new THREE.Box3().setFromObject(g);
     g.userData.fade = 1;
     root.add(g); buildings.push(g);
@@ -262,7 +442,6 @@ export function buildScene(scene, map) {
   root.add(makeBin(SPOTS.bin.x, SPOTS.bin.z));
   root.add(makeBoard(SPOTS.board.x, SPOTS.board.z));
   root.add(makeFountain(37.5, 14.5));
-  const lampLights = [];
   for (const [x, z] of map.lamps) { const l = makeLamp(x + .5, z + .5); root.add(l); lampLights.push(l.userData.bulb); }
   for (const [x, z] of map.benches) root.add(makeBench(x + .5, z + .5));
   root.add(makeLandship());
@@ -272,23 +451,43 @@ export function buildScene(scene, map) {
   // 商人攤位
   const stalls = {};
   for (const m of MERCHANTS) { const g = makeStall(m); root.add(g); stalls[m.id] = g; }
+  // 場景裝飾（合批成少數網格）
+  const batch = new Batch(), fires = [];
+  for (const d of map.decos) buildDeco(batch, d, fires, lampLights);
+  for (const f of fires) { const fm = new THREE.MeshBasicMaterial({ color: 0xffa040 }); const fl = new THREE.Mesh(new THREE.OctahedronGeometry(.2, 0), fm); fl.position.set(f.x, .38, f.z); fl.scale.set(1, 1.7, 1); root.add(fl); f.mesh = fl; }
+  // 電線
+  for (let k = 0; k + 1 < map.poles.length; k++) {
+    const [x1, z1] = map.poles[k], [x2, z2] = map.poles[k + 1];
+    for (const off of [-.35, .35]) {
+      const a = new THREE.Vector3(x1 + off, 2.75, z1), b = new THREE.Vector3(x2 + off, 2.75, z2), mid = a.clone().add(b).multiplyScalar(.5); mid.y -= .35;
+      for (const [p, q] of [[a, mid], [mid, b]]) {
+        const len = p.distanceTo(q), m4 = new THREE.Matrix4().lookAt(p, q, up);
+        m4.multiply(new THREE.Matrix4().makeRotationX(Math.PI / 2)); m4.setPosition(p.clone().add(q).multiplyScalar(.5));
+        batch.add(GEO.cyl6, 0x22252a, m4.multiply(new THREE.Matrix4().makeScale(.025, len, .025)));
+      }
+    }
+  }
+  // 睡蓮、浮標
+  for (const [x, z, r] of map.lilies) { batch.add(GEO.cyl, 0x5aa850, new THREE.Matrix4().compose(new THREE.Vector3(x, -.14, z), new THREE.Quaternion().setFromAxisAngle(up, r), new THREE.Vector3(.42, .02, .42))); if (r > 4.5) batch.add(GEO.ball, 0xffb0d0, new THREE.Matrix4().compose(new THREE.Vector3(x + .05, -.08, z), new THREE.Quaternion(), new THREE.Vector3(.14, .1, .14))); }
+  for (const [x, z] of map.buoys) { batch.add(GEO.cyl, 0xe0474c, new THREE.Matrix4().compose(new THREE.Vector3(x, 0, z), new THREE.Quaternion(), new THREE.Vector3(.4, .5, .4))); batch.add(GEO.cyl, 0xffffff, new THREE.Matrix4().compose(new THREE.Vector3(x, .3, z), new THREE.Quaternion(), new THREE.Vector3(.3, .18, .3))); }
+  batch.build(root);
   // 遠方台地
-  const mesaMat = M(0xa08a6c, { flatShading: true });
+  const mesaMat = M(0xc09a74);
   for (let k = 0; k < 16; k++) {
     const ang = k / 16 * Math.PI * 2, r = 95 + (k % 3) * 18;
-    const m = new THREE.Mesh(new THREE.CylinderGeometry(6 + k % 4 * 3, 10 + k % 5 * 3, 8 + (k * 7) % 12, 6), mesaMat);
+    const m = new THREE.Mesh(new THREE.CylinderGeometry(6 + k % 4 * 3, 10 + k % 5 * 3, 8 + (k * 7) % 12, 7), mesaMat);
     m.position.set(W / 2 + Math.cos(ang) * r, 3, H / 2 + Math.sin(ang) * r); root.add(m);
   }
 
   return {
-    root, ground, soil, water, sea, stalls, lampLights, buildings, trees,
+    root, ground, soil, water, sea, stalls, lampLights, buildings, trees, fires,
     hideTree: o => treeMatrix(o, false), showTree: o => treeMatrix(o, true), shakeTree: (o, s) => treeMatrix(o, true, s),
     setSoil(list) {
       const c = new THREE.Color();
       soil.count = Math.min(600, list.length);
       list.slice(0, 600).forEach((s, n) => {
         soil.setMatrixAt(n, new THREE.Matrix4().makeTranslation(s.x + .5, .02, s.z + .5));
-        soil.setColorAt(n, c.set(s.wet ? (s.fert === 'fert_fast' ? 0x48402a : s.fert === 'fert_wet' ? 0x3a3a3a : 0x4f321f) : (s.fert === 'fert_fast' ? 0x8a7040 : s.fert === 'fert_wet' ? 0x6f5a52 : 0x8b5a3a)));
+        soil.setColorAt(n, c.set(s.wet ? 0x5a3a24 : 0x9a6a42));
       });
       soil.instanceMatrix.needsUpdate = true; if (soil.instanceColor) soil.instanceColor.needsUpdate = true;
     },
@@ -305,39 +504,116 @@ function labelTex(text, bg = '#24282f', fg = '#ffffff', accent = '#2ec4d6') {
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
 }
 const hex = n => '#' + n.toString(16).padStart(6, '0');
+// 黃黑警示斜紋
+let hazardTex = null;
+function hazard() {
+  if (hazardTex) return hazardTex;
+  const c = document.createElement('canvas'); c.width = 64; c.height = 16; const g = c.getContext('2d');
+  g.fillStyle = '#f4c430'; g.fillRect(0, 0, 64, 16); g.fillStyle = '#26292e';
+  for (let x = -16; x < 64; x += 16) { g.beginPath(); g.moveTo(x, 16); g.lineTo(x + 8, 16); g.lineTo(x + 16, 0); g.lineTo(x + 8, 0); g.fill(); }
+  hazardTex = new THREE.CanvasTexture(c); hazardTex.colorSpace = THREE.SRGBColorSpace; hazardTex.wrapS = THREE.RepeatWrapping; return hazardTex;
+}
+// 羅德島標誌（簡化）：白色菱形框＋中間的豎線
+function riLogo(g, x, y, z, s = 1, col = 0xffffff) {
+  const m = M(col);
+  const add = (sx, sy, px, py, rz) => { const o = new THREE.Mesh(GEO.box, m); o.scale.set(sx * s, sy * s, .04); o.position.set(x + px * s, y + py * s, z); o.rotation.z = rz; g.add(o); };
+  add(.42, .07, -.14, .14, Math.PI / 4); add(.42, .07, .14, .14, -Math.PI / 4); add(.42, .07, -.14, -.14, -Math.PI / 4); add(.42, .07, .14, -.14, Math.PI / 4);
+  add(.07, .3, 0, 0, 0);
+}
 
-function makeBuilding(b) {
+// 羅德島工業風建築：灰白面板＋深色底座、警示斜紋、青色燈帶、屋頂空調與天線，每棟有自己的特徵
+function makeBuilding(b, glows) {
   const g = new THREE.Group();
-  const cx = b.x + b.w / 2, cz = b.z + b.d / 2;
-  const wall = new THREE.Mesh(GEO.box, M(b.wall));
-  wall.scale.set(b.w - .2, b.h, b.d - .2); wall.position.set(cx, b.h / 2, cz); wall.castShadow = wall.receiveShadow = true; g.add(wall);
-  // 底座
-  const base = new THREE.Mesh(GEO.box, M(0x5b6068)); base.scale.set(b.w, .25, b.d); base.position.set(cx, .12, cz); base.receiveShadow = true; g.add(base);
-  // 屋頂（羅德島風格：深色平頂＋外挑）
-  const roof = new THREE.Mesh(GEO.box, M(b.roof)); roof.scale.set(b.w + .3, .3, b.d + .3); roof.position.set(cx, b.h + .15, cz); roof.castShadow = true; g.add(roof);
-  const roof2 = new THREE.Mesh(GEO.box, M(b.roof)); roof2.scale.set(b.w * .55, .5, b.d * .5); roof2.position.set(cx - b.w * .12, b.h + .55, cz - .2); roof2.castShadow = true; g.add(roof2);
-  // 色帶
-  const band = new THREE.Mesh(GEO.box, M(b.accent)); band.scale.set(b.w - .1, .14, b.d - .1); band.position.set(cx, b.h - .25, cz); g.add(band);
+  const cx = b.x + b.w / 2, cz = b.z + b.d / 2, front = b.z + b.d - .1;
+  const add = (geo, mat, x, y, z, sx, sy, sz, cast = true) => { const o = new THREE.Mesh(geo, mat); o.position.set(x, y, z); o.scale.set(sx, sy, sz); o.castShadow = cast; o.receiveShadow = true; g.add(o); return o; };
+  const wallM = M(b.wall), darkM = M(0x3d424b), midM = M(0x8a9099), accM = M(b.accent);
+  // 底座、主牆、牆裙
+  add(GEO.box, darkM, cx, .15, cz, b.w, .3, b.d);
+  add(GEO.box, wallM, cx, b.h / 2 + .15, cz, b.w - .2, b.h, b.d - .2);
+  add(GEO.box, midM, cx, .55, cz, b.w - .16, .5, b.d - .16);
+  // 正面直向面板縫
+  for (let px = b.x + 1; px < b.x + b.w - .5; px += 1) add(GEO.box, M(0xb8bcc4), px, b.h / 2 + .4, front + .01, .04, b.h - .6, .02, false);
+  // 警示斜紋帶
+  const hz = new THREE.MeshToonMaterial({ map: hazard().clone(), gradientMap }); hz.map.repeat.set(b.w * 1.5, 1); hz.map.needsUpdate = true;
+  add(GEO.box, hz, cx, .86, front + .02, b.w - .2, .12, .02, false);
+  // 青色燈帶（夜裡發光）
+  const strip = glowMat(0x5ee6f0); glows.push(strip);
+  add(GEO.box, strip, cx, b.h + .02, front + .03, b.w - .3, .06, .04, false);
+  // 屋頂：外挑平頂＋女兒牆
+  add(GEO.box, M(b.roof), cx, b.h + .3, cz, b.w + .3, .28, b.d + .3);
+  add(GEO.box, darkM, cx, b.h + .5, b.z - .05, b.w + .3, .2, .1);
+  add(GEO.box, accM, cx, b.h + .17, front + .2, b.w + .32, .08, .06, false);
   // 門
-  const door = new THREE.Mesh(GEO.box, MAT.dark); door.scale.set(.9, 1.4, .1); door.position.set(b.door[0], .95, b.z + b.d - .08); g.add(door);
-  const doorFrame = new THREE.Mesh(GEO.box, M(b.accent)); doorFrame.scale.set(1.1, .1, .14); doorFrame.position.set(b.door[0], 1.7, b.z + b.d - .07); g.add(doorFrame);
-  // 窗
-  for (const wx of [b.x + .9, b.x + b.w - .9]) {
-    if (Math.abs(wx - b.door[0]) < 1) continue;
-    const w = new THREE.Mesh(GEO.box, MAT.window); w.scale.set(.8, .6, .08); w.position.set(wx, 1.35, b.z + b.d - .08); g.add(w);
+  add(GEO.box, MAT.dark, b.door[0], .95, front + .02, .95, 1.5, .08);
+  add(GEO.box, MAT.window, b.door[0], 1.2, front + .07, .7, .5, .02, false);
+  add(GEO.box, accM, b.door[0], 1.78, front + .05, 1.15, .1, .12);
+  add(GEO.box, hz, b.door[0], .32, front + .09, 1.05, .06, .02, false);
+  // 窗（含窗框）
+  for (const wx of [b.x + .95, b.x + b.w - .95]) {
+    if (Math.abs(wx - b.door[0]) < 1.1) continue;
+    add(GEO.box, darkM, wx, 1.5, front + .02, .95, .72, .05);
+    add(GEO.box, MAT.window, wx, 1.5, front + .05, .8, .58, .03, false);
+    add(GEO.box, midM, wx, 1.1, front + .08, 1, .06, .12);
   }
+  // 側面窗
+  add(GEO.box, MAT.window, b.x + .02, 1.5, cz, .04, .5, .9, false);
+  add(GEO.box, MAT.window, b.x + b.w - .02, 1.5, cz, .04, .5, .9, false);
   // 招牌
-  const sign = new THREE.Mesh(new THREE.PlaneGeometry(2, .5), new THREE.MeshBasicMaterial({ map: labelTex(b.label, '#24282f', '#fff', hex(b.accent)) }));
-  sign.position.set(cx, b.h + .62, b.z + b.d + .08); sign.rotation.x = -.25; g.add(sign);
-  if (b.awning) {
+  const sign = new THREE.Mesh(new THREE.PlaneGeometry(2.1, .52), new THREE.MeshBasicMaterial({ map: labelTex(b.label, '#24282f', '#fff', hex(b.accent)) }));
+  sign.position.set(cx, b.h + .78, front + .1); sign.rotation.x = -.22; g.add(sign);
+  riLogo(g, b.x + b.w - .55, b.h - .45, front + .04, .9, 0x2b2f36);
+  // 屋頂設備：空調外機與天線
+  const ac = (x, z) => { add(GEO.box, M(0xd9dbde), x, b.h + .66, z, .7, .45, .5); const fan = add(GEO.cyl, darkM, x, b.h + .66, z + .26, .36, .02, .36, false); fan.rotation.x = Math.PI / 2; };
+  ac(b.x + .7, b.z + .8);
+  add(GEO.cyl6, darkM, b.x + b.w - .5, b.h + 1.3, b.z + .5, .05, 1.6, .05);
+  add(GEO.box, darkM, b.x + b.w - .5, b.h + 1.7, b.z + .5, .4, .04, .04);
+  const blink = glowMat(0xff4a3a); glows.push(blink); add(GEO.sphere, blink, b.x + b.w - .5, b.h + 2.12, b.z + .5, .1, .1, .1, false);
+  // 牆上的管線
+  add(GEO.cyl6, midM, b.x + .12, b.h / 2 + .3, front - .3, .07, b.h - .2, .07);
+
+  if (b.id === 'house') {
+    // 宿舍：二樓陽台、欄杆、盆栽、太陽能板、曬衣繩
+    add(GEO.box, darkM, cx, 2.05, front + .45, b.w - .6, .1, .8);
+    for (let k = 0; k <= 8; k++) add(GEO.box, midM, b.x + .4 + k * (b.w - .8) / 8, 2.32, front + .82, .04, .45, .04, false);
+    add(GEO.box, accM, cx, 2.55, front + .82, b.w - .7, .05, .05, false);
+    for (const px of [b.x + .8, b.x + b.w - .8]) { add(GEO.cyl, M(0xc06a3a), px, 2.25, front + .45, .26, .3, .26); add(GEO.ball, M(0x5aa860), px, 2.55, front + .45, .4, .36, .4); }
+    for (let k = 0; k < 3; k++) { const p = add(GEO.box, M(0x2b3f66), b.x + 1.3 + k * 1.1, b.h + .62, b.z + 2.2, .95, .04, 1.3); p.rotation.x = -.35; add(GEO.box, M(0x9fb8e0), b.x + 1.3 + k * 1.1, b.h + .64, b.z + 2.2, .9, .01, .02, false).rotation.x = -.35; }
+    add(GEO.box, M(0xf0a23a), b.x + b.w - .9, 2.95, front + .5, .5, .6, .05);
+  } else if (b.id === 'craft') {
+    // 製造站：大捲門、雙煙囪、側面輸送管、門口的貨箱
+    add(GEO.box, M(0x8a9099), b.x + 1.15, 1.2, front + .03, 1.6, 1.9, .06);
+    for (let k = 0; k < 8; k++) add(GEO.box, darkM, b.x + 1.15, .4 + k * .23, front + .07, 1.55, .03, .02, false);
+    add(GEO.box, hz, b.x + 1.15, 2.25, front + .07, 1.7, .14, .02, false);
+    for (const [px, h] of [[b.x + 1, 1.9], [b.x + 1.8, 1.4]]) {
+      add(GEO.cyl, M(0x6a7078), px, b.h + h / 2 + .4, b.z + 1, .42, h, .42);
+      add(GEO.cyl, accM, px, b.h + h * .7 + .4, b.z + 1, .46, .12, .46, false);
+      add(GEO.cyl, darkM, px, b.h + h + .42, b.z + 1, .46, .06, .46, false);
+    }
+    const pipe = add(GEO.cyl6, M(0xb8bcc4), b.x + b.w + .05, 1.4, cz, .16, b.d - .4, .16); pipe.rotation.x = Math.PI / 2;
+    add(GEO.box, M(0x9a7048), b.x + b.w - .4, .35, front + .5, .55, .55, .55);
+    add(GEO.box, M(0x3a6aa0), b.x + b.w - .4, .85, front + .5, .45, .45, .45);
+  } else if (b.id === 'shop') {
+    // 雜貨店：條紋遮陽棚、大櫥窗、門口的立牌
     const c = document.createElement('canvas'); c.width = 128; c.height = 16; const x = c.getContext('2d');
     for (let k = 0; k < 8; k++) { x.fillStyle = k % 2 ? '#ffffff' : hex(b.accent); x.fillRect(k * 16, 0, 16, 16); }
     const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
-    const aw = new THREE.Mesh(new THREE.PlaneGeometry(b.w - .4, .9), new THREE.MeshLambertMaterial({ map: tex, side: THREE.DoubleSide }));
-    aw.position.set(cx, 1.95, b.z + b.d + .3); aw.rotation.x = -1.0; aw.castShadow = true; g.add(aw);
+    const aw = new THREE.Mesh(new THREE.PlaneGeometry(b.w - .3, 1), new THREE.MeshToonMaterial({ map: tex, side: THREE.DoubleSide, gradientMap }));
+    aw.position.set(cx, 2.1, front + .4); aw.rotation.x = -1.0; aw.castShadow = true; g.add(aw);
+    add(GEO.box, MAT.window, b.x + 1.25, 1.25, front + .05, 1.7, 1, .03, false);
+    for (let k = 0; k < 4; k++) add(GEO.box, M([0xf4c430, 0xe0474c, 0x7bd88f, 0x2ec4d6][k]), b.x + .65 + k * .4, .95, front - .05, .26, .3, .2, false);
+    add(GEO.box, darkM, b.x + b.w - .5, .55, front + .5, .5, .8, .06).rotation.x = -.15;
+    add(GEO.box, accM, b.x + b.w - .5, .7, front + .54, .42, .3, .02, false);
+  } else if (b.id === 'clinic') {
+    // 醫療部：青色十字燈箱、衛星天線、側面的醫療貨櫃
+    const crossM = glowMat(0x3fd0e0); glows.push(crossM);
+    add(GEO.box, M(0xffffff), b.x + 1, 2.2, front + .05, .9, .9, .08);
+    add(GEO.box, crossM, b.x + 1, 2.2, front + .1, .6, .18, .03, false);
+    add(GEO.box, crossM, b.x + 1, 2.2, front + .1, .18, .6, .03, false);
+    const dish = add(GEO.sphere, M(0xe8e8e8), b.x + 1.4, b.h + 1.0, b.z + 2, .9, .45, .9); dish.rotation.x = -.7;
+    add(GEO.cyl6, darkM, b.x + 1.4, b.h + .7, b.z + 2, .06, .5, .06);
+    add(GEO.box, M(0xf6f6f4), b.x + b.w + .45, .7, b.z + 1.5, .7, 1.1, 2.2);
+    add(GEO.box, crossM, b.x + b.w + .81, .8, b.z + 1.5, .02, .12, .5, false);
   }
-  // 羅德島標誌（簡化的菱形）
-  const logo = new THREE.Mesh(new THREE.OctahedronGeometry(.28, 0), M(0xffffff)); logo.scale.set(1, 1.3, .2); logo.position.set(b.x + b.w - .6, b.h - .75, b.z + b.d - .02); g.add(logo);
   return g;
 }
 
@@ -351,6 +627,7 @@ function makeBin(x, z) {
 function makeBoard(x, z) {
   const g = new THREE.Group();
   for (const dx of [.15, .85]) { const p = new THREE.Mesh(GEO.post, MAT.trunk); p.scale.set(1, 2.2, 1); p.position.set(x + dx, 0, z + .5); g.add(p); }
+  const roof = new THREE.Mesh(GEO.box, M(0x3a3f4a)); roof.scale.set(1.25, .08, .4); roof.position.set(x + .5, 1.5, z + .5); roof.castShadow = true; g.add(roof);
   const board = new THREE.Mesh(GEO.box, M(0x2b2f36)); board.scale.set(1, .7, .08); board.position.set(x + .5, 1.05, z + .5); board.castShadow = true; g.add(board);
   const paper = new THREE.Mesh(new THREE.PlaneGeometry(.8, .5), new THREE.MeshBasicMaterial({ map: labelTex('委託', '#f2efe6', '#24282f', '#e0474c') }));
   paper.position.set(x + .5, 1.05, z + .55); g.add(paper);
@@ -358,26 +635,144 @@ function makeBoard(x, z) {
 }
 function makeFountain(x, z) {
   const g = new THREE.Group();
-  const rim = new THREE.Mesh(new THREE.CylinderGeometry(1.45, 1.5, .4, 16), MAT.stone); rim.position.set(x, .2, z); rim.castShadow = rim.receiveShadow = true; g.add(rim);
-  const w = new THREE.Mesh(new THREE.CylinderGeometry(1.3, 1.3, .05, 16), MAT.water); w.position.set(x, .38, z); g.add(w);
+  const rim = new THREE.Mesh(new THREE.CylinderGeometry(1.45, 1.5, .4, 20), MAT.stone); rim.position.set(x, .2, z); rim.castShadow = rim.receiveShadow = true; g.add(rim);
+  const w = new THREE.Mesh(new THREE.CylinderGeometry(1.3, 1.3, .05, 20), MAT.water); w.position.set(x, .38, z); g.add(w);
+  const bowl = new THREE.Mesh(new THREE.CylinderGeometry(.6, .4, .2, 16), MAT.stone); bowl.position.set(x, .95, z); g.add(bowl);
   const pillar = new THREE.Mesh(new THREE.CylinderGeometry(.18, .25, 1.1, 8), MAT.stone); pillar.position.set(x, .7, z); pillar.castShadow = true; g.add(pillar);
-  const top = new THREE.Mesh(new THREE.OctahedronGeometry(.3, 0), new THREE.MeshLambertMaterial({ color: 0x2ec4d6, emissive: 0x2ec4d6, emissiveIntensity: .5 })); top.position.set(x, 1.45, z); g.add(top);
+  const top = new THREE.Mesh(new THREE.OctahedronGeometry(.3, 0), glowMat(0x2ec4d6)); top.position.set(x, 1.45, z); g.add(top);
   return g;
 }
 function makeLamp(x, z) {
   const g = new THREE.Group();
   const pole = new THREE.Mesh(new THREE.CylinderGeometry(.05, .07, 2, 6), MAT.dark); pole.position.set(x, 1, z); pole.castShadow = true; g.add(pole);
-  const bulbMat = new THREE.MeshLambertMaterial({ color: 0xfff1c8, emissive: 0xffc860, emissiveIntensity: 0 });
-  const bulb = new THREE.Mesh(new THREE.BoxGeometry(.28, .3, .28), bulbMat); bulb.position.set(x, 2.05, z); g.add(bulb);
+  const arm = new THREE.Mesh(GEO.box, MAT.dark); arm.scale.set(.06, .06, .4); arm.position.set(x, 2, z + .15); g.add(arm);
+  const bulbMat = new THREE.MeshToonMaterial({ color: 0xfff1c8, emissive: 0xffc860, emissiveIntensity: 0, gradientMap });
+  const bulb = new THREE.Mesh(new THREE.BoxGeometry(.26, .22, .26), bulbMat); bulb.position.set(x, 1.92, z + .3); g.add(bulb);
+  const cap = new THREE.Mesh(new THREE.BoxGeometry(.34, .06, .34), MAT.dark); cap.position.set(x, 2.05, z + .3); g.add(cap);
   g.userData.bulb = bulbMat;
   return g;
 }
 function makeBench(x, z) {
   const g = new THREE.Group();
   const seat = new THREE.Mesh(GEO.box, M(0xa77b52)); seat.scale.set(.95, .08, .4); seat.position.set(x, .38, z); seat.castShadow = true; g.add(seat);
+  const back = new THREE.Mesh(GEO.box, M(0xa77b52)); back.scale.set(.95, .22, .05); back.position.set(x, .62, z - .18); back.castShadow = true; g.add(back);
   for (const dx of [-.38, .38]) { const l = new THREE.Mesh(GEO.box, MAT.dark); l.scale.set(.08, .36, .36); l.position.set(x + dx, .18, z); g.add(l); }
   return g;
 }
+
+// 場景裝飾：每種裝飾由幾個基本形狀組成，全部丟進合批
+function buildDeco(batch, d, fires, glows) {
+  const cx = d.x + d.w / 2, cz = d.z + d.d / 2, rot = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), d.r);
+  const P = (geo, col, x, y, z, sx, sy, sz, rx = 0, ry = 0, rz = 0) => {
+    const local = new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz)), new THREE.Vector3(sx, sy, sz));
+    const world = new THREE.Matrix4().compose(new THREE.Vector3(cx, 0, cz), rot, new THREE.Vector3(1, 1, 1)).multiply(local);
+    batch.add(geo, col, world);
+  };
+  const B = GEO.box, C = GEO.cyl, S = GEO.ball;
+  switch (d.type) {
+    case 'crates':
+      P(B, 0x9a7048, -.12, .25, .05, .5, .5, .5); P(B, 0x7a5636, -.12, .25, .31, .52, .08, .02);
+      P(B, 0x3a6aa0, .2, .2, -.15, .4, .4, .4); P(B, 0xb08458, -.05, .68, 0, .38, .36, .38, 0, .4);
+      break;
+    case 'barrels':
+      for (const [x, z, c] of [[-.18, -.1, 0xd8742a], [.18, .05, 0x3a6aa0], [-.02, .25, 0xd8742a]]) { P(C, c, x, .3, z, .32, .6, .32); P(C, 0x2a2e35, x, .45, z, .34, .04, .34); P(C, 0x2a2e35, x, .15, z, .34, .04, .34); }
+      break;
+    case 'container':
+      P(B, 0x2f6f9a, 0, .6, 0, 1.9, 1.15, .95);
+      for (let k = 0; k < 9; k++) P(B, 0x285e84, -.85 + k * .21, .6, .48, .06, 1.05, .03);
+      P(B, 0xffffff, .5, .85, .5, .6, .14, .02); P(B, 0xf4c430, -.5, .3, .5, .5, .06, .02);
+      break;
+    case 'tower':
+      for (const [x, z] of [[-.6, -.6], [.6, -.6], [-.6, .6], [.6, .6]]) P(B, 0x4a4f58, x, 1.1, z, .1, 2.2, .1);
+      P(B, 0x4a4f58, 0, 1.0, 0, 1.3, .06, 1.3);
+      P(C, 0xd9dbde, 0, 2.7, 0, 1.6, 1.2, 1.6); P(C, 0x2ec4d6, 0, 2.85, 0, 1.62, .12, 1.62);
+      P(GEO.coneS, 0x3a3f4a, 0, 3.55, 0, 1.75, .5, 1.75);
+      break;
+    case 'tank':
+      P(C, 0xc8ccd2, 0, .55, 0, .7, 1.1, .7); P(C, 0x3a3f4a, 0, 1.12, 0, .74, .06, .74); P(C, 0xf0a23a, 0, .6, 0, .72, .08, .72);
+      P(C, 0x8a9099, .4, .25, 0, .1, .5, .1);
+      break;
+    case 'planter':
+      P(B, 0xb4b0a8, 0, .25, 0, .9, .5, .9); P(B, 0x5a3a24, 0, .51, 0, .8, .04, .8);
+      P(S, 0x4f9a4a, 0, .8, 0, .7, .55, .7); P(S, 0x6ab85a, .15, 1.0, .05, .4, .35, .4);
+      for (let k = 0; k < 5; k++) { const a = k * 1.25; P(S, [0xff9ac0, 0xffe066, 0xffffff][k % 3], Math.cos(a) * .3, .75 + (k % 2) * .15, Math.sin(a) * .3, .12, .12, .12); }
+      break;
+    case 'flag':
+      P(C, 0x2a2e35, 0, .02, 0, .3, .06, .3); P(GEO.cyl6, 0xd9dbde, 0, 1.5, 0, .06, 3, .06);
+      P(B, 0x2b2f36, .4, 2.55, 0, .75, .9, .02); P(B, 0x2ec4d6, .4, 2.15, 0, .75, .08, .03); P(B, 0xffffff, .4, 2.6, 0, .25, .25, .03, 0, 0, Math.PI / 4);
+      break;
+    case 'hay':
+      P(C, 0xe0c060, 0, .32, 0, .62, .8, .62, 0, 0, Math.PI / 2); P(C, 0xc8a848, 0, .32, 0, .64, .06, .64, 0, 0, Math.PI / 2);
+      break;
+    case 'compost':
+      P(B, 0x7a5636, 0, .3, 0, .85, .6, .85); P(B, 0x5a3a24, 0, .58, 0, .75, .04, .75); P(S, 0x6a8a3a, .1, .65, .1, .4, .2, .4);
+      break;
+    case 'signpost':
+      P(B, 0x7a5236, 0, .7, 0, .1, 1.4, .1);
+      P(B, 0xe8dcc0, .25, 1.15, 0, .55, .16, .05); P(B, 0xe8dcc0, -.2, .9, 0, .5, .16, .05, 0, 2.6, 0);
+      P(B, 0xf0a23a, .25, 1.15, .03, .5, .04, .02);
+      break;
+    case 'logseat':
+      P(C, 0x8a5a36, 0, .2, 0, .4, .9, .4, 0, 0, Math.PI / 2); P(C, 0xd8b088, .46, .2, 0, .36, .02, .36, 0, 0, Math.PI / 2);
+      break;
+    case 'log':
+      P(C, 0x7a5236, 0, .22, 0, .44, 1.6, .44, 0, 0, Math.PI / 2); P(S, 0x5a9a4a, .3, .45, .1, .3, .15, .3);
+      break;
+    case 'stump':
+      P(C, 0x7a5236, 0, .18, 0, .55, .36, .55); P(C, 0xd8b088, 0, .37, 0, .5, .02, .5);
+      break;
+    case 'drill':
+      for (const [x, z] of [[-.7, -.7], [.7, -.7], [-.7, .7], [.7, .7]]) P(B, 0x4a4f58, x * .8, 1.4, z * .8, .1, 2.8, .1, x * -.06, 0, z * .06);
+      for (const y of [.8, 1.6, 2.4]) { P(B, 0xf4c430, 0, y, .56, 1.1, .06, .06); P(B, 0xf4c430, 0, y, -.56, 1.1, .06, .06); P(B, 0xf4c430, .56, y, 0, .06, .06, 1.1); P(B, 0xf4c430, -.56, y, 0, .06, .06, 1.1); }
+      P(B, 0x3d424b, 0, 2.95, 0, .9, .5, .9); P(C, 0x8a9099, 0, 1.3, 0, .2, 2.6, .2); P(GEO.coneS, 0xb8bcc4, 0, .1, 0, .3, .25, .3, Math.PI, 0, 0);
+      P(B, 0x26292e, 0, .05, 0, 1.6, .1, 1.6);
+      break;
+    case 'cart':
+      P(B, 0x5a5f68, 0, .45, 0, .8, .45, .55); P(B, 0x3d424b, 0, .7, 0, .86, .06, .6);
+      for (const [x, z] of [[-.28, .3], [.28, .3], [-.28, -.3], [.28, -.3]]) P(C, 0x26292e, x, .18, z, .24, .06, .24, Math.PI / 2, 0, 0);
+      P(GEO.ball, 0xff8a2a, -.1, .78, 0, .3, .22, .3); P(GEO.ball, 0x7a7d84, .15, .78, .05, .28, .2, .28);
+      P(B, 0x8a6a4a, 0, .03, -.3, 1, .04, .08); P(B, 0x8a6a4a, 0, .03, .3, 1, .04, .08);
+      break;
+    case 'umbrella':
+      P(GEO.cyl6, 0xe8e8e8, 0, 1.0, 0, .05, 2, .05); P(GEO.coneS, 0xe0474c, 0, 2.05, 0, 1.6, .45, 1.6); P(GEO.coneS, 0xffffff, 0, 2.08, 0, .9, .35, .9);
+      P(B, 0xffffff, .55, .2, .35, .45, .08, .9, -.15, 0, 0); P(B, 0x2ec4d6, -.55, .2, .35, .45, .08, .9, -.15, 0, 0);
+      break;
+    case 'boat':
+      P(S, 0xf0efe9, 0, .25, 0, .8, .5, 1.8); P(B, 0x2f6f9a, 0, .35, 0, .62, .1, 1.4); P(B, 0x8a6a4a, 0, .42, 0, .7, .04, .2);
+      break;
+    case 'lifeguard':
+      for (const [x, z] of [[-.35, -.35], [.35, -.35], [-.35, .35], [.35, .35]]) P(B, 0xe8e8e8, x, .9, z, .08, 1.8, .08);
+      P(B, 0xe0474c, 0, 1.85, 0, .9, .12, .9); P(B, 0xe0474c, 0, 2.15, -.4, .9, .5, .06); P(B, 0xffffff, 0, 2.5, 0, 1.1, .08, 1.1);
+      break;
+    case 'tent':
+      P(B, 0xf0a23a, 0, .55, -.3, 1.4, .06, .95, -.95, 0, 0); P(B, 0xd88a2a, 0, .55, .3, 1.4, .06, .95, .95, 0, 0);
+      P(B, 0x3a2a1a, 0, .4, .62, .5, .7, .02);
+      break;
+    case 'fire': {
+      for (let k = 0; k < 4; k++) P(C, 0x6a4a2a, 0, .1, 0, .12, .7, .12, Math.PI / 2, k * .8, 0);
+      for (let k = 0; k < 6; k++) { const a = k / 6 * 6.28; P(GEO.rock, 0x8a8f98, Math.cos(a) * .38, .06, Math.sin(a) * .38, .4, .3, .4); }
+      fires.push({ x: cx, z: cz });
+      break;
+    }
+    case 'table':
+      P(B, 0xa77b52, 0, .55, 0, .9, .06, .6); P(B, 0x3d424b, 0, .27, 0, .08, .55, .08);
+      P(B, 0xa77b52, 0, .3, .5, .9, .05, .22); P(B, 0xa77b52, 0, .3, -.5, .9, .05, .22);
+      P(GEO.cyl6, 0xe8e8e8, 0, 1.2, 0, .04, 1.3, .04); P(GEO.coneS, 0x2ec4d6, 0, 1.9, 0, 1.3, .35, 1.3);
+      break;
+    case 'pole':
+      P(GEO.cyl6, 0x6a5036, 0, 1.45, 0, .12, 2.9, .12); P(B, 0x6a5036, 0, 2.7, 0, .06, .06, .9, 0, 0, 0);
+      P(C, 0xe8e8e8, 0, 2.78, -.35, .06, .1, .06); P(C, 0xe8e8e8, 0, 2.78, .35, .06, .1, .06);
+      break;
+    case 'boulder':
+      P(GEO.rock, 0x9a9890, 0, .22, 0, 1.4, 1.0, 1.2); P(GEO.rock, 0xaeaca4, .25, .15, .2, .7, .5, .6); P(S, 0x6a9a4a, -.15, .45, -.05, .3, .12, .3);
+      break;
+    case 'bush':
+      P(S, 0x4f9a4a, 0, .35, 0, .85, .65, .8); P(S, 0x62ae52, .2, .55, .1, .5, .45, .5); P(S, 0x5aa850, -.22, .45, -.12, .5, .4, .5);
+      if ((d.x + d.z) % 3 === 0) for (let k = 0; k < 4; k++) P(S, 0xe5552f, Math.cos(k * 1.6) * .32, .5 + (k % 2) * .15, Math.sin(k * 1.6) * .32, .09, .09, .09);
+      break;
+  }
+}
+
 // 商人攤位：3×2 格，櫃台在正面，條紋遮陽棚＋招牌
 function makeStall(def) {
   const m = def.m, g = new THREE.Group(), inner = new THREE.Group(); g.add(inner);
@@ -390,11 +785,14 @@ function makeStall(def) {
   for (const [x, z] of [[-1.4, .75], [1.4, .75], [-1.4, -.8], [1.4, -.8]]) add(GEO.box, MAT.dark, x, 1.15, z, .1, 2.3, .1);
   // 貨架上的小貨物
   for (let k = 0; k < 6; k++) add(GEO.box, M([0xf4c430, 0x2ec4d6, 0xe0474c, 0x7bd88f, 0xffffff, col][k]), -1.1 + k * .44, k % 2 ? 1.36 : .86, -.55, .22, .2, .2);
+  // 櫃台上的小物、旁邊的木箱
+  add(GEO.box, M(0xf2efe6), -.9, 1.05, .55, .3, .16, .24); add(GEO.cyl, M(col), .9, 1.08, .5, .2, .22, .2);
+  add(GEO.box, M(0x9a7048), 1.75, .25, .4, .45, .5, .45);
   // 條紋遮陽棚
   const c = document.createElement('canvas'); c.width = 128; c.height = 16; const x2 = c.getContext('2d');
   for (let k = 0; k < 8; k++) { x2.fillStyle = k % 2 ? '#ffffff' : hex(col); x2.fillRect(k * 16, 0, 16, 16); }
   const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
-  const aw = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 1.9), new THREE.MeshLambertMaterial({ map: tex, side: THREE.DoubleSide }));
+  const aw = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 1.9), new THREE.MeshToonMaterial({ map: tex, side: THREE.DoubleSide, gradientMap }));
   aw.position.set(0, 2.25, .05); aw.rotation.x = -1.25; aw.castShadow = true; inner.add(aw);
   const sign = new THREE.Mesh(new THREE.PlaneGeometry(2.6, .55), new THREE.MeshBasicMaterial({ map: labelTex(m.title.length > 7 ? m.title.slice(0, 7) : m.title, '#24282f', '#fff', hex(col)) }));
   sign.position.set(0, 2.65, .95); sign.rotation.x = -.2; inner.add(sign);
@@ -409,7 +807,7 @@ function makeStall(def) {
 // 背景的羅德島本艦（簡化剪影）
 function makeLandship() {
   const g = new THREE.Group();
-  const hull = M(0x3b4049, { flatShading: true }), white = M(0xd9dbde), glow = new THREE.MeshBasicMaterial({ color: 0x7fe3f0 });
+  const hull = M(0x4a505a), white = M(0xd9dbde), glow = new THREE.MeshBasicMaterial({ color: 0x7fe3f0 });
   const add = (geo, mat, x, y, z, sx, sy, sz) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.scale.set(sx, sy, sz); g.add(m); return m; };
   add(GEO.box, hull, 0, 6, 0, 120, 12, 26);
   add(GEO.box, hull, -8, 15, 0, 70, 8, 20);
@@ -426,10 +824,10 @@ function makeLandship() {
 
 // 作物模型：stage 0 種下、1 發芽、2 生長、3 成熟
 const cropGeo = { sphere: new THREE.SphereGeometry(.12, 8, 6), leaf: new THREE.ConeGeometry(.07, .3, 4), stem: new THREE.CylinderGeometry(.02, .03, .5, 5).translate(0, .25, 0), cap: new THREE.SphereGeometry(.2, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2) };
-const cropMats = new Map();
-const cmat = c => { if (!cropMats.has(c)) cropMats.set(c, M(c, { flatShading: true })); return cropMats.get(c); };
+const cmat = c => M(c);
 export function makeCrop(id, stage) {
   const c = CROPS[id], g = new THREE.Group();
+  if (!c) return g;
   if (stage === 0) {
     for (const [dx, dz] of [[-.12, -.08], [.1, .06], [0, .14]]) { const s = new THREE.Mesh(cropGeo.sphere, cmat(0x6b4a2e)); s.scale.setScalar(.35); s.position.set(dx, .08, dz); g.add(s); }
     return g;
@@ -437,10 +835,12 @@ export function makeCrop(id, stage) {
   const big = stage === 1 ? .5 : stage === 2 ? .85 : 1;
   if (c.shape === 'mush') {
     const n = stage === 1 ? 1 : 3;
+    // 木屑菌長在一小截木頭上
+    if (stage >= 2) { const log = new THREE.Mesh(new THREE.CylinderGeometry(.09, .09, .5, 7), cmat(0x7a5236)); log.rotation.z = Math.PI / 2; log.position.y = .1; g.add(log); }
     for (let k = 0; k < n; k++) {
       const a = k * 2.1, r = n > 1 ? .14 : 0;
-      const stem = new THREE.Mesh(new THREE.CylinderGeometry(.04, .05, .22 * big, 6).translate(0, .11 * big, 0), cmat(c.leaf)); stem.position.set(Math.cos(a) * r, .05, Math.sin(a) * r); g.add(stem);
-      const cap = new THREE.Mesh(cropGeo.cap, cmat(stage === 3 ? c.fruit : 0xc9a27a)); cap.scale.setScalar(big * (k ? .7 : 1)); cap.position.set(Math.cos(a) * r, .05 + .22 * big, Math.sin(a) * r); g.add(cap);
+      const stem = new THREE.Mesh(new THREE.CylinderGeometry(.04, .05, .22 * big, 6).translate(0, .11 * big, 0), cmat(0xe8dcc4)); stem.position.set(Math.cos(a) * r, .12, Math.sin(a) * r); g.add(stem);
+      const cap = new THREE.Mesh(cropGeo.cap, cmat(stage === 3 ? c.fruit : 0xc9a27a)); cap.scale.setScalar(big * (k ? .7 : 1)); cap.position.set(Math.cos(a) * r, .12 + .22 * big, Math.sin(a) * r); g.add(cap);
     }
     return g;
   }
@@ -449,7 +849,7 @@ export function makeCrop(id, stage) {
     for (let k = 0; k < n; k++) {
       const a = k * 2.4, r = .05 + (k % 3) * .06, hgt = (.35 + (k % 2) * .1) * big;
       const st = new THREE.Mesh(new THREE.CylinderGeometry(.012, .018, hgt, 4).translate(0, hgt / 2, 0), cmat(stage === 3 ? 0xc8a850 : c.leaf)); st.position.set(Math.cos(a) * r, .04, Math.sin(a) * r); st.rotation.z = Math.cos(a) * .15; g.add(st);
-      if (stage >= 2) { const ear = new THREE.Mesh(cropGeo.leaf, cmat(stage === 3 ? c.fruit : 0xb8c86a)); ear.scale.set(.7, .6, .7); ear.position.set(Math.cos(a) * r, .04 + hgt + .05, Math.sin(a) * r); g.add(ear); }
+      if (stage >= 2) { const ear = new THREE.Mesh(cropGeo.leaf, cmat(stage === 3 ? c.fruit : 0xb8c86a)); ear.scale.set(.7, .6, .7); ear.position.set(Math.cos(a) * r, .04 + hgt + .05, Math.sin(a) * r); ear.rotation.z = .5; g.add(ear); }
     }
     g.traverse(m => { if (m.isMesh) m.castShadow = true; });
     return g;
@@ -463,16 +863,12 @@ export function makeCrop(id, stage) {
     l.rotation.set(Math.sin(a) * .5, 0, -Math.cos(a) * .5);
     g.add(l);
   }
-  if (c.shape === 'bush' && stage >= 2) { const b = new THREE.Mesh(new THREE.IcosahedronGeometry(.26 * big, 0), cmat(c.leaf)); b.position.y = .32 * big; g.add(b); }
+  if (c.shape === 'bush' && stage >= 2) { const b = new THREE.Mesh(new THREE.IcosahedronGeometry(.26 * big, 1), cmat(c.leaf)); b.position.y = .32 * big; g.add(b); }
   if (stage === 3) {
     if (c.shape === 'root') { const r = new THREE.Mesh(cropGeo.sphere, cmat(c.fruit)); r.scale.set(1.3, 1, 1.3); r.position.y = .08; g.add(r); }
-    else if (c.shape === 'flower') {
-      const stem = new THREE.Mesh(cropGeo.stem, cmat(c.leaf)); stem.position.y = .05; g.add(stem);
-      for (let k = 0; k < 5; k++) { const p = new THREE.Mesh(cropGeo.sphere, cmat(c.fruit)); const a = k / 5 * Math.PI * 2; p.scale.set(.8, .4, .8); p.position.set(Math.cos(a) * .1, .56, Math.sin(a) * .1); g.add(p); }
-      const ctr = new THREE.Mesh(cropGeo.sphere, cmat(0xffe066)); ctr.scale.setScalar(.5); ctr.position.y = .58; g.add(ctr);
-    } else {
-      const n = c.shape === 'bush' ? 5 : 3;
-      for (let k = 0; k < n; k++) { const f = new THREE.Mesh(cropGeo.sphere, cmat(c.fruit)); const a = k / n * Math.PI * 2 + .4; f.scale.setScalar(c.shape === 'bush' ? .65 : .9); f.position.set(Math.cos(a) * .16, .3 + (k % 2) * .12, Math.sin(a) * .16); g.add(f); }
+    else {
+      // 野紅角：彎彎的紅色角狀果實
+      for (let k = 0; k < 5; k++) { const f = new THREE.Mesh(new THREE.ConeGeometry(.045, .2, 6), cmat(c.fruit)); const a = k / 5 * Math.PI * 2 + .4; f.position.set(Math.cos(a) * .17, .3 + (k % 2) * .12, Math.sin(a) * .17); f.rotation.set(Math.PI + Math.sin(a) * .4, 0, Math.cos(a) * .4); g.add(f); }
     }
   }
   g.traverse(m => { if (m.isMesh) m.castShadow = true; });
@@ -481,103 +877,167 @@ export function makeCrop(id, stage) {
 
 export function makeRock(o) {
   const r = ROCKS[o.kind], g = new THREE.Group();
-  const s = r.small ? .55 : 1;
-  const body = new THREE.Mesh(GEO.rock, M(r.body, { flatShading: true }));
+  const s = r.small ? .55 : o.kind === 'big' ? 1.25 : 1;
+  const body = new THREE.Mesh(GEO.rock, M(r.body));
   body.scale.set(1.15 * s, .85 * s, 1 * s); body.position.y = .24 * s; body.rotation.y = o.rot || 0; body.castShadow = body.receiveShadow = true; g.add(body);
-  const cm = new THREE.MeshLambertMaterial({ color: r.crystal, emissive: r.crystal, emissiveIntensity: .35, flatShading: true });
-  const n = r.small ? 1 : 3;
-  for (let k = 0; k < n; k++) {
-    const c = new THREE.Mesh(GEO.crystal, cm); const a = (o.rot || 0) + k * 2.1;
-    c.scale.set(.8 * s, (1.6 + k * .4) * s, .8 * s); c.position.set(Math.cos(a) * .18 * s, .45 * s, Math.sin(a) * .18 * s); c.rotation.set(Math.cos(a) * .4, a, Math.sin(a) * .4); c.castShadow = true; g.add(c);
+  if (o.kind === 'big') { const b2 = new THREE.Mesh(GEO.rock, M(0x9a948a)); b2.scale.set(.7, .55, .6); b2.position.set(.22, .5, .1); b2.rotation.y = 1; g.add(b2); }
+  else {
+    const cm = new THREE.MeshToonMaterial({ color: r.crystal, emissive: r.crystal, emissiveIntensity: .35, gradientMap });
+    const n = r.small ? 1 : 3;
+    for (let k = 0; k < n; k++) {
+      const c = new THREE.Mesh(GEO.crystal, cm); const a = (o.rot || 0) + k * 2.1;
+      c.scale.set(.8 * s, (1.6 + k * .4) * s, .8 * s); c.position.set(Math.cos(a) * .18 * s, .45 * s, Math.sin(a) * .18 * s); c.rotation.set(Math.cos(a) * .4, a, Math.sin(a) * .4); c.castShadow = true; g.add(c);
+    }
   }
   g.position.set(o.x + .5, 0, o.z + .5);
   return g;
 }
 
-// 可放置物：灌溉裝置與家具。glow＝夜間發光材質（交給主程式調亮度）
+// 可放置物：灌溉裝置、家具、生息演算設施。glow＝夜間發光材質（交給主程式調亮度）
 export function makePlaced(id, x, z) {
   if (id === 'sprinkler') return makeSprinkler(x, z);
-  const g = new THREE.Group(), add = (geo, mat, px, py, pz, sx = 1, sy = 1, sz = 1) => { const m = new THREE.Mesh(geo, mat); m.position.set(px, py, pz); m.scale.set(sx, sy, sz); m.castShadow = true; g.add(m); return m; };
-  const glowMat = c => new THREE.MeshLambertMaterial({ color: c, emissive: c, emissiveIntensity: .3 });
-  if (id === 'd_bench') {
-    add(GEO.box, M(0xa77b52), 0, .4, 0, .95, .08, .42);
-    add(GEO.box, M(0xa77b52), 0, .7, -.18, .95, .3, .06);
-    for (const dx of [-.38, .38]) add(GEO.box, MAT.dark, dx, .2, 0, .08, .4, .38);
+  const g = new THREE.Group(), add = (geo, mat, px, py, pz, sx = 1, sy = 1, sz = 1) => { const m = new THREE.Mesh(geo, mat); m.position.set(px, py, pz); m.scale.set(sx, sy, sz); m.castShadow = true; m.receiveShadow = true; g.add(m); return m; };
+  const B = GEO.box, C = GEO.cyl, S = GEO.ball;
+  const planterBox = (px, pz, w, rice) => {
+    add(B, M(0x8a6240), px, .18, pz, w, .36, .55); add(B, M(0x4f321f), px, .37, pz, w - .08, .04, .47);
+    for (let k = 0; k < Math.round(w * 6); k++) { const sx = px - w / 2 + .1 + (k % Math.round(w * 3)) * .16, sz = pz + (k < w * 3 ? -.1 : .12); add(GEO.crystal, M(rice ? 0x9ab85a : 0x4f9a4a), sx, .5, sz, .4, 1.3, .4); if (rice) add(GEO.crystal, M(0xe8c860), sx, .68, sz, .3, .6, .3); }
+  };
+  if (id === 'd_bench' || id === 's_bench') {
+    const wood = M(id === 's_bench' ? 0xc89a68 : 0xa77b52);
+    add(B, wood, 0, .4, 0, .95, .08, .42); add(B, wood, 0, .7, -.18, .95, .3, .06);
+    for (const dx of [-.38, .38]) add(B, id === 's_bench' ? M(0x3a6aa0) : MAT.dark, dx, .2, 0, .08, .4, .38);
   } else if (id === 'd_pot') {
     add(new THREE.CylinderGeometry(.22, .16, .34, 10), M(0xc06a3a), 0, .17, 0);
-    add(new THREE.IcosahedronGeometry(.32, 0), M(0x5aa860, { flatShading: true }), 0, .58, 0);
-    add(new THREE.IcosahedronGeometry(.2, 0), M(0x6fc070, { flatShading: true }), .12, .82, .05);
+    add(S, M(0x5aa860), 0, .58, 0, .64, .64, .64); add(S, M(0x6fc070), .12, .82, .05, .4, .4, .4);
+  } else if (id === 's_pot') {
+    add(new THREE.CylinderGeometry(.26, .2, .4, 12), M(0xe9e2d4), 0, .2, 0); add(C, M(0x2ec4d6), 0, .34, 0, .54, .05, .54);
+    add(GEO.cyl6, MAT.trunk, 0, .6, 0, .06, .5, .06); add(S, M(0x4f9a4a), 0, 1.0, 0, .7, .6, .7); add(S, M(0x6ab85a), .1, 1.25, 0, .42, .38, .42);
   } else if (id === 'd_planter') {
-    add(GEO.box, M(0x8a6240), 0, .18, 0, .9, .36, .55);
-    add(GEO.box, M(0x4f321f), 0, .37, 0, .82, .04, .47);
+    add(B, M(0x8a6240), 0, .18, 0, .9, .36, .55);
+    add(B, M(0x4f321f), 0, .37, 0, .82, .04, .47);
     const cols = [0xf7a8c6, 0xffe066, 0xf27c5c, 0xb48cf0, 0xffffff];
     for (let k = 0; k < 8; k++) { add(GEO.crystal, M(0x5aa860), -.33 + (k % 4) * .22, .48, k < 4 ? -.1 : .12, .5, 1, .5); add(new THREE.SphereGeometry(.07, 6, 4), M(cols[k % 5]), -.33 + (k % 4) * .22, .62, k < 4 ? -.1 : .12); }
-  } else if (id === 'd_tree') {
-    add(new THREE.CylinderGeometry(.24, .2, .26, 8), M(0x9aa1aa), 0, .13, 0);
-    add(new THREE.CylinderGeometry(.06, .08, .8, 6), MAT.trunk, 0, .6, 0);
-    add(new THREE.SphereGeometry(.42, 10, 8), M(0x4f9a4a, { flatShading: true }), 0, 1.25, 0);
-    add(new THREE.SphereGeometry(.28, 8, 6), M(0x5daa4e, { flatShading: true }), 0, 1.72, 0);
   } else if (id === 'd_pylon') {
     add(new THREE.CylinderGeometry(.28, .34, .25, 6), MAT.dark, 0, .12, 0);
     add(new THREE.CylinderGeometry(.08, .1, 1.1, 6), M(0xd9dbde), 0, .78, 0);
     const gm = glowMat(0x2ec4d6); g.userData.glow = gm;
     const core = add(new THREE.OctahedronGeometry(.24, 0), gm, 0, 1.55, 0, 1, 1.4, 1); core.userData.spin = true;
   } else if (id === 'd_bbq') {
-    add(GEO.box, M(0x3a3f47), 0, .55, 0, .9, .28, .55);
-    for (const [dx, dz] of [[-.36, -.2], [.36, -.2], [-.36, .2], [.36, .2]]) add(GEO.box, MAT.dark, dx, .22, dz, .06, .44, .06);
+    add(B, M(0x3a3f47), 0, .55, 0, .9, .28, .55);
+    for (const [dx, dz] of [[-.36, -.2], [.36, -.2], [-.36, .2], [.36, .2]]) add(B, MAT.dark, dx, .22, dz, .06, .44, .06);
     const gm = glowMat(0xff7a2a); g.userData.glow = gm;
-    add(GEO.box, gm, 0, .71, 0, .8, .05, .45);
+    add(B, gm, 0, .71, 0, .8, .05, .45);
     add(new THREE.CylinderGeometry(.05, .05, .6, 6), M(0x8a8f98), .3, 1.0, -.2);
   } else if (id === 'd_lamp') {
-    add(new THREE.CylinderGeometry(.16, .2, .14, 8), MAT.dark, 0, .07, 0);
-    add(new THREE.CylinderGeometry(.04, .05, 1.5, 6), MAT.dark, 0, .82, 0);
+    // 無主的礦燈：掛在木架上的老式礦燈
+    add(B, MAT.trunk, 0, .7, -.1, .08, 1.4, .08); add(B, MAT.trunk, 0, 1.38, .08, .08, .08, .4);
+    add(C, M(0x5a5f68), 0, 1.05, .22, .26, .08, .26);
     const gm = glowMat(0xffc860); g.userData.glow = gm;
-    add(new THREE.OctahedronGeometry(.18, 0), gm, 0, 1.68, 0, 1, 1.3, 1);
-  } else if (id === 'd_flowerbed' || id === 'd_greenbox') {
-    add(GEO.box, M(id === 'd_flowerbed' ? 0x6b7078 : 0x8a6240), 0, .16, 0, .92, .32, .62);
-    add(GEO.box, M(0x4f321f), 0, .33, 0, .84, .04, .54);
-    for (let k = 0; k < 10; k++) {
-      const px = -.34 + (k % 5) * .17, pz = k < 5 ? -.12 : .12;
-      add(GEO.crystal, M(0x4f9a4a), px, .45, pz, .55, 1.1, .55);
-      if (id === 'd_flowerbed') add(new THREE.SphereGeometry(.06, 6, 4), M(k % 3 ? 0x6a9ae8 : 0xcfe0ff), px, .6, pz);
-    }
+    add(C, gm, 0, .9, .22, .2, .26, .2); add(C, M(0x5a5f68), 0, .75, .22, .26, .06, .26);
+    add(new THREE.TorusGeometry(.08, .015, 4, 10), M(0x5a5f68), 0, 1.2, .22);
+  } else if (id === 'd_flowerbed') {
+    // 亞麻幼苗：一排剛冒芽的小苗
+    add(B, M(0x6b7078), 0, .16, 0, .92, .32, .62); add(B, M(0x4f321f), 0, .33, 0, .84, .04, .54);
+    for (let k = 0; k < 10; k++) { const px = -.34 + (k % 5) * .17, pz = k < 5 ? -.12 : .12; add(GEO.crystal, M(0x6ab85a), px, .43, pz, .4, .8, .4); add(S, M(0x8fd06a), px + .03, .5, pz, .06, .03, .1); }
+  } else if (id === 'd_greenbox') {
+    planterBox(0, 0, .9, true);
+  } else if (id === 'm_planterx') {
+    planterBox(-.2, -.22, .62, true); planterBox(.22, .2, .62, true);
+    add(B, M(0x3a6aa0), .3, .3, -.3, .3, .5, .3); add(C, M(0x2ec4d6), .3, .6, -.3, .12, .12, .12);
   } else if (id === 'd_foliage') {
     add(new THREE.CylinderGeometry(.2, .15, .3, 8), M(0xe9e2d4), 0, .15, 0);
-    for (let k = 0; k < 6; k++) { const a = k / 6 * Math.PI * 2; const l = add(new THREE.SphereGeometry(.2, 6, 4), M(0x3f8e4e, { flatShading: true }), Math.cos(a) * .16, .5 + (k % 2) * .12, Math.sin(a) * .16, 1, .35, .6); l.rotation.y = -a; }
+    for (let k = 0; k < 6; k++) { const a = k / 6 * Math.PI * 2; const l = add(new THREE.SphereGeometry(.2, 8, 6), M(0x3f8e4e), Math.cos(a) * .16, .5 + (k % 2) * .12, Math.sin(a) * .16, 1, .35, .6); l.rotation.y = -a; }
+    add(S, M(0xf7a8c6), 0, .72, 0, .14, .14, .14);
   } else if (id === 'd_trophy') {
-    add(GEO.box, M(0x2b2f36), 0, .25, 0, .4, .5, .4);
-    const gold = new THREE.MeshLambertMaterial({ color: 0xf4c430, emissive: 0x6a4a10, emissiveIntensity: .4 });
+    add(B, M(0x2b2f36), 0, .25, 0, .4, .5, .4);
+    const gold = new THREE.MeshToonMaterial({ color: 0xf4c430, emissive: 0x6a4a10, emissiveIntensity: .4, gradientMap });
     add(new THREE.CylinderGeometry(.05, .08, .25, 8), gold, 0, .62, 0);
     add(new THREE.CylinderGeometry(.2, .08, .3, 10), gold, 0, .88, 0);
     for (const dx of [-.22, .22]) add(new THREE.TorusGeometry(.07, .02, 4, 8), gold, dx, .9, 0);
   } else if (id === 'd_vending') {
-    add(GEO.box, M(0xe0474c), 0, .8, 0, .8, 1.6, .6);
+    add(B, M(0xe0474c), 0, .8, 0, .8, 1.6, .6);
     const gm = glowMat(0xcfefff); g.userData.glow = gm;
-    add(GEO.box, gm, -.08, .95, .31, .5, .9, .02);
-    for (let k = 0; k < 6; k++) add(GEO.box, M([0x2ec4d6, 0xf4c430, 0x7bd88f][k % 3]), -.22 + (k % 3) * .14, .7 + Math.floor(k / 3) * .4, .33, .08, .14, .02);
-    add(GEO.box, MAT.dark, .28, .55, .31, .12, .5, .02);
+    add(B, gm, -.08, .95, .31, .5, .9, .02);
+    for (let k = 0; k < 6; k++) add(B, M([0x2ec4d6, 0xf4c430, 0x7bd88f][k % 3]), -.22 + (k % 3) * .14, .7 + Math.floor(k / 3) * .4, .33, .08, .14, .02);
+    add(B, MAT.dark, .28, .55, .31, .12, .5, .02);
   } else if (id === 'd_woodpile') {
     for (let k = 0; k < 6; k++) { const r = k < 3 ? 0 : 1; const l = add(new THREE.CylinderGeometry(.1, .1, .8, 7), MAT.trunk, -.22 + (k % 3) * .22 + r * .11, .1 + r * .18, 0); l.rotation.z = Math.PI / 2; }
   } else if (id.startsWith('d_paint')) {
-    // 畫架＋畫布
-    for (const dx of [-.25, .25]) { const l = add(GEO.box, MAT.trunk, dx, .65, .05, .05, 1.3, .05); l.rotation.x = -.12; }
-    const bk = add(GEO.box, MAT.trunk, 0, .6, -.2, .05, 1.2, .05); bk.rotation.x = .3;
-    add(GEO.box, M(0xf2efe6), 0, 1.0, .02, .78, .58, .04);
+    for (const dx of [-.25, .25]) { const l = add(B, MAT.trunk, dx, .65, .05, .05, 1.3, .05); l.rotation.x = -.12; }
+    const bk = add(B, MAT.trunk, 0, .6, -.2, .05, 1.2, .05); bk.rotation.x = .3;
+    add(B, M(0xf2efe6), 0, 1.0, .02, .78, .58, .04);
     const art = ITEMS[id]?.art || 0x3b6f5a;
-    add(GEO.box, M(art), 0, 1.0, .05, .66, .46, .01);
-    add(GEO.box, M(0xffffff), -.12, 1.06, .06, .3, .1, .01);
-    add(GEO.box, MAT.trunk, 0, .68, .08, .8, .05, .1);
+    add(B, M(art), 0, 1.0, .05, .66, .46, .01);
+    add(B, M(0xffffff), -.12, 1.06, .06, .3, .1, .01);
+    add(B, MAT.trunk, 0, .68, .08, .8, .05, .1);
   } else if (id === 'sprinkler2') {
-    add(GEO.box, M(0x4d5560), 0, .12, 0, .6, .24, .6);
+    add(B, M(0x4d5560), 0, .12, 0, .6, .24, .6);
     add(new THREE.CylinderGeometry(.05, .05, .5, 6), M(0xb8c2cc), 0, .5, 0);
-    const gm = glowMat(0x2ec4d6); g.userData.glow = gm;
+    const gm = glowMat(0x7bd88f); g.userData.glow = gm;
     const core = add(new THREE.OctahedronGeometry(.16, 0), gm, 0, .82, 0); core.userData.spin = true;
-    for (let k = 0; k < 4; k++) { const a = k * Math.PI / 2; const arm = add(GEO.box, M(0xb8c2cc), Math.cos(a) * .2, .7, Math.sin(a) * .2, .4, .04, .04); arm.rotation.y = -a; }
-  } else if (id === 'd_fountain') {
-    add(new THREE.CylinderGeometry(.46, .5, .3, 14), MAT.stone, 0, .15, 0);
-    add(new THREE.CylinderGeometry(.4, .4, .04, 14), MAT.water, 0, .3, 0);
+    for (let k = 0; k < 4; k++) { const a = k * Math.PI / 2; const arm = add(B, M(0xb8c2cc), Math.cos(a) * .2, .7, Math.sin(a) * .2, .4, .04, .04); arm.rotation.y = -a; }
+  } else if (id === 'd_fountain' || id === 's_fountain') {
+    const big = id === 's_fountain';
+    add(new THREE.CylinderGeometry(.46, .5, .3, 16), MAT.stone, 0, .15, 0);
+    add(new THREE.CylinderGeometry(.4, .4, .04, 16), MAT.water, 0, .3, 0);
     add(new THREE.CylinderGeometry(.08, .1, .55, 8), MAT.stone, 0, .55, 0);
-    add(new THREE.SphereGeometry(.14, 10, 6), MAT.water, 0, .88, 0);
+    if (big) { add(C, MAT.stone, 0, .8, 0, .5, .08, .5); add(C, MAT.water, 0, .85, 0, .42, .02, .42); const gm = glowMat(0x7fe3f0); g.userData.glow = gm; add(new THREE.OctahedronGeometry(.12, 0), gm, 0, 1.05, 0).userData.spin = true; }
+    else add(new THREE.SphereGeometry(.14, 10, 6), MAT.water, 0, .88, 0);
+  } else if (id === 's_memorial') {
+    // 「紀念」：擺滿強敵象徵物的展示架
+    add(B, M(0x3d424b), 0, .5, -.1, .95, 1, .4); add(B, M(0x2b2f36), 0, 1.02, -.1, 1, .05, .45);
+    for (const y of [.35, .7]) add(B, M(0x8a6a4a), 0, y, .02, .9, .04, .3);
+    add(GEO.crystal, M(0xff8a2a), -.28, .5, .02, 1, 1.6, 1); add(GEO.rock, M(0x6a6a70), .05, .48, .02, .35, .3, .3);
+    add(GEO.coneS, M(0xe8dcc0), .3, .5, .02, .12, .25, .12); add(B, M(0xe0474c), -.2, .82, .02, .2, .18, .12); add(S, M(0x7fe3f0), .2, .84, .02, .18, .18, .18);
+    add(B, M(0xf4c430), 0, 1.15, -.1, .5, .18, .04);
+  } else if (id === 's_heart') {
+    add(C, M(0x3d424b), 0, .2, 0, .6, .4, .6); add(C, M(0xf4c430), 0, .42, 0, .64, .05, .64);
+    const gm = glowMat(0xff7a2a); g.userData.glow = gm;
+    const h = add(new THREE.OctahedronGeometry(.25, 0), gm, 0, .85, 0, 1, 1.3, 1); h.userData.spin = true;
+    add(S, M(0x3a3a40), 0, .55, 0, .45, .25, .38);
+  } else if (id === 'm_pump') {
+    // 蟹蟹抽水泵：螃蟹造型的抽水機
+    add(S, M(0xe0703a), 0, .35, 0, .8, .45, .65); add(S, M(0xf4c430), 0, .45, 0, .45, .2, .4);
+    for (const s of [-1, 1]) { add(S, M(0xe0703a), s * .45, .3, .25, .25, .2, .22); add(GEO.crystal, M(0xe0703a), s * .55, .35, .38, .8, .8, .8); for (let k = 0; k < 3; k++) add(B, M(0xb85a2a), s * (.3 + k * .06), .12, -.15 + k * .12, .35, .04, .04).rotation.z = s * .6; }
+    for (const s of [-1, 1]) add(S, MAT.dark, s * .12, .6, .25, .06, .06, .06);
+    const p = add(C, M(0x8a9099), 0, .25, -.55, .12, .6, .12); p.rotation.x = Math.PI / 2;
+    add(C, M(0x2ec4d6), 0, .75, -.1, .14, .3, .14);
+  } else if (id === 'm_smelt1' || id === 'm_smelt2' || id === 'm_smelt3') {
+    const accent = { m_smelt1: 0x9aa8b8, m_smelt2: 0xc4c0b8, m_smelt3: 0xa07040 }[id];
+    add(B, M(0x5a5f68), 0, .3, 0, .85, .6, .75); add(B, M(accent), 0, .62, 0, .9, .06, .8);
+    add(C, M(0x3d424b), -.1, .82, 0, .45, .4, .45);
+    const gm = glowMat(0xff6a2a); g.userData.glow = gm; add(C, gm, -.1, 1.03, 0, .36, .03, .36);
+    add(C, M(0x6a7078), .3, 1.1, -.2, .16, 1, .16); add(B, M(0xf4c430), 0, .3, .38, .5, .06, .02);
+    add(B, M(0x26292e), -.1, .25, .38, .3, .25, .02);
+  } else if (id === 'm_wood' || id === 'm_stone' || id === 'm_iron') {
+    const top = { m_wood: 0x7a5236, m_stone: 0x9a948a, m_iron: 0x6a7a8a }[id];
+    add(B, M(0x3d424b), 0, .3, 0, .9, .6, .9); add(B, M(0xf4c430), 0, .62, 0, .92, .05, .92);
+    for (const [px, pz] of [[-.35, -.35], [.35, -.35], [-.35, .35], [.35, .35]]) add(B, M(0x5a5f68), px, 1.05, pz, .06, .9, .06);
+    add(B, M(0x2b2f36), 0, 1.5, 0, .8, .12, .8);
+    if (id === 'm_wood') { const saw = add(C, M(0xd9dbde), 0, .9, .2, .5, .03, .5); saw.rotation.x = Math.PI / 2; const l = add(C, M(top), 0, .78, -.1, .2, .7, .2); l.rotation.z = Math.PI / 2; }
+    else { add(C, M(0x8a9099), 0, 1.1, 0, .12, .7, .12); add(GEO.rock, M(top), 0, .78, 0, .7, .5, .6); }
+    const gm = glowMat(0x5ee6f0); g.userData.glow = gm; add(B, gm, .3, .4, .46, .2, .08, .02);
+  } else if (id === 'm_pen' || id === 'm_pen2') {
+    // 獸欄：3×3 圍欄＋飼料槽＋後方的小棚
+    const big = id === 'm_pen2', wood = M(big ? 0x8a6a4a : 0xc8a878), r = 1.42;
+    for (let k = 0; k <= 6; k++) { const t = -r + k * (2 * r / 6); for (const [px, pz] of [[t, -r], [t, r], [-r, t], [r, t]]) { if (Math.abs(pz - r) < .01 && Math.abs(px) < .3) continue; add(B, wood, px, .32, pz, .1, .64, .1); } }
+    for (const y of [.25, .5]) { add(B, wood, 0, y, -r, 2 * r, .06, .05); add(B, wood, -r, y, 0, .05, .06, 2 * r); add(B, wood, r, y, 0, .05, .06, 2 * r); add(B, wood, -.85, y, r, 1.15, .06, .05); add(B, wood, .85, y, r, 1.15, .06, .05); }
+    add(B, M(0x8a6240), .8, .15, .9, .8, .22, .3); add(B, M(0xe0c060), .8, .27, .9, .7, .04, .22);
+    add(B, M(big ? 0x3a3f4a : 0x7a5236), -.6, 1.1, -1, 1.5, .08, .9).rotation.x = .25;
+    for (const px of [-1.25, .05]) add(B, wood, px, .55, -1.3, .08, 1.1, .08);
+    add(B, M(0xe0c060), -.6, .12, -1.0, 1.1, .1, .6);
+    if (big) { add(B, M(0x2ec4d6), 0, .66, r, .6, .1, .04); }
+  } else if (id === 'm_trap' || id === 'm_trap2') {
+    const bar = M(id === 'm_trap2' ? 0x8a9099 : 0x7a5236);
+    add(B, M(0x5a3a24), 0, .04, 0, .8, .08, .6);
+    for (let k = 0; k < 6; k++) { add(B, bar, -.35 + k * .14, .3, .28, .03, .5, .03); add(B, bar, -.35 + k * .14, .3, -.28, .03, .5, .03); }
+    add(B, bar, 0, .56, 0, .8, .04, .6);
+    add(S, M(0xe5552f), 0, .14, 0, .16, .12, .16);
+    if (id === 'm_trap2') add(B, M(0xf4c430), 0, .58, 0, .3, .03, .3);
+  } else if (id === 'm_lure') {
+    add(B, M(0x5a5f68), 0, .4, 0, .08, .8, .08); add(C, M(0x3d424b), 0, .04, 0, .4, .08, .4);
+    const gm = glowMat(0xff8a2a); g.userData.glow = gm;
+    add(new THREE.OctahedronGeometry(.14, 0), gm, 0, .92, 0, 1, 1.3, 1).userData.spin = true;
   }
   g.position.set(x + .5, 0, z + .5);
   return g;
@@ -587,8 +1047,8 @@ export function makePlaced(id, x, z) {
 const bugGeo = { body: new THREE.SphereGeometry(.13, 10, 7), crys: new THREE.OctahedronGeometry(.07, 0), wing: new THREE.PlaneGeometry(.22, .12) };
 export function makeBug(def) {
   const g = new THREE.Group(), inner = new THREE.Group(); g.add(inner);
-  const body = new THREE.Mesh(bugGeo.body, M(def.col[0], { flatShading: true })); body.scale.set(1.25, .7, .9); body.position.y = .09; body.castShadow = true; inner.add(body);
-  const cm = new THREE.MeshLambertMaterial({ color: def.col[1], emissive: def.col[1], emissiveIntensity: def.night ? .9 : .35, flatShading: true });
+  const body = new THREE.Mesh(bugGeo.body, M(def.col[0])); body.scale.set(1.25, .7, .9); body.position.y = .09; body.castShadow = true; inner.add(body);
+  const cm = new THREE.MeshToonMaterial({ color: def.col[1], emissive: def.col[1], emissiveIntensity: def.night ? .9 : .35, gradientMap });
   for (let k = 0; k < 3; k++) { const c = new THREE.Mesh(bugGeo.crys, cm); c.position.set(-.06 + k * .06, .17 + (k === 1 ? .03 : 0), 0); c.scale.set(.8, 1.3, .8); inner.add(c); }
   const eye = new THREE.Mesh(new THREE.SphereGeometry(.025, 6, 4), MAT.dark); eye.position.set(.15, .12, 0); inner.add(eye);
   if (def.fly) {
@@ -599,11 +1059,68 @@ export function makeBug(def) {
   return g;
 }
 
+// 獸欄裡的狩獵物：跳獸、苔生獸、岩殼蟹、熒羽獸的簡化造型（正面朝 +z）
+export function makeAnimal(d) {
+  const g = new THREE.Group(), inner = new THREE.Group(); g.add(inner);
+  const add = (geo, col, x, y, z, sx, sy, sz) => { const m = new THREE.Mesh(geo, typeof col === 'number' ? M(col) : col); m.position.set(x, y, z); m.scale.set(sx, sy, sz); m.castShadow = true; inner.add(m); return m; };
+  const S = GEO.ball, B = GEO.box;
+  const eyes = (y, z, w) => { for (const s of [-1, 1]) add(S, 0x1a1a20, s * w, y, z, .07, .08, .05); };
+  if (d.shape === 'hopper') {
+    add(S, d.body, 0, .38, 0, .5, .45, .62); add(S, d.belly, 0, .32, .12, .36, .3, .4);
+    add(S, d.body, 0, .62, .3, .36, .34, .34); eyes(.66, .46, .09);
+    for (const s of [-1, 1]) { add(GEO.coneS, d.horn, s * .1, .9, .26, .07, .3, .07).rotation.z = -s * .3; add(S, d.body, s * .16, .18, -.15, .16, .3, .3); }
+    add(S, d.belly, 0, .4, -.32, .14, .14, .14);
+  } else if (d.shape === 'moss') {
+    add(S, d.body, 0, .4, 0, .7, .5, .8); add(S, d.belly, 0, .62, -.05, .55, .25, .6);
+    for (let k = 0; k < 5; k++) add(S, k % 2 ? 0x6ab85a : 0x4f9a4a, Math.cos(k * 1.3) * .18, .72, Math.sin(k * 1.3) * .2, .2, .14, .2);
+    add(S, d.body, 0, .45, .42, .34, .3, .3); eyes(.5, .56, .1);
+    for (const s of [-1, 1]) { add(GEO.coneS, d.horn, s * .15, .62, .45, .07, .2, .07).rotation.z = -s * .9; for (const zz of [-.22, .22]) add(B, d.body, s * .22, .12, zz, .12, .24, .12); }
+  } else if (d.shape === 'crab') {
+    add(S, d.body, 0, .25, 0, .7, .3, .55); add(GEO.rock, d.belly, 0, .4, -.05, .9, .55, .8);
+    if (d.horn === 0x9ff0ff) for (let k = 0; k < 3; k++) add(GEO.crystal, new THREE.MeshToonMaterial({ color: 0x9ff0ff, emissive: 0x9ff0ff, emissiveIntensity: .4, gradientMap }), -.1 + k * .1, .55, -.05, .7, 1.2, .7);
+    eyes(.38, .26, .1);
+    for (const s of [-1, 1]) { add(S, d.horn, s * .38, .22, .25, .2, .16, .2); add(GEO.crystal, d.horn, s * .45, .25, .38, .9, .7, .9); for (let k = 0; k < 3; k++) add(B, d.body, s * .32, .1, -.15 + k * .12, .3, .04, .04).rotation.z = s * .5; }
+  } else if (d.shape === 'bird') {
+    add(S, d.body, 0, .38, 0, .48, .45, .55); add(S, d.belly, 0, .34, .12, .34, .32, .36);
+    add(S, d.body, 0, .64, .18, .3, .3, .3); eyes(.68, .31, .07);
+    add(GEO.coneS, 0xf4c430, 0, .63, .36, .06, .14, .06).rotation.x = Math.PI / 2;
+    for (const s of [-1, 1]) { add(S, d.body, s * .25, .42, -.02, .12, .26, .36).rotation.z = s * .3; add(B, 0xe8a030, s * .1, .08, 0, .04, .16, .04); }
+    const tail = new THREE.MeshToonMaterial({ color: d.horn, emissive: d.horn, emissiveIntensity: .5, gradientMap });
+    add(S, tail, 0, .45, -.3, .14, .2, .26);
+  }
+  g.scale.setScalar(d.s || 1);
+  g.userData.inner = inner;
+  return g;
+}
+
+// 節慶攤位：桌子、帆布頂、三角旗串（節慶當天才出現在廣場）
+export function makeFestBooth(kind) {
+  const g = new THREE.Group(), col = kind === 'bugfest' ? 0xf4a030 : 0x2e8ad6;
+  const add = (geo, c, x, y, z, sx, sy, sz) => { const m = new THREE.Mesh(geo, typeof c === 'number' ? M(c) : c); m.position.set(x, y, z); m.scale.set(sx, sy, sz); m.castShadow = true; g.add(m); return m; };
+  add(GEO.box, 0x8a5a3a, 0, .45, 0, 1.8, .1, .7); add(GEO.box, 0xf0e8d8, 0, .25, .34, 1.8, .4, .03);
+  add(GEO.box, col, 0, .25, .36, 1.8, .12, .03);
+  for (const s of [-1, 1]) for (const zz of [-.3, .3]) add(GEO.box, 0x5a5a62, s * .85, .9, zz, .06, 1.8, .06);
+  for (let k = 0; k < 4; k++) add(GEO.box, k % 2 ? 0xffffff : col, -.675 + k * .45, 1.82, 0, .45, .06, .9);
+  for (let k = 0; k < 7; k++) add(GEO.coneS, [col, 0xffffff, 0xff6a7a][k % 3], -.81 + k * .27, 1.66, .46, .1, .16, .03).rotation.x = Math.PI;
+  // 桌上：瓶子／魚箱
+  if (kind === 'bugfest') for (let k = 0; k < 3; k++) add(GEO.ball, glowMat(0x9ff0a0), -.5 + k * .5, .6, 0, .14, .18, .14);
+  else for (let k = 0; k < 2; k++) add(GEO.box, 0x3a6a9a, -.35 + k * .7, .6, 0, .45, .2, .35);
+  return g;
+}
+
+// 埋沒金屬箱的位置：地面的十字裂痕
+export function makeDigSpot() {
+  const g = new THREE.Group(), m = M(0x4a3020), light = M(0x8a6a4a);
+  for (const r of [Math.PI / 4, -Math.PI / 4]) { const b = new THREE.Mesh(GEO.box, m); b.scale.set(.6, .02, .07); b.rotation.y = r; b.position.y = .01; g.add(b); }
+  for (let k = 0; k < 4; k++) { const a = k * Math.PI / 2 + .3; const p = new THREE.Mesh(GEO.rock, light); p.scale.setScalar(.12); p.position.set(Math.cos(a) * .3, .02, Math.sin(a) * .3); g.add(p); }
+  return g;
+}
+
 export function makeSprinkler(x, z) {
   const g = new THREE.Group();
   const base = new THREE.Mesh(new THREE.CylinderGeometry(.2, .26, .2, 8), M(0x4d5560)); base.position.y = .1; g.add(base);
   const pipe = new THREE.Mesh(new THREE.CylinderGeometry(.05, .05, .35, 6), M(0xb8c2cc)); pipe.position.y = .37; g.add(pipe);
-  const head = new THREE.Mesh(new THREE.OctahedronGeometry(.12, 0), new THREE.MeshLambertMaterial({ color: 0x2ec4d6, emissive: 0x2ec4d6, emissiveIntensity: .4 })); head.position.y = .58; g.add(head);
+  const head = new THREE.Mesh(new THREE.OctahedronGeometry(.12, 0), glowMat(0x2ec4d6)); head.position.y = .58; g.add(head);
   g.traverse(m => { if (m.isMesh) m.castShadow = true; });
   g.position.set(x + .5, 0, z + .5);
   return g;

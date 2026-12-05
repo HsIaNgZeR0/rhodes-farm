@@ -109,6 +109,10 @@ button.wide{width:100%;margin-top:10px}
 .need{display:inline-flex;align-items:center;gap:3px;font-size:12px;background:#15181d;padding:1px 6px 1px 2px}
 .need.ok{color:var(--ok)}
 .need.no{color:#ff8a7a}
+button.need{border:1px solid #2a2f37;cursor:pointer;font:inherit;font-size:12px}
+button.need.can{color:#ffe08a;border-color:#f4c430;background:#2a2516}
+button.need:disabled{cursor:default}
+.ic.unk{background:#15181d;border:1px dashed #3a3f47}
 .tabs{display:flex;gap:4px;align-items:center;margin-bottom:10px}
 .tabs button.on{border-color:var(--acc)!important;color:var(--acc)}
 .binlist{display:flex;flex-wrap:wrap;gap:4px}

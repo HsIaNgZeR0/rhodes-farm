@@ -1,0 +1,139 @@
+// 畫面風格：讓 3D 環境貼近 Spine 小人的 2D 動畫風格
+//   1. 卡通著色（MeshToonMaterial＋三階明暗）
+//   2. 後製描邊：以深度的拉普拉斯值找輪廓，畫上「比底色更深的同色線」，像手繪線稿
+//   3. 調色：微幅提高飽和、暖色、暗角
+//   4. 漸層天空與雲
+import * as THREE from '../vendor/three.module.min.js';
+
+const tones = new Uint8Array([105, 175, 255]);
+export const gradientMap = new THREE.DataTexture(tones, 3, 1, THREE.RedFormat);
+gradientMap.minFilter = gradientMap.magFilter = THREE.NearestFilter;
+gradientMap.needsUpdate = true;
+
+const toonCache = new Map();
+// 卡通材質；同色同參數共用一個材質
+export function toon(color, o = {}) {
+  const { flatShading, ...rest } = o;
+  const k = color + JSON.stringify(rest, (key, v) => (v && v.isTexture ? v.uuid : v));
+  if (!Object.keys(rest).some(x => x === 'map' || x === 'transparent' || x === 'emissive') && toonCache.has(k)) return toonCache.get(k);
+  const m = new THREE.MeshToonMaterial({ color, gradientMap, ...rest });
+  if (!rest.map && !rest.transparent && !rest.emissive) toonCache.set(k, m);
+  return m;
+}
+
+// ───────── 靜態合批：把大量小裝飾合成「每種顏色一個網格」，減少繪製次數 ─────────
+export class Batch {
+  constructor() { this.groups = new Map(); }
+  add(geo, color, matrix, opts = {}) {
+    const k = color + (opts.emissive ? 'e' + opts.emissive : '');
+    if (!this.groups.has(k)) this.groups.set(k, { color, opts, parts: [] });
+    this.groups.get(k).parts.push([geo, matrix.clone()]);
+  }
+  build(parent, { castShadow = true, receiveShadow = true } = {}) {
+    const out = [];
+    for (const { color, opts, parts } of this.groups.values()) {
+      let n = 0;
+      const geos = parts.map(([g, m]) => { const ng = (g.index ? g.toNonIndexed() : g.clone()).applyMatrix4(m); n += ng.attributes.position.count; return ng; });
+      const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3);
+      let o = 0;
+      for (const g of geos) { pos.set(g.attributes.position.array, o * 3); nor.set(g.attributes.normal.array, o * 3); o += g.attributes.position.count; g.dispose(); }
+      const bg = new THREE.BufferGeometry();
+      bg.setAttribute('position', new THREE.BufferAttribute(pos, 3)); bg.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+      bg.computeBoundingSphere();
+      const mat = opts.emissive ? new THREE.MeshToonMaterial({ color, gradientMap, emissive: opts.emissive, emissiveIntensity: opts.ei ?? .6 }) : toon(color);
+      const mesh = new THREE.Mesh(bg, mat); mesh.castShadow = castShadow; mesh.receiveShadow = receiveShadow;
+      parent.add(mesh); out.push(mesh);
+    }
+    this.groups.clear();
+    return out;
+  }
+}
+
+// ───────── 後製：描邊＋調色 ─────────
+const POST_VS = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }';
+const POST_FS = `
+uniform sampler2D tColor; uniform sampler2D tDepth; uniform vec2 res; uniform float near; uniform float far; uniform float thick; uniform float night;
+varying vec2 vUv;
+float lin(float d){ float z = d * 2.0 - 1.0; return 2.0 * near * far / (far + near - z * (far - near)); }
+float D(vec2 o){ return lin(texture2D(tDepth, vUv + o).x); }
+void main(){
+  vec3 c = texture2D(tColor, vUv).rgb;
+  vec2 px = thick / res;
+  float d0 = D(vec2(0.0));
+  float dl = D(vec2(-px.x, 0.0)), dr = D(vec2(px.x, 0.0)), du = D(vec2(0.0, px.y)), dd = D(vec2(0.0, -px.y));
+  float lap = (dl + dr + du + dd - 4.0 * d0) / max(d0, 0.001);
+  float edge = smoothstep(0.035, 0.11, lap);
+  edge *= 1.0 - smoothstep(70.0, 150.0, d0);
+  // 線條＝底色壓暗並偏冷，像動畫的色線
+  vec3 inkc = c * vec3(0.30, 0.30, 0.38);
+  c = mix(c, inkc, edge * 0.9);
+  // 調色：飽和度、暖色調、暗角
+  float l = dot(c, vec3(0.299, 0.587, 0.114));
+  c = mix(vec3(l), c, 1.12);
+  c *= mix(vec3(1.03, 1.0, 0.96), vec3(0.92, 0.97, 1.08), night);
+  vec2 q = vUv - 0.5; c *= 1.0 - dot(q, q) * 0.38;
+  gl_FragColor = linearToOutputTexel(vec4(max(c, 0.0), 1.0));
+}`;
+export class Post {
+  constructor(renderer) {
+    this.r = renderer;
+    this.rt = new THREE.WebGLRenderTarget(4, 4, { samples: 4, type: THREE.HalfFloatType });
+    this.rt.depthTexture = new THREE.DepthTexture(4, 4);
+    this.rt.depthTexture.type = THREE.UnsignedIntType;
+    this.mat = new THREE.ShaderMaterial({
+      uniforms: { tColor: { value: this.rt.texture }, tDepth: { value: this.rt.depthTexture }, res: { value: new THREE.Vector2(4, 4) }, near: { value: .5 }, far: { value: 400 }, thick: { value: 1 }, night: { value: 0 } },
+      vertexShader: POST_VS, fragmentShader: POST_FS, depthTest: false, depthWrite: false,
+    });
+    this.quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.mat); this.quad.frustumCulled = false;
+    this.qs = new THREE.Scene(); this.qs.add(this.quad);
+    this.qc = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+    this.enabled = true;
+  }
+  setSize(w, h, dpr) {
+    this.rt.setSize(Math.round(w * dpr), Math.round(h * dpr));
+    this.mat.uniforms.res.value.set(Math.round(w * dpr), Math.round(h * dpr));
+    this.mat.uniforms.thick.value = Math.max(1, dpr * .8);
+  }
+  render(scene, camera) {
+    if (!this.enabled) { this.r.setRenderTarget(null); this.r.render(scene, camera); return; }
+    this.mat.uniforms.near.value = camera.near; this.mat.uniforms.far.value = camera.far;
+    this.r.setRenderTarget(this.rt); this.r.render(scene, camera);
+    this.r.setRenderTarget(null); this.r.render(this.qs, this.qc);
+  }
+}
+
+// ───────── 天空：上下漸層的天球＋雲 ─────────
+export function makeSky(scene) {
+  const mat = new THREE.ShaderMaterial({
+    uniforms: { top: { value: new THREE.Color(0x5ab0e8) }, hor: { value: new THREE.Color(0xcdeaf6) }, sunDir: { value: new THREE.Vector3(.4, .6, .3).normalize() }, sunCol: { value: new THREE.Color(0xfff2cc) } },
+    vertexShader: 'varying vec3 vP; void main(){ vP = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: `uniform vec3 top; uniform vec3 hor; uniform vec3 sunDir; uniform vec3 sunCol; varying vec3 vP;
+      void main(){ float h = clamp(vP.y, -0.2, 1.0); vec3 c = mix(hor, top, smoothstep(0.0, 0.55, h)); c = mix(c, hor * 0.92, smoothstep(0.0, -0.2, h));
+      float s = max(dot(vP, sunDir), 0.0); c += sunCol * (pow(s, 24.0) * 0.35 + pow(s, 400.0) * 0.8);
+      gl_FragColor = linearToOutputTexel(vec4(c, 1.0)); }`,
+    side: THREE.BackSide, depthWrite: false, fog: false,
+  });
+  const dome = new THREE.Mesh(new THREE.SphereGeometry(330, 32, 16), mat);
+  dome.renderOrder = -10; dome.frustumCulled = false; scene.add(dome);
+  // 雲：扁平的卡通雲團，慢慢飄
+  const clouds = new THREE.Group(); scene.add(clouds);
+  const cm = new THREE.MeshToonMaterial({ color: 0xffffff, gradientMap, fog: false, emissive: 0x8aa0b8, emissiveIntensity: .35 });
+  const geo = new THREE.IcosahedronGeometry(1, 2);
+  for (let i = 0; i < 16; i++) {
+    const c = new THREE.Group();
+    const n = 3 + (i % 3);
+    for (let k = 0; k < n; k++) { const b = new THREE.Mesh(geo, cm); const r = 5 + ((i * 7 + k * 3) % 5); b.scale.set(r * 1.3, r * .6, r); b.position.set((k - n / 2) * 7, (k % 2) * 2, ((k * 5) % 3) * 2); c.add(b); }
+    const a = i / 16 * Math.PI * 2;
+    c.position.set(40 + Math.cos(a) * (120 + (i % 4) * 25), 55 + (i % 3) * 10, 32 + Math.sin(a) * (110 + (i % 5) * 20));
+    clouds.add(c);
+  }
+  return {
+    dome, mat, clouds,
+    update(camPos, top, hor, dt, night) {
+      dome.position.copy(camPos);
+      mat.uniforms.top.value.copy(top); mat.uniforms.hor.value.copy(hor);
+      cm.color.setScalar(1 - night * .65); cm.emissiveIntensity = .35 * (1 - night * .7);
+      for (const c of clouds.children) { c.position.x += dt * .6; if (c.position.x > 220) c.position.x -= 360; }
+    },
+  };
+}
