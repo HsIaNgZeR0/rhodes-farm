@@ -3,6 +3,7 @@ import { lifePanel, lifeAction, guideHtml } from './life-panels.js';
 import { visitorPanel,visitorLegend } from './visitor-panels.js';
 import { expeditionPanel,expeditionLegend } from './expedition-panels.js';
 import { foodPanel,foodButton,foodInline } from './food-panels.js';
+import { frontierPanel,frontierLegend } from './frontier-panels.js';
 import { homePanel } from './town-panels.js';
 import { hasCreature, creatureIdForIcon } from './creatures.js';
 let G;
@@ -570,6 +571,8 @@ function render() {
       h=panel((v?.name||'流動商人')+' · 限時攤位',visitorPanel(G,openArg,icon,esc),'wide');
       break;
     }
+    case 'plazatravel': {h=panel('傳送至中央廣場？','<p>是否返回中央生活商圈的廣場？免費，不會推進遊戲時間。其他地區目前不開放傳送。</p><div class="row"><button class="primary" data-act="confirmplaza">確認傳送</button><button data-act="open" data-n="map">取消，回到地圖</button></div>','narrow');break;}
+    case 'frontier': {h=panel(G.FRONTIER.find(a=>a.id===openArg)?.name||'東部功能地區',frontierPanel(G,openArg,icon,esc),'wide');break;}
     case 'home': {h=panel('我的家園 · 自由布景',homePanel(G,ui,icon,esc),'wide');break;}
     case 'food': {h=panel('食用前確認',foodPanel(G,openArg,icon,esc),'narrow');break;}
     case 'expedition': {
@@ -578,7 +581,7 @@ function render() {
     case 'map': {
       const fac = {}; for (const [, id, ready] of myFacilities()) { const f = fac[id] ||= { n: 0, ready: 0 }; f.n++; if (ready) f.ready++; }
       const facHtml = Object.keys(fac).length ? `<b class="leghead">我的設施</b>${Object.entries(fac).map(([id, f]) => `<span class="${f.ready ? 'ok' : ''}">${icon(id, 'sm')}${esc(G.ITEMS[id].name)} ×${f.n}${f.ready ? ` <small>${f.ready} 個可收取</small>` : ''}</span>`).join('')}<b class="leghead">商人</b>` : '';
-      h = panel('羅德島試驗田 · 地圖', `<p class="muted">商店集中在中央環狀市集，宿舍旁是可自由布置的家園。中段與南段道路都可往東通往採集林、採石場與小島，不用繞北側。</p><div class="row"><button class="primary" data-act="returnplaza">中央廣場（免費）</button><button data-act="returnhome">回宿舍與家園</button><button data-act="open" data-n="home">家園布景</button></div><div class="mapbox"><div class="mapwrap"><canvas id="mapcv"></canvas></div><div class="maplegend">${expeditionLegend(G,esc)}${visitorLegend(G,esc)}${facHtml}${G.MERCHANTS.map(d => { const op = G.merchantOpen(d); const days = d.m.days.length === 7 ? '每天' : '週' + d.m.days.map(x => '一二三四五六日'[x]).join(''); return `<span class="${op ? 'ok' : 'no'}"><img src="assets/avatar/${d.char}.png" alt="">${esc(d.name)} <small>${op ? '營業中' : days}</small></span>`; }).join('')}</div></div>`, 'wide');
+      h = panel('羅德島試驗田 · 地圖', `<p class="muted">商店集中在中央環狀市集，宿舍旁是可自由布置的家園。向東新增培育溫室、再生林與療養浴場，多條環路可步行抵達。點擊地圖上的「廣場」可確認返回；其他地區暫不提供傳送。</p><div class="row"><button data-act="open" data-n="home">家園布景</button></div><div class="mapbox"><div class="mapwrap"><div class="map-surface"><canvas id="mapcv" aria-label="區域地圖，可點擊廣場確認傳送"></canvas><button class="map-plaza" data-act="mapplaza" style="left:${64/G.mapInfo.W*100}%;top:${28/G.mapInfo.H*100}%" title="點擊廣場，確認是否傳送" aria-label="地圖上的廣場">廣場</button></div></div><div class="maplegend">${frontierLegend(G,esc)}${expeditionLegend(G,esc)}${visitorLegend(G,esc)}${facHtml}${G.MERCHANTS.map(d => { const op = G.merchantOpen(d); const days = d.m.days.length === 7 ? '每天' : '週' + d.m.days.map(x => '一二三四五六日'[x]).join(''); return `<span class="${op ? 'ok' : 'no'}"><img src="assets/avatar/${d.char}.png" alt="">${esc(d.name)} <small>${op ? '營業中' : days}</small></span>`; }).join('')}</div></div>`, 'wide');
       break;
     }
     case 'museum': {
@@ -622,7 +625,7 @@ function drawMap() {
     const [x, z] = d.m.stall, op = G.merchantOpen(d);
     g.fillStyle = op ? '#' + d.m.color.toString(16).padStart(6, '0') : '#777'; g.fillRect(x * k, z * k, 3 * k, 2 * k);
   }
-  const area = [['東側礦帶',87,24], ['我的家園',35,20], ['返回廣場',85.5,8.5], ['中央生活商圈',64,22], ['舊礦場', 37, 30], ['海岸', 46, 49], ['南方森林', 12, 49], ['池塘', 11, 31], ['試驗田', 15, 15], ['廣場',64,28], ['棧橋', 61, 61]];
+  const area = [['東側礦帶',87,24], ['我的家園',35,20], ['中央生活商圈',64,22], ['舊礦場', 37, 30], ['海岸', 46, 49], ['南方森林', 12, 49], ['池塘', 11, 31], ['試驗田', 15, 15], ['棧橋', 61, 61]];
   for (const [n, x, z] of area) label(n, x * k, z * k, 'rgba(36,40,47,.7)');
   // 玩家擺放的功能性設施（不含裝飾家具）：圖示＋可收取時的綠框
   for (const [kk, id, ready] of myFacilities()) {
@@ -633,6 +636,8 @@ function drawMap() {
   }
   for(const v of G.VISITORS){const p=G.visitorSite(v);label((G.visitorOpen(v)?'★ ':'')+v.name,p.x*k,p.z*k,G.visitorOpen(v)?'#946a27':'#565b60');}
   for(const a of G.EXPEDITIONS)label(a.name,a.x*k,a.z*k,G.state.exploration.discovered[a.id]?'#356f63':'#555b60');
+  for(const a of G.FRONTIER)label(a.name,a.x*k,a.z*k,'#476d69');
+  cv.onclick=e=>{const r=cv.getBoundingClientRect(),x=(e.clientX-r.left)/r.width*W,z=(e.clientY-r.top)/r.height*H;if(Math.hypot(x-64,z-28)<4)UI.open('plazatravel');};
   // 阿米婭
   const p = G.player; g.fillStyle = '#f4c430'; g.strokeStyle = '#000'; g.lineWidth = 2;
   g.beginPath(); g.arc(p.x * k, p.z * k, 7, 0, 7); g.fill(); g.stroke();
@@ -655,12 +660,15 @@ function onModalClick(e) {
     case 'expeditionopen': UI.close();UI.open('expedition',b.dataset.id);return;
     case 'expeditionrecord': G.recordExpedition(b.dataset.id);break;
     case 'expeditionclaim': G.claimExpedition();break;
-    case 'expeditiontravel': G.travelExpedition(b.dataset.id);return;
+
     case 'hometheme': G.setHomeTheme(b.dataset.id);break;
     case 'homefilter': ui.homeKind=b.dataset.id;break;
     case 'homehold': if(G.nearHome()&&G.holdItem(b.dataset.id)!==false){UI.close();UI.toast(null,'對準家園空格使用擺放；用十字鎬可回收。');}return;
-    case 'returnhome': G.teleportHome();return;
-    case 'returnplaza': G.teleportPlaza(); return;
+    case 'mapplaza': UI.open('plazatravel');return;
+    case 'confirmplaza': G.teleportPlaza();return;
+    case 'frontieropen': UI.open('frontier',b.dataset.id);return;
+    case 'repairgreenhouse': G.repairGreenhouse();break;
+    case 'restspa': G.restSpa();break;
     case 'close': UI.close(); return;
     case 'open': UI.close(); UI.open(b.dataset.n); return;
     case 'save': G.save(); UI.toast(null, '已存檔。'); return;

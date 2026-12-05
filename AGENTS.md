@@ -88,3 +88,9 @@
 - `js/town-data.js` 統一配置建築、攤位、NPC／派駐範圍和地形；舊生成配置先克隆，維持外圍亂數順序。`town-art.js` 建市集與地坪，`town-systems.js` 管理舊存檔搬遷及家園入口，`town-panels.js` 管理布景面板。
 - `s.townLayout=1` 防止重複搬遷，`s.home.theme` 預設 grass，`s.homeRelocated` 記錄衝突擺設搬移。轉換前備份 localStorage `rhodesFarm.save.before-town.v1`，設施、動物、產物、加工進度及農田內容要一起保留。
 - 返回廣場、宿舍、信箱、委託板、節慶、噴泉水源都以 `TOWN` 配置為準。不要再寫死舊廣場或宿舍座標。
+
+## 東部功能地區與節奏（2026-12-06）
+- 地圖現在是 160×96；舊 128×80 完成後由 `frontier-data.js` 添加東部陸地、道路與碰撞，保持舊資源亂數。`frontier-art.js` 自製低面數溫室／林業／浴場，`frontier-systems.js` 處理功能與補值，`frontier-panels.js` 提供資訊與修復／療養確認。
+- `s.frontier` 預設 `{greenhouse:false,timber:{},spaDay:0}`，在 `G.start` 補上。溫室 24 格使用既有 `s.soil`，全年正常生長、不吃雨水；可放灑水器，種植床不能種果樹。不要改動未接入的 settlement 草稿。
+- 傳送僅限地圖上的廣場標記，點擊先開 `plazatravel` 確認。已移除所有返回按鈕、實體傳送告示牌、宿舍傳送與郊外傳送；巡訪補給箱保留每週登錄。不要重加其他傳送入口。
+- 時間流速 `10/14` 遊戲分鐘／秒，一天約 28 分鐘。新存檔基礎理智 175；舊存檔 `relaxedPace` 一次補上 50 點上限與當前理智，保留升級，不要重複補值。

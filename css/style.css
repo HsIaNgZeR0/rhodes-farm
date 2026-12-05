@@ -474,3 +474,8 @@ button.need:disabled{cursor:default}
 #life-status{white-space:pre-line;text-align:left;max-width:min(480px,70vw);pointer-events:auto;cursor:pointer;border:1px solid #619ba688}
 
 #home-editor{position:absolute;right:20px;bottom:125px;background:#344d45e8;border:1px solid #b4ce9b;color:#f1f0dc;padding:9px 15px;border-radius:6px}
+/* 地圖上的廣場就是唯一傳送入口，位置隨地圖縮放，不增加面板外傳送按鈕。 */
+.map-surface{position:relative;display:inline-grid;max-width:100%;line-height:0}
+.map-plaza{position:absolute;transform:translate(-50%,-50%);padding:3px 8px;line-height:1.2;font-size:12px;border:2px solid #f4ce70;border-radius:5px;background:#315b62;color:#fff;box-shadow:0 0 0 2px #142b37}
+.map-plaza:hover,.map-plaza:focus-visible{background:#487b7c;outline:2px solid #fff;outline-offset:2px}
+#modal .map-plaza{min-height:26px;min-width:42px;width:auto;height:auto;padding:3px 8px;font-size:12px;border-color:#f4ce70;background:#315b62}

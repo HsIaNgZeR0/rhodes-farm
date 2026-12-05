@@ -13,10 +13,11 @@ import { installVisitors } from './visitor-systems.js';
 import { installExpeditions } from './expedition-systems.js';
 import { installFood } from './food-systems.js';
 import { TOWN } from './town-data.js';
+import { installFrontier } from './frontier-systems.js';
 import { installTown } from './town-systems.js';
 
 const SAVE_KEY = 'rhodesFarm.save.v1';
-const MIN_PER_SEC = 10 / 7;          // 遊戲分鐘／現實秒
+const MIN_PER_SEC = 10 / 14;         // 遊戲分鐘／現實秒；完整一天約 28 分鐘
 const DAY_START = 360, DAY_END = 1560; // 06:00 ～ 隔日 02:00
 const REACH = 1.75;
 
@@ -67,7 +68,7 @@ function newState(char) {
   [['hoe', 1], ['can', 1], ['axe', 1], ['pick', 1], ['rod', 1], ['net', 1], ['seed_rice', 10], ['seed_licorice', 10], ['biscuit', 3], ['m_trap', 1]].forEach(([id, n], i) => inv[i] = { id, n });
   const npc = {}; for (const n of NPCS) npc[n.id] = { trust: 0, talk: 0, gift: 0, got: [] };
   return {
-    v: 2, relics: [], mach: {}, pens: {}, treasure: [], marked: [], bundles: {}, fest: null, char: 'amiya', day: 1, skills: { farm: 0, mine: 0, forage: 0, fish: 0, bug: 0 }, seen: {}, dexGot: [], assign: {}, craftOut: [], unlocked: [], hold: 'hoe', recent: [], time: DAY_START, money: 500, sanity: 125, maxSan: 125, staminaRebalance:1, inv,
+    v: 2, relics: [], mach: {}, pens: {}, treasure: [], marked: [], bundles: {}, fest: null, char: 'amiya', day: 1, skills: { farm: 0, mine: 0, forage: 0, fish: 0, bug: 0 }, seen: {}, dexGot: [], assign: {}, craftOut: [], unlocked: [], hold: 'hoe', recent: [], time: DAY_START, money: 500, sanity: 175, maxSan: 175, staminaRebalance:1, relaxedPace:1, inv,
     soil: {}, removed: {}, placed: {}, forage: {}, water: 20, tools: { can: 0, hoe: 0, pick: 0, axe: 0, rod: 0, net: 0 },
     npc, requests: [], bin: [], weather: 'sun', px: TOWN.home[0], pz: TOWN.home[1], clinic: 0, stats: { earned: 0, harvested: 0, shipped: 0 },
   };
@@ -199,7 +200,7 @@ function blocked(x, z) {
   const t = tileAt(x, z);
   if (t < 0 || t === T.WATER) return true;
   const k = key(x, z);
-  if (map.blockStatic.has(k) || G.visitorBlocked?.(x,z) || G.expeditionBlocked?.(x,z) || G.townBlocked?.(x,z) || S()?.placed[k] || S()?.foot?.[k]) return true;
+  if (map.blockStatic.has(k) || G.visitorBlocked?.(x,z) || G.expeditionBlocked?.(x,z) || G.townBlocked?.(x,z) || G.frontierBlocked?.(x,z) || S()?.placed[k] || S()?.foot?.[k]) return true;
   return !!objAt(x, z);
 }
 G.blocked = blocked;
@@ -536,6 +537,7 @@ function useTool() {
   standUp();
   const [x, z] = targetTile(), k = key(x, z), s = S();
   faceTo(x, z);
+  if(G.frontierTool(x,z))return;
   // 收成 / 採集優先
   if (harvest(x, z)) return;
   const slot = G.selected();
@@ -549,7 +551,7 @@ function useTool() {
     act(); let did = 0;
     for (const [tx, tz] of lineTiles(x, z, [1, 3, 5][s.tools.hoe] || 1)) {
       const kk = key(tx, tz);
-      if (G.canFarmTile(tx,tz) && tileAt(tx, tz) === T.GRASS && !blocked(tx, tz) && !s.soil[kk]) { s.soil[kk] = { wet: G.wetWeather() ? 1 : 0, crop: null }; did++; burst(tx + .5, .1, tz + .5, 0x8b5a3a, 8); }
+      if (G.canFarmTile(tx,tz) && tileAt(tx, tz) === T.GRASS && !blocked(tx, tz) && !s.soil[kk]) { s.soil[kk] = { wet: G.wetWeather()&&!G.isGreenBed(tx,tz) ? 1 : 0, crop: null }; did++; burst(tx + .5, .1, tz + .5, 0x8b5a3a, 8); }
     }
     if (did) { G.gainXp('farm', did); G.spendSanity(2); }
     if (!did && !G.canFarmTile(x,z)) UI.toast(null, '只能在農田或家園範圍內翻土。');
@@ -641,7 +643,7 @@ function useTool() {
     so.fert = slot.id; G.removeItem(slot.id, 1); act('Interact'); refreshSoil(); burst(x + .5, .15, z + .5, slot.id === 'fert_q' ? 0x7bd88f : 0x2ec4d6, 10);
     UI.toast(it.icon, `施了${it.name}。`);
   } else if (it.type === 'sapling') {
-    if (!G.canFarmTile(x,z) || tileAt(x, z) !== T.GRASS || blocked(x, z) || s.soil[k] || G.placedKeyAt(k) || (Math.floor(player.x) === x && Math.floor(player.z) === z)) { UI.toast(it.icon, '樹苗要種在農田或家園內的空草地上（不能種在耕地上）。'); return; }
+    if (G.isGreenBed(x,z) || !G.canFarmTile(x,z) || tileAt(x, z) !== T.GRASS || blocked(x, z) || s.soil[k] || G.placedKeyAt(k) || (Math.floor(player.x) === x && Math.floor(player.z) === z)) { UI.toast(it.icon, '樹苗要種在農田或家園的空草地，溫室種植床不種果樹。'); return; }
     s.placed[k] = slot.id; s.mach[k] = { age: 0 }; G.removeItem(slot.id, 1); refreshObjects(); act('Interact'); burst(x + .5, .3, z + .5, 0x6ab85a, 12);
     UI.toast(it.icon, `種下了${it.name}，${TREE_DAYS} 天後長成。`);
   } else if (it.type === 'machine') {
@@ -881,7 +883,7 @@ function shakeTree(o) {
   }, 30);
 }
 function nearWater(x, z) {
-  if (tileAt(x, z) === T.WATER) return true;
+  if (tileAt(x, z) === T.WATER || G.frontierWater(x,z)) return true;
   if (Math.abs(x+.5-TOWN.hub[0])<=1.5 && Math.abs(z+.5-TOWN.hub[1])<=1.5) return true; // 噴泉
   const pid = S().placed[key(x, z)];
   if (pid === 'd_fountain' || pid === 's_fountain') return true;
@@ -916,8 +918,7 @@ function harvest(x, z) {
 
 // ───────── 互動 ─────────
 function interactables() {
-  const list = [...G.visitorInteractions(),...G.expeditionInteractions(),...G.townInteractions()];
-  list.push({x:85.5,z:8.5,label:'返回廣場（免費）',run:()=>G.teleportPlaza()});
+  const list = [...G.visitorInteractions(),...G.expeditionInteractions(),...G.townInteractions(),...G.frontierInteractions()];
   for (const a of G.npcs) if (a.chibi.group.visible) list.push({ x: a.x, z: a.z, label: `與 ${a.def.name} 交談`, run: () => UI.open('talk', a), npc: a });
   for (const b of BUILDINGS) list.push({ x: b.door[0], z: b.door[1], label: b.prompt, run: () => UI.open(b.id) });
   list.push({ x: SPOTS.bin.x + .5, z: SPOTS.bin.z + 1, label: SPOTS.bin.prompt, run: () => UI.open('bin') });
@@ -1627,7 +1628,7 @@ G.endDay = (passout = false) => {
   if (passout) { const lost = Math.min(1000, Math.floor(s.money * .1)); s.money -= lost; sum.lines.push(`你在外面昏倒了，被巡邏的幹員送回宿舍。醫療費 ${lost} 龍門幣。`); }
   // 作物生長
   for (const [k, so] of Object.entries(s.soil)) {
-    if (so.crop && so.wet && (G.cropInSeason(so.crop.id) || s.day % 2 === 0)) so.crop.age++;
+    if (so.crop && so.wet && (G.isGreenBed(...k.split(',').map(Number)) || G.cropInSeason(so.crop.id) || s.day % 2 === 0)) so.crop.age++;
     if (so.crop && so.wet && so.fert === 'fert_s' && Math.random() < 1 / 3) so.crop.age++;
     if (!so.crop && !so.wet && Math.random() < .12) delete s.soil[k];
     else so.wet = 0;
@@ -1694,7 +1695,7 @@ G.endDay = (passout = false) => {
   if (fNext) sum.lines.push(`明天（週日）9:00～16:00 是「${fNext.name}」！${fNext.desc}`);
   // 天氣
   s.weather = rollWeather(s.day);
-  if (G.wetWeather()) for (const so of Object.values(s.soil)) so.wet = 1;
+  if (G.wetWeather()) for (const [k,so] of Object.entries(s.soil)) if(!G.isGreenBed(...k.split(',').map(Number))) so.wet = 1;
   for (const [k, id] of Object.entries(s.placed)) {
     if (id !== 'sprinkler' && id !== 'sprinkler2') continue;
     const [x, z] = k.split(',').map(Number);
@@ -1755,12 +1756,14 @@ G.start = async (char, cont) => {
   s.seen ||= {}; s.dexGot ||= []; s.assign ||= {}; s.craftOut ||= [];
   s.relics ||= []; s.mach ||= {}; s.pens ||= {}; s.treasure ||= []; s.bundles ||= {}; s.foot ||= {};
   if(!s.staminaRebalance){s.maxSan+=25;s.sanity=Math.min(s.sanity+25,s.maxSan+Math.min(40,G.comfort()*2));s.staminaRebalance=1;}
+  if(!s.relaxedPace){s.maxSan+=50;s.sanity=Math.min(s.sanity+50,s.maxSan+Math.min(40,G.comfort()*2));s.relaxedPace=1;}
   G.initLifeState(s);
   G.initFood(s);
   G.initVisitors(s);
   G.initExpeditions(s);
   if ((s.v || 1) < 2) migrateItems(s);
   const townChanged=G.initTown(s,!!st);
+  G.initFrontier(s);
   delete s.assign.amiya;
   for (const sl of s.inv) if (sl && ITEMS[sl.id] && ITEMS[sl.id].type !== 'tool' && ITEMS[sl.id].type !== 'seed') s.seen[sl.id] ||= s.day;
   if (!G.count('rod')) G.addItem('rod', 1, true);
@@ -2012,6 +2015,7 @@ function tick(dt) {
   G.updateVisitors(live ? dt : dt * .3, viewFrustum);
   G.updateExpeditions();
   G.updateTown();
+  G.updateFrontier();
   world.water.material.opacity = .74 + Math.sin(tt) * .04;
   // 家具：夜間發光、能源核心旋轉
   for (const m of placedMeshes.values()) {
@@ -2062,5 +2066,6 @@ installFood(G,UI);
 installVisitors(G,UI,{scene,camera,map,walkable});
 installExpeditions(G,UI,{scene,camera,act});
 installTown(G,UI,{scene,camera,map,walkable});
+installFrontier(G,UI,{scene,camera,act});
 UI.init(G);
 requestAnimationFrame(frame);

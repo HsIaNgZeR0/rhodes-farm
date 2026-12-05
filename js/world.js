@@ -3,10 +3,11 @@
 import * as THREE from '../vendor/three.module.min.js';
 import { ROCKS, CROPS, MERCHANTS, ITEMS, FRUITS, NPCS, STATIONS } from './data.js';
 import { toon, gradientMap, Batch } from './look.js';
+import { FRONTIER_W,FRONTIER_H,expandFrontier,isGreenBed } from './frontier-data.js';
 import { expandExploration } from './expedition-data.js';
 import { TOWN,inYard,inTown,configureTown,applyTownMap } from './town-data.js';
 
-export const W = 128, H = 80;
+export const W = FRONTIER_W, H = FRONTIER_H;
 const MAP_SIZE = { w: W, h: H };
 export const T = { GRASS: 0, PATH: 1, SAND: 2, WATER: 3, FLOOR: 4 };
 export const FARM = { x0: 5, z0: 9, x1: 24, z1: 21 };
@@ -229,6 +230,7 @@ export function generate(seed = 20261205) {
   const map={ tiles, objs, blockStatic, lamps, benches, decos, poles, lilies, buoys };
   expandExploration(map,T,key,rng);
   applyTownMap(map,T,key,globalBuildings,globalSpots,globalMerchants,{buildings:BASE_BUILDINGS,spots:BASE_SPOTS,merchants:BASE_MERCHANTS});
+  expandFrontier(map,T,key,rng);
   return map;
 }
 
@@ -465,7 +467,7 @@ export function buildScene(scene, map) {
   const tufts = [], flowers = [];
   const RG = rng(4242);
   for (let z = 1; z < H - 1; z++) for (let x = 1; x < W - 1; x++) {
-    if (map.tiles[z][x] !== T.GRASS || inFarm(x, z) || inYard(x,z)) continue;
+    if (map.tiles[z][x] !== T.GRASS || inFarm(x, z) || inYard(x,z) || isGreenBed(x,z) || x>=134&&x<=155&&z>=60&&z<=73) continue;
     const forest = regionOf(x, z) === 'forest';
     const n = blockedAt(x, z) ? 1 : (forest ? 3 : 2);
     for (let k = 0; k < n; k++) if (RG() < .55) tufts.push([x + .1 + RG() * .8, z + .1 + RG() * .8, .7 + RG() * .6]);
@@ -509,7 +511,7 @@ export function buildScene(scene, map) {
   root.add(makeBoard(SPOTS.board.x, SPOTS.board.z));
   root.add(makeMuseum(SPOTS.museum.x, SPOTS.museum.z));
   root.add(makeFountain(...TOWN.hub));
-  root.add(makeReturnBeacon(85.5,8.5));
+
   for (const [x, z] of map.lamps) { const l = makeLamp(x + .5, z + .5); root.add(l); lampLights.push(l.userData.bulb); }
   for (const [x, z] of map.benches) root.add(makeBench(x + .5, z + .5));
   root.add(makeLandship());
@@ -744,19 +746,6 @@ function makeFountain(x, z) {
   const bowl = new THREE.Mesh(new THREE.CylinderGeometry(.6, .4, .2, 16), MAT.stone); bowl.position.set(x, .95, z); g.add(bowl);
   const pillar = new THREE.Mesh(new THREE.CylinderGeometry(.18, .25, 1.1, 8), MAT.stone); pillar.position.set(x, .7, z); pillar.castShadow = true; g.add(pillar);
   const top = new THREE.Mesh(new THREE.OctahedronGeometry(.3, 0), glowMat(0x2ec4d6)); top.position.set(x, 1.45, z); g.add(top);
-  return g;
-}
-// 自繪返回終端：青色落地環與指示牌，區別純裝飾物。
-function makeReturnBeacon(x,z){
-  const g=new THREE.Group();g.position.set(x,0,z);
-  const base=new THREE.Mesh(new THREE.CylinderGeometry(.65,.72,.12,16),M(0x344754));base.position.y=.06;g.add(base);
-  const ring=new THREE.Mesh(new THREE.TorusGeometry(.55,.055,5,20),M(0x55e6ef));ring.rotation.x=-Math.PI/2;ring.position.y=.15;g.add(ring);
-  const cv=document.createElement('canvas');cv.width=256;cv.height=128;const c=cv.getContext('2d');
-  c.fillStyle='#253e4a';c.fillRect(0,0,256,128);c.strokeStyle='#55e6ef';c.lineWidth=8;c.strokeRect(4,4,248,120);
-  c.fillStyle='#e8ffff';c.font='bold 32px sans-serif';c.textAlign='center';c.fillText('↑ 返回廣場',128,76);
-  const tex=new THREE.CanvasTexture(cv);tex.colorSpace=THREE.SRGBColorSpace;
-  const sign=new THREE.Mesh(new THREE.PlaneGeometry(1.8,.9),new THREE.MeshBasicMaterial({map:tex,side:THREE.DoubleSide}));sign.position.set(0,1.35,0);g.add(sign);
-  const pole=new THREE.Mesh(new THREE.BoxGeometry(.1,1.2,.1),MAT.dark);pole.position.y=.6;g.add(pole);
   return g;
 }
 function makeLamp(x, z) {

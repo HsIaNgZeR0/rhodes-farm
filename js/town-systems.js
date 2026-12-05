@@ -42,7 +42,6 @@ export function installTown(G,UI,{scene,camera,map,walkable}){
   s.townLayout=1;return true;
  };
  G.setHomeTheme=theme=>{if(!G.nearHome()||!['grass','stone','wood'].includes(theme))return false;S().home.theme=theme;lastTheme='';G.save();UI.toast(null,'家園地坪已更新，擺設與作物會保留。');return true;};
- G.teleportHome=()=>G.travelTo(...TOWN.home,'宿舍與家園');
  G.townBlocked=(x,z)=>!!G.state&&!!G.festOn()&&Math.abs(x+.5-TOWN.festival[0])<=1&&z>=23&&z<=24;
  G.townInteractions=()=>[{x:TOWN.yardBoard[0],z:TOWN.yardBoard[1],label:'家園布景工作台',run:()=>UI.open('home')}];
  G.updateTown=()=>{

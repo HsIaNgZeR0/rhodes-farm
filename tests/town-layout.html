@@ -6,7 +6,7 @@ document.querySelector('#run').onclick=async()=>{try{while(!get()?.start)await n
 await G.start('amiya',false);f.contentDocument.querySelector('#title').hidden=true;f.contentDocument.querySelector('#hud').hidden=false;close();G.paused=false;G.step(2);let s=G.state;const {map,W,H,BUILDINGS}=G.mapInfo;
 function reachable(start,minZ=0){const seen=new Set(),q=[start.map(Math.floor)];for(let i=0;i<q.length;i++){const[x,z]=q[i],k=x+','+z;if(seen.has(k)||x<0||z<minZ||x>=W||z>=H||G.blocked(x,z))continue;seen.add(k);q.push([x+1,z],[x-1,z],[x,z+1],[x,z-1]);}return seen}
 const reach=reachable(G.TOWN.arrival),south=reachable(G.TOWN.arrival,12);
-test('新遊戲出生於宿舍旁，版面只轉換一次',()=>{ok(s.townLayout===1&&s.px===32.5&&s.pz===14.2);ok(W===128&&H===80)});
+test('新遊戲出生於宿舍旁，版面只轉換一次',()=>{ok(s.townLayout===1&&s.px===32.5&&s.pz===14.2);ok(W===160&&H===96)});
 for(const b of BUILDINGS)test('建築入口可達：'+b.label,()=>ok(reach.has(b.door.map(Math.floor).join(','))));
 for(const n of G.MERCHANTS)test('商圈攤位可達：'+n.name,()=>{const[x,z]=n.m.stall,front=[x+1,z+(n.m.face==='n'?-1:2)];ok(reach.has(front.join(',')));ok(Math.hypot(x-64,z-26)<19)});
 for(const e of G.EXPEDITIONS)test('中南段可直達新區：'+e.name,()=>{ok([[0,1],[0,-1],[1,0],[-1,0]].some(([dx,dz])=>south.has([Math.floor(e.x)+dx,Math.floor(e.z)+dz].join(','))),JSON.stringify([e.x,e.z]))});
