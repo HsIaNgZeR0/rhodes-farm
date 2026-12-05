@@ -268,9 +268,9 @@ button.need:disabled{cursor:default}
 .xp{height:6px;background:#2a2e36;margin:5px 0 3px}
 .xp i{display:block;height:100%;background:linear-gradient(90deg,var(--cyan),var(--ok))}
 .miles{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 10px;font-size:12px}
-.miles span{background:#20242b;padding:3px 8px;border:1px solid #3a3f48}
-.miles span.ok{border-color:var(--ok);color:var(--ok)}
-.miles span.no{color:var(--mut)}
+.miles>span{background:#20242b;padding:3px 8px;border:1px solid #3a3f48;display:inline-flex;align-items:center;gap:4px}
+.miles>span.ok{border-color:var(--ok);color:var(--ok)}
+.miles>span.no{color:var(--mut)}
 .grid.dex .slot:nth-child(-n+10){border-bottom-color:#3a3f48}
 .grid.dex .slot.unk .ic{filter:brightness(0) opacity(.45)}
 .li .who{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
@@ -308,7 +308,7 @@ button.need:disabled{cursor:default}
   #wheel .wi{width:56px;height:56px;left:-28px;top:-28px}
   #wheel .wi .ic{width:36px;height:36px}
   body.touch .slot{width:40px;height:40px}
-  body.touch .ic{width:32px;height:32px}
+  body.touch .ic:not(.sm){width:32px;height:32px}
   body.touch #prompt{top:8px;bottom:auto}
   body.touch #toasts{top:50px;bottom:auto}
   body.touch #touch .btns{bottom:max(14px,calc(env(safe-area-inset-bottom) + 10px));right:max(16px,calc(env(safe-area-inset-right) + 8px));gap:10px}
