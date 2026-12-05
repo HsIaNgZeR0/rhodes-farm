@@ -17,6 +17,8 @@ function build() {
     for (const id of pool) add(id, `${npc.m.title}輪替商品`);
   }
   for(const v of VISITORS)for(const e of v.pool)add(e.id,`${v.name}流動攤位（${v.place}，不定期限量輪替${e.minDay>1?'，第 '+e.minDay+' 天起':''}）`);
+  for(const id of Object.keys(D.FRUITS))add(id,'季節採集林當季採集，每日三處各一次');
+  for(const id of ['crab','water','shard'])add(id,'潮間帶小島退潮採集（06:00～10:00、18:00～22:00，每日各處一次）');
   for (const id of D.BASIC_FURNITURE) add(id, '雜貨店家具');
   for (const crop of Object.values(D.CROPS)) add(crop.item, `種植${crop.name}（${crop.seasons.map(s=>seasons[s]).join('、')}當季，${crop.days} 天成熟${crop.regrow ? `，之後每 ${crop.regrow} 天再收成` : ''}）`);
   for (const rock of Object.values(D.ROCKS)) for (const [id,,, p] of rock.drops) add(id, `開採${rock.name}${p < 1 ? '時機率掉落' : ''}${rock.permit ? `，需${D.ITEMS[rock.permit].name}` : ''}`);

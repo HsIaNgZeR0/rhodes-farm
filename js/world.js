@@ -3,8 +3,9 @@
 import * as THREE from '../vendor/three.module.min.js';
 import { ROCKS, CROPS, MERCHANTS, ITEMS, FRUITS } from './data.js';
 import { toon, gradientMap, Batch } from './look.js';
+import { expandExploration } from './expedition-data.js';
 
-export const W = 96, H = 64;
+export const W = 128, H = 80;
 const MAP_SIZE = { w: W, h: H };
 export const T = { GRASS: 0, PATH: 1, SAND: 2, WATER: 3, FLOOR: 4 };
 export const FARM = { x0: 5, z0: 9, x1: 24, z1: 21 };
@@ -33,6 +34,8 @@ export const SPOTS = {
 export const isSea = (x, z) => z >= 53 + Math.max(0, 26 - x) * .5;
 // 地區（捕蟲、釣魚、捕獵籠用）
 export function regionOf(x, z) {
+  if(x>=98&&z>=3&&z<=28)return 'forest';
+  if(x>=103&&z>=31&&z<=45)return 'sand';
   if (isSea(x, z) || (z >= 44 && x >= 26)) return 'beach';
   if (z >= 40 && x < 26) return 'forest';
   if (x >= 49 && z >= 14 && z <= 38) return 'sand';
@@ -204,9 +207,9 @@ export function generate(seed = 20261205) {
     objs.set(key(x, z), { type: 'rock', kind: 'pebble', x, z, rot: R() * 6.28 }); n++;
   }
   // 東側拓展區沿市集道路延伸，保留空間容納新增區域與玩家設施。
-  for (let z=0;z<MAP_SIZE.h;z++) for(let x=80;x<MAP_SIZE.w;x++) {
+  for (let z=0;z<64;z++) for(let x=80;x<96;x++) {
     tiles[z][x]=z>=53?T.WATER:z>=46?T.SAND:T.GRASS;
-    if(z<2 || x===MAP_SIZE.w-1 && z<46) objs.set(key(x,z),{type:'tree',x,z,fixed:true,s:1,rot:0});
+    if(z<2 || x===95 && z<46) objs.set(key(x,z),{type:'tree',x,z,fixed:true,s:1,rot:0});
   }
   for(let z=6;z<=7;z++) for(let x=78;x<=94;x++) {
     tiles[z][x]=T.PATH;objs.delete(key(x,z));blockStatic.delete(key(x,z));
@@ -214,7 +217,9 @@ export function generate(seed = 20261205) {
   for(let z=8;z<=38;z++) for(let x=82;x<=83;x++)tiles[z][x]=T.PATH;
   for(let z=10;z<=36;z++) for(let x=84;x<=93;x++)tiles[z][x]=T.FLOOR;
   lamps.push([81,10],[81,22],[81,35]);
-  return { tiles, objs, blockStatic, lamps, benches, decos, poles, lilies, buoys };
+  const map={ tiles, objs, blockStatic, lamps, benches, decos, poles, lilies, buoys };
+  expandExploration(map,T,key,rng);
+  return map;
 }
 
 // ───────────── 3D 建構 ─────────────
@@ -364,7 +369,7 @@ export function buildScene(scene, map) {
   far.rotation.x = -Math.PI / 2; far.position.set(W / 2, -.03, -180); far.receiveShadow = true; root.add(far);
   const farL = new THREE.Mesh(new THREE.PlaneGeometry(300, 30), farMat);
   farL.rotation.x = -Math.PI / 2; farL.position.set(-150, -.03, 65); root.add(farL);
-  for (const [x, w] of [[-150, 300], [W + 150, 300]]) { const s = new THREE.Mesh(new THREE.PlaneGeometry(w, 70), farMat); s.rotation.x = -Math.PI / 2; s.position.set(x, -.03, 32); root.add(s); }
+  for (const [x, w] of [[-150, 300], [W + 150, 300]]) { const s = new THREE.Mesh(new THREE.PlaneGeometry(w, x > W ? 56 : 70), farMat); s.rotation.x = -Math.PI / 2; s.position.set(x, -.03, x > W ? 25 : 32); root.add(s); }
   // 池塘水面
   const water = new THREE.Mesh(new THREE.PlaneGeometry(20, 16, 20, 16), MAT.water);
   water.rotation.x = -Math.PI / 2; water.position.set(11, -.16, 31.5); root.add(water);

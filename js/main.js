@@ -10,6 +10,7 @@ import { WHEEL_MAX, normalizeWheel, insertWheel } from './wheel-config.js';
 import { createCreature, updateCreatures, updateCreaturePreviews, warmCreatures } from './creatures.js';
 import { installLifeSystems } from './life-systems.js';
 import { installVisitors } from './visitor-systems.js';
+import { installExpeditions } from './expedition-systems.js';
 
 const SAVE_KEY = 'rhodesFarm.save.v1';
 const MIN_PER_SEC = 10 / 7;          // 遊戲分鐘／現實秒
@@ -195,7 +196,7 @@ function blocked(x, z) {
   const t = tileAt(x, z);
   if (t < 0 || t === T.WATER) return true;
   const k = key(x, z);
-  if (map.blockStatic.has(k) || G.visitorBlocked?.(x,z) || S()?.placed[k] || S()?.foot?.[k]) return true;
+  if (map.blockStatic.has(k) || G.visitorBlocked?.(x,z) || G.expeditionBlocked?.(x,z) || S()?.placed[k] || S()?.foot?.[k]) return true;
   return !!objAt(x, z);
 }
 G.blocked = blocked;
@@ -911,7 +912,7 @@ function harvest(x, z) {
 
 // ───────── 互動 ─────────
 function interactables() {
-  const list = [...G.visitorInteractions()];
+  const list = [...G.visitorInteractions(),...G.expeditionInteractions()];
   list.push({x:85.5,z:8.5,label:'返回廣場（免費）',run:()=>G.teleportPlaza()});
   for (const a of G.npcs) if (a.chibi.group.visible) list.push({ x: a.x, z: a.z, label: `與 ${a.def.name} 交談`, run: () => UI.open('talk', a), npc: a });
   for (const b of BUILDINGS) list.push({ x: b.door[0], z: b.door[1], label: b.prompt, run: () => UI.open(b.id) });
@@ -1698,6 +1699,7 @@ G.endDay = (passout = false) => {
   sum.lines.push(WEATHER_TEXT[s.weather]);
   newDayEvents(R, sum);
   G.visitorDawn(sum);
+  G.expeditionSync();
   // 基建派駐
   const PROD = [['ori', 3], ['wood', 4], ['sugar', 2], ['ori2', 1], ['rock', 3], ['junk', 1]];
   for (const [id, st] of Object.entries(s.assign)) {
@@ -1750,6 +1752,7 @@ G.start = async (char, cont) => {
   if(!s.staminaRebalance){s.maxSan+=25;s.sanity=Math.min(s.sanity+25,s.maxSan+Math.min(40,G.comfort()*2));s.staminaRebalance=1;}
   G.initLifeState(s);
   G.initVisitors(s);
+  G.initExpeditions(s);
   if ((s.v || 1) < 2) migrateItems(s);
   delete s.assign.amiya;
   for (const sl of s.inv) if (sl && ITEMS[sl.id] && ITEMS[sl.id].type !== 'tool' && ITEMS[sl.id].type !== 'seed') s.seen[sl.id] ||= s.day;
@@ -2000,6 +2003,7 @@ function tick(dt) {
   updatePens(dt); updateTreasure();
   updateCreatures(live ? dt : dt * .3, camera, viewFrustum);
   G.updateVisitors(live ? dt : dt * .3, viewFrustum);
+  G.updateExpeditions();
   world.water.material.opacity = .74 + Math.sin(tt) * .04;
   // 家具：夜間發光、能源核心旋轉
   for (const m of placedMeshes.values()) {
@@ -2025,25 +2029,28 @@ function tick(dt) {
 }
 
 // ───────── 廣場傳送（擴大地圖的往返便利功能） ─────────
-G.teleportPlaza=()=>{
+G.travelTo=(cx,cz,label='廣場')=>{
   if(!S()||!player.chibi)return false;
   // 先找安全落點，避免傳進玩家擺設、水面或建築。
   let landing=null;
   for(let r=0;r<=8&&!landing;r++)for(let dz=-r;dz<=r&&!landing;dz++)for(let dx=-r;dx<=r;dx++){
     if(Math.max(Math.abs(dx),Math.abs(dz))!==r)continue;
-    const x=32.5+dx,z=18.5+dz;
+    const x=cx+dx,z=cz+dz;
     if(walkable(x,z)){landing={x,z};break;}
   }
-  if(!landing){UI.toast(null,'廣場附近沒有安全落點，請先移開部分擺設。');return false;}
+  if(!landing){UI.toast(null,'附近沒有安全落點，請先移開部分擺設。');return false;}
   if(fishing)endFishing();standUp();UI.close();keys.clear();joy.x=joy.z=0;G.hold=false;
   player.x=landing.x;player.z=landing.z;player.lock=.35;player.gait='still';player.moveSpeed=0;
   player.chibi.slot.motion=null;player.chibi.setAnim('Relax');
   player.chibi.group.position.set(player.x,groundY(player.x,player.z),player.z);
   camTarget.set(player.x,0,player.z);renderer.shadowMap.needsUpdate=true;
-  save();UI.toast(null,'已返回廣場。');return true;
+  save();UI.toast(null,label==='廣場'?'已返回廣場。':`已抵達${label}。`);return true;
 };
+
+G.teleportPlaza=()=>G.travelTo(32.5,18.5,'廣場');
 
 installLifeSystems(G, UI);
 installVisitors(G,UI,{scene,camera,map,walkable});
+installExpeditions(G,UI,{scene,camera,act});
 UI.init(G);
 requestAnimationFrame(frame);
