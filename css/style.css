@@ -146,6 +146,43 @@ button.wide{width:100%;margin-top:10px}
 @keyframes rot{0%,20%{transform:rotate(0)}50%,80%{transform:rotate(-90deg)}100%{transform:rotate(0)}}
 @media (orientation:portrait){body.touch:not(.portrait-ok) #rotate{display:flex}}
 
+/* 標題：阿米婭 */
+.hero{display:flex;gap:12px;align-items:center;background:#20242b;border-left:3px solid var(--acc);padding:8px 12px;margin:10px 0}
+.hero img{width:72px;height:72px}
+.hero b{font-size:18px;display:block}
+.hero small{color:var(--mut)}
+.title-card > .wide + .wide{margin-top:8px}
+
+/* 技能／圖鑑／派駐 */
+.li.skill .lv{font-size:18px;color:var(--acc);min-width:54px;text-align:center}
+.xp{height:6px;background:#2a2e36;margin:5px 0 3px}
+.xp i{display:block;height:100%;background:linear-gradient(90deg,var(--cyan),var(--ok))}
+.miles{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 10px;font-size:12px}
+.miles span{background:#20242b;padding:3px 8px;border:1px solid #3a3f48}
+.miles span.ok{border-color:var(--ok);color:var(--ok)}
+.miles span.no{color:var(--mut)}
+.grid.dex .slot:nth-child(-n+10){border-bottom-color:#3a3f48}
+.grid.dex .slot.unk .ic{filter:brightness(0) opacity(.45)}
+.li .who{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
+.li .who > span{position:relative;display:inline-flex}
+.li .who .av{width:40px;height:40px}
+.li .who .mini{position:absolute;right:-6px;top:-6px;width:20px;height:20px;min-height:0;padding:0;font-size:11px;line-height:1;border-radius:50%;background:var(--red);border:none;color:#fff}
+.li .tag{color:var(--ok);font-weight:700;font-size:13px}
+.li.out{border-left-color:var(--ok)}
+
+/* 釣魚小遊戲 */
+#fishgame{position:fixed;right:max(18%,140px);top:50%;transform:translateY(-50%);z-index:15;display:flex;flex-direction:column;align-items:center;gap:6px;touch-action:none;user-select:none;-webkit-user-select:none}
+#fishgame[hidden]{display:none}
+.fg-box{display:flex;gap:6px;background:var(--panel);border:2px solid var(--line);border-top:3px solid var(--acc);padding:8px}
+#fishgame .track{position:relative;width:46px;height:min(260px,54vh);background:linear-gradient(#1b4a6b,#0f2a3d);overflow:hidden}
+#fishgame .bar{position:absolute;left:2px;right:2px;background:rgba(123,216,143,.35);border:2px solid #7bd88f;box-sizing:border-box}
+#fishgame .bar.in{background:rgba(123,216,143,.6);box-shadow:0 0 10px #7bd88f}
+#fishgame .fish{position:absolute;left:9px;width:28px;height:28px;filter:drop-shadow(0 0 2px #000)}
+#fishgame .prog{width:10px;background:#2a2e36;display:flex;align-items:flex-end}
+#fishgame .prog i{display:block;width:100%;background:var(--acc);transition:height .05s}
+#fishgame .prog i.low{background:var(--red)}
+.fg-tip{order:-1;margin:0;font-size:12px;color:var(--fg);background:rgba(0,0,0,.55);padding:3px 8px;max-width:180px;text-align:center}
+
 /* 手機橫向：主流手遊配置 */
 @media (orientation:landscape) and (max-height:520px){
   .clock{min-width:0;padding:4px 10px 6px;left:max(8px,env(safe-area-inset-left));top:6px}

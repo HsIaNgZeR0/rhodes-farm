@@ -399,6 +399,50 @@ export function makeRock(o) {
   return g;
 }
 
+// 可放置物：灌溉裝置與家具。glow＝夜間發光材質（交給主程式調亮度）
+export function makePlaced(id, x, z) {
+  if (id === 'sprinkler') return makeSprinkler(x, z);
+  const g = new THREE.Group(), add = (geo, mat, px, py, pz, sx = 1, sy = 1, sz = 1) => { const m = new THREE.Mesh(geo, mat); m.position.set(px, py, pz); m.scale.set(sx, sy, sz); m.castShadow = true; g.add(m); return m; };
+  const glowMat = c => new THREE.MeshLambertMaterial({ color: c, emissive: c, emissiveIntensity: .3 });
+  if (id === 'd_bench') {
+    add(GEO.box, M(0xa77b52), 0, .4, 0, .95, .08, .42);
+    add(GEO.box, M(0xa77b52), 0, .7, -.18, .95, .3, .06);
+    for (const dx of [-.38, .38]) add(GEO.box, MAT.dark, dx, .2, 0, .08, .4, .38);
+  } else if (id === 'd_pot') {
+    add(new THREE.CylinderGeometry(.22, .16, .34, 10), M(0xc06a3a), 0, .17, 0);
+    add(new THREE.IcosahedronGeometry(.32, 0), M(0x5aa860, { flatShading: true }), 0, .58, 0);
+    add(new THREE.IcosahedronGeometry(.2, 0), M(0x6fc070, { flatShading: true }), .12, .82, .05);
+  } else if (id === 'd_planter') {
+    add(GEO.box, M(0x8a6240), 0, .18, 0, .9, .36, .55);
+    add(GEO.box, M(0x4f321f), 0, .37, 0, .82, .04, .47);
+    const cols = [0xf7a8c6, 0xffe066, 0xf27c5c, 0xb48cf0, 0xffffff];
+    for (let k = 0; k < 8; k++) { add(GEO.crystal, M(0x5aa860), -.33 + (k % 4) * .22, .48, k < 4 ? -.1 : .12, .5, 1, .5); add(new THREE.SphereGeometry(.07, 6, 4), M(cols[k % 5]), -.33 + (k % 4) * .22, .62, k < 4 ? -.1 : .12); }
+  } else if (id === 'd_tree') {
+    add(new THREE.CylinderGeometry(.24, .2, .26, 8), M(0x9aa1aa), 0, .13, 0);
+    add(new THREE.CylinderGeometry(.06, .08, .8, 6), MAT.trunk, 0, .6, 0);
+    add(new THREE.SphereGeometry(.42, 10, 8), M(0x4f9a4a, { flatShading: true }), 0, 1.25, 0);
+    add(new THREE.SphereGeometry(.28, 8, 6), M(0x5daa4e, { flatShading: true }), 0, 1.72, 0);
+  } else if (id === 'd_pylon') {
+    add(new THREE.CylinderGeometry(.28, .34, .25, 6), MAT.dark, 0, .12, 0);
+    add(new THREE.CylinderGeometry(.08, .1, 1.1, 6), M(0xd9dbde), 0, .78, 0);
+    const gm = glowMat(0x2ec4d6); g.userData.glow = gm;
+    const core = add(new THREE.OctahedronGeometry(.24, 0), gm, 0, 1.55, 0, 1, 1.4, 1); core.userData.spin = true;
+  } else if (id === 'd_bbq') {
+    add(GEO.box, M(0x3a3f47), 0, .55, 0, .9, .28, .55);
+    for (const [dx, dz] of [[-.36, -.2], [.36, -.2], [-.36, .2], [.36, .2]]) add(GEO.box, MAT.dark, dx, .22, dz, .06, .44, .06);
+    const gm = glowMat(0xff7a2a); g.userData.glow = gm;
+    add(GEO.box, gm, 0, .71, 0, .8, .05, .45);
+    add(new THREE.CylinderGeometry(.05, .05, .6, 6), M(0x8a8f98), .3, 1.0, -.2);
+  } else if (id === 'd_fountain') {
+    add(new THREE.CylinderGeometry(.46, .5, .3, 14), MAT.stone, 0, .15, 0);
+    add(new THREE.CylinderGeometry(.4, .4, .04, 14), MAT.water, 0, .3, 0);
+    add(new THREE.CylinderGeometry(.08, .1, .55, 8), MAT.stone, 0, .55, 0);
+    add(new THREE.SphereGeometry(.14, 10, 6), MAT.water, 0, .88, 0);
+  }
+  g.position.set(x + .5, 0, z + .5);
+  return g;
+}
+
 export function makeSprinkler(x, z) {
   const g = new THREE.Group();
   const base = new THREE.Mesh(new THREE.CylinderGeometry(.2, .26, .2, 8), M(0x4d5560)); base.position.y = .1; g.add(base);

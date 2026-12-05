@@ -44,7 +44,64 @@ export const ITEMS = {
   yumyum:    { name: '「生香」', type: 'food', icon: 'act40side_token_yumyum', sell: 300, food: 75, desc: '香氣四溢的大菜。吃下回復 75 理智。' },
   // 可放置
   sprinkler: { name: '自動灌溉裝置', type: 'place', icon: 'MTL_SL_BOSS2', sell: 120, desc: '放在耕地旁，每天早上自動替上下左右 4 格澆水。' },
+  // 釣具與漁獲（圖示：官方敵人圖）
+  rod: { name: '釣竿', type: 'tool', desc: '對著池塘使用來拋竿。魚上鉤（出現「！」）時再按一次使用，接著按住使用鍵讓綠色框罩住魚。' },
+  fish_ray:   { name: '掠海漂移體', type: 'fish', icon: 'enemy_2025_syufo', sell: 40, desc: '池塘裡最常見的魚，平平地滑來滑去。' },
+  fish_crab:  { name: '岩殼蟹', type: 'fish', icon: 'enemy_7006_xbcrab', sell: 60, desc: '背著石頭殼的螃蟹。' },
+  fish_jelly: { name: '浮海飄航者', type: 'fish', icon: 'enemy_1150_dsjely', sell: 95, desc: '傍晚之後比較常見，像水母一樣漂著。' },
+  fish_slide: { name: '底海滑動者', type: 'fish', icon: 'enemy_1148_dssbr', sell: 115, desc: '滑溜溜的，很難抓穩。' },
+  fish_bone:  { name: '骨海漂流體', type: 'fish', icon: 'enemy_2021_syfish', sell: 160, desc: '雨天比較容易釣到。' },
+  fish_turtle:{ name: '反殼龜', type: 'fish', icon: 'enemy_10133_pycrol', sell: 230, desc: '殼長反了的烏龜。' },
+  fish_box:   { name: '箱形恐魚', type: 'fish', icon: 'enemy_2035_sybox', sell: 340, desc: '稀有的恐魚。斯卡蒂說可以吃。' },
+  fish_chest: { name: '寶箱恐魚', type: 'fish', icon: 'enemy_10008_trbbox', sell: 900, desc: '傳說中的恐魚，肚子裡藏著寶物。' },
+  garum: { name: '鹽鱗鹹鱗汁', type: 'food', icon: 'act39side_token_garum', sell: 160, food: 40, desc: '用魚熬出的鹹鮮醬汁。吃下回復 40 理智。' },
+  // 家具（圖示：生息演算建築）
+  d_bench:    { name: '簡約長椅', type: 'decor', icon: 'trap_612_xb2obch', comfort: 2, price: 300, sell: 100, desc: '可以坐下休息，慢慢回復理智。舒適度 +2。' },
+  d_pot:      { name: '清幽盆栽', type: 'decor', icon: 'trap_611_xb2oppt', comfort: 2, price: 250, sell: 80, desc: '舒適度 +2。' },
+  d_planter:  { name: '便攜式種植槽', type: 'decor', icon: 'trap_400_xbfarm', comfort: 3, price: 420, sell: 140, desc: '種滿花草的種植槽。舒適度 +3。' },
+  d_tree:     { name: '觀賞樹苗', type: 'decor', icon: 'trap_015_tree', comfort: 3, price: 500, sell: 160, desc: '修剪整齊的觀賞樹。舒適度 +3。' },
+  d_pylon:    { name: '能源增幅裝置', type: 'decor', icon: 'trap_609_xb2opwr', comfort: 4, price: 850, sell: 280, desc: '晚上會發光。舒適度 +4。' },
+  d_bbq:      { name: '食品加工廠', type: 'decor', icon: 'trap_562_xb2bbq', comfort: 5, price: 1300, sell: 420, desc: '戶外烤爐，站在旁邊也能製作料理。舒適度 +5。' },
+  d_fountain: { name: '澄澈清泉', type: 'decor', icon: 'trap_610_xb2ofnt', comfort: 8, price: 3200, sell: 1000, desc: '小型噴泉，也能替澆水壺裝水。舒適度 +8。' },
 };
+
+// 漁獲：w＝基本權重，diff＝難度（1～5），when＝出現條件加權
+export const FISH = [
+  { id: 'fish_ray', w: 30, diff: 1 },
+  { id: 'fish_crab', w: 20, diff: 1.6 },
+  { id: 'fish_jelly', w: 12, diff: 2.2, night: 3 },
+  { id: 'fish_slide', w: 10, diff: 2.8 },
+  { id: 'fish_bone', w: 6, diff: 3.2, rain: 4 },
+  { id: 'fish_turtle', w: 5, diff: 3.6, lv: 3 },
+  { id: 'fish_box', w: 3, diff: 4.2, lv: 5 },
+  { id: 'fish_chest', w: 1, diff: 5, lv: 7 },
+];
+
+// 技能：等級門檻（累積經驗）
+export const SKILLS = {
+  farm: { name: '農耕', perk: '每級：收成有機率多 1 個（+4%）' },
+  mine: { name: '採礦', perk: '每級：礦物有機率多掉 1 個（+5%）' },
+  forage: { name: '採集', perk: '每級：砍樹多得纖維、採集物有機率加倍' },
+  fish: { name: '釣魚', perk: '每級：釣魚時的綠色框變大、魚更容易上鉤' },
+};
+export const SKILL_XP = [0, 40, 110, 220, 380, 600, 900, 1300, 1800, 2500];
+
+// 圖鑑里程碑：收集種類數 → 獎勵
+export const DEX_REWARDS = [
+  { n: 10, money: 500, text: '500 龍門幣' },
+  { n: 20, item: ['sprinkler', 2], text: '自動灌溉裝置 ×2' },
+  { n: 28, san: 10, text: '理智上限 +10' },
+  { n: 35, item: ['d_fountain', 1], text: '澄澈清泉 ×1' },
+  { n: 40, money: 5000, san: 10, text: '5000 龍門幣、理智上限 +10' },
+];
+
+// 基建派駐
+export const STATIONS = {
+  farm: { name: '農場', desc: '每天早上替有作物的乾燥耕地澆水（每人 6 格起，信賴越高越多）。', zone: [5, 9, 24, 21] },
+  craft: { name: '製造站', desc: '每天生產基礎材料，到製造站領取（信賴越高產量越多）。', zone: [13, 6, 19, 8] },
+  trade: { name: '貿易站', desc: '出貨箱結算價格提高（每人 +5%，信賴越高越多）。', zone: [9, 6, 13, 8] },
+};
+export const ASSIGN_MIN_TRUST = 20;
 
 export const CROPS = {
   sugar:   { name: '代糖甜菜', item: 'sugar', days: 3, fruit: 0xf4f0e0, leaf: 0x7cc66a, shape: 'root' },
@@ -75,6 +132,9 @@ export const RECIPES = [
   { out: 'pancake', n: 1, need: [['sugar', 2], ['mushroom', 1]] },
   { out: 'yumyum', n: 1, need: [['mushroom', 2], ['sap', 1], ['alcohol', 1]] },
   { out: 'sprinkler', n: 1, need: [['iron2', 1], ['ori2', 2], ['board', 1]] },
+  { out: 'garum', n: 1, need: [['fish_ray', 2], ['sap', 1]] },
+  { out: 'd_pot', n: 1, need: [['board', 2], ['petal', 2]] },
+  { out: 'd_bench', n: 1, need: [['board', 3], ['iron', 2]] },
 ];
 
 // 雜貨店：unlock＝第幾天開始販售
@@ -83,6 +143,7 @@ export const SHOP = [
   { id: 'seed_sap', unlock: 3 }, { id: 'seed_ester', unlock: 4 }, { id: 'seed_alcohol', unlock: 5 },
   { id: 'biscuit', unlock: 1 },
 ];
+export const FURNITURE = ['d_pot', 'd_bench', 'd_planter', 'd_tree', 'd_pylon', 'd_bbq', 'd_fountain'];
 
 export const UPGRADES = {
   can: [{ name: '大容量澆水壺', cost: 800, mats: [['iron2', 2]], desc: '容量 40，一次澆一排 3 格。' }],
@@ -91,7 +152,7 @@ export const UPGRADES = {
   axe: [{ name: '異鐵斧頭', cost: 700, mats: [['iron2', 2]], desc: '每下砍伐傷害 +1。' }],
 };
 
-export const PLAYABLE = ['amiya', 'chen', 'texas', 'angel'];
+export const PLAYABLE = ['amiya'];
 
 // 幹員：zone＝[x0,z0,x1,z1] 活動範圍
 export const NPCS = [
