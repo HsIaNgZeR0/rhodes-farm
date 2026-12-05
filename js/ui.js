@@ -64,6 +64,7 @@ export const UI = {
   },
   open(name, arg) {
     if (name === 'house') name = 'sleep';
+    G.joyReset?.();
     openName = name; openArg = arg; ui.giftMode = false; ui.swap = null; ui.tab = ui.tab || 'buy';
     if (name === 'talk') ui.talk = G.talkLine(arg);
     render(); $('#modal').hidden = false;
@@ -93,11 +94,11 @@ function render() {
   switch (openName) {
     case 'intro':
       h = panel('抵達試驗田', `<p class="story">「${esc(G.playerName())}，這片位於本艦停泊點旁的荒地，從今天起就交給你了。」<br><br>博士留下一張字條和一些工具。羅德島需要穩定的補給，而大家也需要一個能喘口氣的地方——<br>翻土、播種、澆水，和幹員們聊聊天，慢慢把這裡經營成大家的家吧。</p>
-        <ul class="tips"><li><b>移動</b>：WASD／方向鍵（手機用左下搖桿）</li><li><b>使用工具</b>：空白鍵或滑鼠左鍵（對準前方一格）</li><li><b>互動／交談／收成</b>：E 或滑鼠右鍵</li><li><b>轉動視角</b>：滑鼠拖曳（手機單指拖曳畫面）；<b>縮放</b>：滾輪（手機雙指）；Z／C 轉 45°、X 回到預設視角</li><li><b>切換道具</b>：數字鍵 1～0、Q 或 Shift＋滾輪；背包 I；說明 H</li><li>到池塘或噴泉旁使用澆水壺可裝水；作物要<b>每天澆水</b>才會長大</li><li>把收成放進宿舍旁的<b>貿易站出貨箱</b>，隔天早上結算龍門幣</li></ul>
+        <ul class="tips"><li><b>移動</b>：WASD／方向鍵（手機橫放，按住螢幕左半邊拖曳）</li><li><b>使用工具</b>：空白鍵或滑鼠左鍵（對準前方一格）</li><li><b>互動／交談／收成</b>：E 或滑鼠右鍵</li><li><b>轉動視角</b>：滑鼠拖曳（手機在螢幕右半邊滑動）；<b>縮放</b>：滾輪（手機雙指）；Z／C 轉 45°、X 回到預設視角</li><li><b>切換道具</b>：數字鍵 1～0、Q 或 Shift＋滾輪；背包 I；說明 H</li><li>到池塘或噴泉旁使用澆水壺可裝水；作物要<b>每天澆水</b>才會長大</li><li>把收成放進宿舍旁的<b>貿易站出貨箱</b>，隔天早上結算龍門幣</li></ul>
         <button class="primary wide" data-act="close">開始工作！</button>`, 'narrow');
       break;
     case 'help':
-      h = panel('操作說明', `<ul class="tips"><li><b>移動</b>：WASD／方向鍵；手機用左下搖桿</li><li><b>使用工具</b>：空白鍵／J／滑鼠左鍵。滑鼠指向身邊的格子可以直接指定目標</li><li><b>互動</b>：E／K／滑鼠右鍵——交談、開門、收成、出貨</li><li><b>轉動視角</b>：按住滑鼠拖曳（左右轉、上下調俯角）；手機用單指在畫面上拖曳</li><li><b>鏡頭遠近</b>：滾輪或 －／＝；手機雙指縮放</li><li><b>Z／C</b>：視角左右轉 45°；<b>X</b>：回到預設視角。移動方向會跟著鏡頭</li><li><b>快捷列</b>：數字鍵 1～0、Q 或 Shift＋滾輪切換</li><li><b>背包</b>：I／Tab；<b>選單</b>：Esc</li></ul>
+      h = panel('操作說明', `<ul class="tips"><li><b>移動</b>：WASD／方向鍵；手機橫放，按住螢幕<b>左半邊</b>任意位置拖曳（浮動搖桿）</li><li><b>手機按鈕</b>：右下「使用」＝使用工具、「互動」＝交談／收成；右上「全螢幕」可切換全螢幕</li><li><b>使用工具</b>：空白鍵／J／滑鼠左鍵。滑鼠指向身邊的格子可以直接指定目標</li><li><b>互動</b>：E／K／滑鼠右鍵——交談、開門、收成、出貨</li><li><b>轉動視角</b>：按住滑鼠拖曳（左右轉、上下調俯角）；手機在螢幕<b>右半邊</b>滑動</li><li><b>鏡頭遠近</b>：滾輪或 －／＝；手機雙指縮放</li><li><b>Z／C</b>：視角左右轉 45°；<b>X</b>：回到預設視角。移動方向會跟著鏡頭</li><li><b>快捷列</b>：數字鍵 1～0、Q 或 Shift＋滾輪切換</li><li><b>背包</b>：I／Tab；<b>選單</b>：Esc</li></ul>
         <h3>農務</h3><ul class="tips"><li>鋤頭翻土 → 選種子對耕地使用 → 每天澆水 → 成熟後按互動收成</li><li>雨天會自動澆水；自動灌溉裝置每天早上澆上下左右 4 格</li><li>沒種東西又乾著的耕地，過夜可能變回草地</li></ul>
         <h3>理智</h3><ul class="tips"><li>使用工具會消耗理智，吃料理可以回復；理智耗盡時無法使用工具</li><li>凌晨 2:00 前一定要回宿舍睡覺，否則會昏倒並被扣醫療費</li><li>醫療部可以付 100 龍門幣回復 50 理智（每天一次）</li></ul>
         <h3>幹員</h3><ul class="tips"><li>每天交談一次 +3% 信賴；送喜歡的禮物信賴大增</li><li>信賴達 50%／100%／150%／200% 會收到回禮</li><li>委託板上的委託可以直接找本人交付</li></ul>`, 'narrow');
@@ -206,22 +207,28 @@ function buildTitle() {
     const p = e.target.closest('[data-p]'); if (p) { pick = p.dataset.p; draw(); return; }
     const b = e.target.closest('[data-t]'); if (!b) return;
     if (b.dataset.t === 'new' && G.hasSave() && !confirm('開始新的生活會覆蓋目前的存檔，確定嗎？')) return;
+    goLandscape(false);
     t.hidden = true; $('#hud').hidden = false;
     await G.start(pick, b.dataset.t === 'cont');
   });
 }
 
+// 手機：進入全螢幕並鎖定橫向（Android Chrome 支援；iOS 不支援鎖定，會顯示「請橫放」提示）
+async function goLandscape(toggle) {
+  if (!document.body.classList.contains('touch')) return;
+  const el = document.documentElement;
+  try {
+    if (toggle && document.fullscreenElement) { await document.exitFullscreen(); return; }
+    if (!document.fullscreenElement && el.requestFullscreen) await el.requestFullscreen({ navigationUI: 'hide' });
+    await screen.orientation?.lock?.('landscape');
+  } catch (e) { /* 不支援就靠提示 */ }
+}
 function setupTouch() {
   const coarse = matchMedia('(pointer: coarse)').matches;
   document.body.classList.toggle('touch', coarse);
-  const pad = $('#joy'), knob = $('#joy i');
-  let id = null, cx = 0, cy = 0;
-  const R = 46;
-  pad.addEventListener('pointerdown', e => { id = e.pointerId; pad.setPointerCapture(id); const r = pad.getBoundingClientRect(); cx = r.left + r.width / 2; cy = r.top + r.height / 2; move(e); });
-  const move = e => { if (e.pointerId !== id) return; let dx = e.clientX - cx, dy = e.clientY - cy; const d = Math.hypot(dx, dy); if (d > R) { dx *= R / d; dy *= R / d; } knob.style.transform = `translate(${dx}px,${dy}px)`; G.joy.x = dx / R; G.joy.z = dy / R; };
-  pad.addEventListener('pointermove', move);
-  const end = e => { if (e.pointerId !== id) return; id = null; knob.style.transform = ''; G.joy.x = G.joy.z = 0; };
-  pad.addEventListener('pointerup', end); pad.addEventListener('pointercancel', end);
+  // 搖桿與轉視角由 main.js 在畫布上處理（左半＝浮動搖桿、右半＝轉視角）
+  $('#btn-full').addEventListener('click', () => goLandscape(true));
+  $('#rotate-ok').addEventListener('click', () => document.body.classList.add('portrait-ok'));
   $('#btn-use').addEventListener('pointerdown', e => { e.preventDefault(); G.useTool(); });
   $('#btn-talk').addEventListener('pointerdown', e => { e.preventDefault(); G.interact(); });
 }

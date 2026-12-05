@@ -50,8 +50,12 @@ img{-webkit-user-drag:none}
 /* 觸控 */
 #touch{display:none}
 body.touch #touch{display:block}
-#joy{position:absolute;left:max(18px,env(safe-area-inset-left));bottom:max(110px,calc(env(safe-area-inset-bottom) + 100px));width:120px;height:120px;border-radius:50%;background:rgba(0,0,0,.28);border:2px solid rgba(255,255,255,.25);touch-action:none}
-#joy i{position:absolute;left:35px;top:35px;width:50px;height:50px;border-radius:50%;background:rgba(255,255,255,.55);pointer-events:none}
+/* 浮動搖桿：平時在左下淡淡顯示位置提示，手指按下時出現在按下的位置 */
+#joy{position:fixed;left:calc(max(24px,env(safe-area-inset-left)) + 60px);top:calc(100% - max(90px,calc(env(safe-area-inset-bottom) + 84px)));transform:translate(-50%,-50%);width:120px;height:120px;border-radius:50%;background:rgba(0,0,0,.22);border:2px solid rgba(255,255,255,.22);pointer-events:none;opacity:.45;transition:opacity .15s}
+#joy.on{opacity:1}
+#joy i{position:absolute;left:35px;top:35px;width:50px;height:50px;border-radius:50%;background:rgba(255,255,255,.6);box-shadow:0 0 10px rgba(0,0,0,.3)}
+#btn-full{display:none}
+body.touch #btn-full{display:block}
 #touch .btns{position:absolute;right:max(14px,env(safe-area-inset-right));bottom:max(110px,calc(env(safe-area-inset-bottom) + 100px));display:flex;gap:12px;align-items:flex-end}
 #touch .btns button{width:74px;height:74px;border-radius:50%;border:2px solid rgba(255,255,255,.35);background:rgba(24,27,33,.8);font-weight:800;font-size:16px;touch-action:none}
 #btn-use{background:rgba(244,196,48,.85)!important;color:#1c1f25;width:86px!important;height:86px!important}
@@ -132,6 +136,51 @@ button.wide{width:100%;margin-top:10px}
 .spin{width:44px;height:44px;border:4px solid #3a3f48;border-top-color:var(--acc);border-radius:50%;animation:sp 1s linear infinite}
 @keyframes sp{to{transform:rotate(360deg)}}
 
+/* 直向提示 */
+#rotate{display:none;position:fixed;inset:0;z-index:40;background:rgba(14,17,23,.96);flex-direction:column;align-items:center;justify-content:center;gap:12px;text-align:center;padding:24px}
+#rotate p{margin:0;font-size:20px;letter-spacing:.1em}
+#rotate p b{color:var(--acc)}
+#rotate small{color:var(--mut)}
+#rotate button{margin-top:18px;background:none;border:1px solid #4a505a;padding:10px 18px;min-height:44px;color:var(--mut)}
+#rotate .phone{width:46px;height:80px;border:4px solid var(--fg);border-radius:8px;animation:rot 2s ease-in-out infinite}
+@keyframes rot{0%,20%{transform:rotate(0)}50%,80%{transform:rotate(-90deg)}100%{transform:rotate(0)}}
+@media (orientation:portrait){body.touch:not(.portrait-ok) #rotate{display:flex}}
+
+/* 手機橫向：主流手遊配置 */
+@media (orientation:landscape) and (max-height:520px){
+  .clock{min-width:0;padding:4px 10px 6px;left:max(8px,env(safe-area-inset-left));top:6px}
+  #hud-day{font-size:11px}
+  .row2{margin:0 0 3px;gap:10px}
+  #hud-time{font-size:20px}
+  .lmd img,.san img{width:18px;height:18px}
+  .corner{top:6px;right:max(8px,env(safe-area-inset-right))}
+  .corner button{min-height:38px;padding:4px 12px;font-size:13px}
+  .bottom{bottom:max(4px,env(safe-area-inset-bottom))}
+  #sel-name{font-size:12px;min-height:18px}
+  #hotbar{padding:4px;gap:3px;border-top-width:2px}
+  body.touch .slot{width:40px;height:40px}
+  body.touch .ic{width:32px;height:32px}
+  body.touch #prompt{top:8px;bottom:auto}
+  body.touch #toasts{top:56px;bottom:auto}
+  body.touch #touch .btns{bottom:max(14px,calc(env(safe-area-inset-bottom) + 10px));right:max(16px,calc(env(safe-area-inset-right) + 8px));gap:10px}
+  body.touch #touch .btns button{width:62px;height:62px;font-size:14px}
+  body.touch #btn-use{width:78px!important;height:78px!important}
+  #joy{top:calc(100% - max(78px,calc(env(safe-area-inset-bottom) + 72px)));width:110px;height:110px}
+  #joy i{left:30px;top:30px}
+  #modal{padding:6px}
+  .panel{max-height:calc(100vh - 12px)}
+  .panel header{padding:6px 12px}
+  .panel .body{padding:8px 12px 12px}
+  .panel.talk{margin-bottom:0;align-self:end}
+  .talk .who{width:120px;padding:8px}
+  .talk .who img{width:72px;height:72px}
+  .grid{grid-template-columns:repeat(10,1fr)}
+  #title{align-items:start}
+  .title-card{padding:14px 18px 10px}
+  .logo h1{font-size:26px}
+  .logo p{margin-bottom:6px}
+  .pick button img{max-width:56px}
+}
 @media (max-width:640px){
   .clock{min-width:0;padding:6px 10px 8px}
   #hud-time{font-size:22px}

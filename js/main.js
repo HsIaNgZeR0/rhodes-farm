@@ -257,17 +257,34 @@ addEventListener('keydown', e => {
 addEventListener('keyup', e => keys.delete(e.key.toLowerCase()));
 addEventListener('blur', () => keys.clear());
 const ray = new THREE.Raycaster(), plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), ndc = new THREE.Vector2(), hit = new THREE.Vector3();
-// 拖曳轉動鏡頭；沒拖動的點擊才算使用工具／互動。觸控：單指拖曳轉向、雙指縮放。
+// 拖曳轉動鏡頭；沒拖動的點擊才算使用工具／互動。
+// 觸控（主流手遊配置）：左半螢幕＝浮動搖桿（按到哪裡就出現在哪裡），右半螢幕＝滑動轉視角、雙指縮放。
 const ptrs = new Map();
 let pinch0 = 0, dist0 = 0;
+const JOY_R = 52;
+const joyEl = document.getElementById('joy'), knobEl = joyEl?.querySelector('i');
+const touchJoy = { id: null, ox: 0, oy: 0 };
+function joyShow(x, y) { joyEl.classList.add('on'); joyEl.style.left = x + 'px'; joyEl.style.top = y + 'px'; knobEl.style.transform = ''; }
+function joyReset() { touchJoy.id = null; joy.x = joy.z = 0; joyEl.classList.remove('on'); joyEl.style.left = joyEl.style.top = ''; knobEl.style.transform = ''; }
 canvas.addEventListener('pointerdown', e => {
   if (G.paused || UI.isOpen()) return;
-  canvas.setPointerCapture(e.pointerId);
+  try { canvas.setPointerCapture(e.pointerId); } catch (err) { }
+  if (e.pointerType !== 'mouse' && touchJoy.id == null && e.clientX < innerWidth * .45) {
+    touchJoy.id = e.pointerId; touchJoy.ox = e.clientX; touchJoy.oy = e.clientY; joyShow(e.clientX, e.clientY); return;
+  }
   ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, moved: 0, btn: e.button, type: e.pointerType });
   if (ptrs.size === 2) { const [a, b] = [...ptrs.values()]; pinch0 = Math.hypot(a.x - b.x, a.y - b.y); dist0 = cam.tDist; }
 });
 canvas.addEventListener('pointermove', e => {
   pointerMouse = e.pointerType === 'mouse';
+  if (e.pointerId === touchJoy.id) {
+    let dx = e.clientX - touchJoy.ox, dy = e.clientY - touchJoy.oy; const d = Math.hypot(dx, dy);
+    // 手指拉超過半徑時，搖桿底座跟著手指走（主流手遊的手感）
+    if (d > JOY_R) { touchJoy.ox += dx * (1 - JOY_R / d); touchJoy.oy += dy * (1 - JOY_R / d); dx = e.clientX - touchJoy.ox; dy = e.clientY - touchJoy.oy; joyShow(touchJoy.ox, touchJoy.oy); }
+    knobEl.style.transform = `translate(${dx}px,${dy}px)`;
+    joy.x = dx / JOY_R; joy.z = dy / JOY_R;
+    return;
+  }
   const p = ptrs.get(e.pointerId);
   if (p) {
     const dx = e.clientX - p.x, dy = e.clientY - p.y;
@@ -276,8 +293,11 @@ canvas.addEventListener('pointermove', e => {
       const [a, b] = [...ptrs.values()], d = Math.hypot(a.x - b.x, a.y - b.y);
       if (pinch0 > 0) cam.tDist = Math.max(CAM_LIMIT.dMin, Math.min(CAM_LIMIT.dMax, dist0 * pinch0 / d));
     } else if (p.moved > 6) {
-      cam.tYaw -= dx * .008;
-      cam.tPitch = Math.max(CAM_LIMIT.pMin, Math.min(CAM_LIMIT.pMax, cam.tPitch + dy * .005));
+      const sens = p.type === 'mouse' ? 1 : 1.25;
+      cam.tYaw -= dx * .008 * sens;
+      cam.tPitch = Math.max(CAM_LIMIT.pMin, Math.min(CAM_LIMIT.pMax, cam.tPitch + dy * .005 * sens));
+      // 觸控轉視角要跟手，不做平滑延遲
+      if (p.type !== 'mouse') { cam.yaw = cam.tYaw; cam.pitch = cam.tPitch; }
     }
   }
   if (!pointerMouse) return;
@@ -286,6 +306,7 @@ canvas.addEventListener('pointermove', e => {
   hoverTile = ray.ray.intersectPlane(plane, hit) ? [Math.floor(hit.x), Math.floor(hit.z)] : null;
 });
 const ptrEnd = e => {
+  if (e.pointerId === touchJoy.id) { joyReset(); return; }
   const p = ptrs.get(e.pointerId); if (!p) return;
   ptrs.delete(e.pointerId); if (ptrs.size < 2) pinch0 = 0;
   if (e.type !== 'pointerup' || p.moved > 6 || p.type !== 'mouse' || G.paused || UI.isOpen()) return;
@@ -301,6 +322,7 @@ canvas.addEventListener('wheel', e => {
   cam.tDist = Math.max(CAM_LIMIT.dMin, Math.min(CAM_LIMIT.dMax, cam.tDist * (e.deltaY > 0 ? 1.1 : .9)));
 }, { passive: true });
 G.cam = cam; G.world = world;
+G.joyReset = joyReset;
 G.joy = joy; G.useTool = () => useTool(); G.interact = () => interact();
 
 // ───────── 目標格 ─────────
