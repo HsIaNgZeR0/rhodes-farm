@@ -117,11 +117,11 @@ document.querySelector('#run').onclick = async () => {
     function usePick() { G.player.lock = 0; G.paused = false; G.useTool(); G.paused = true; }
     check('滿背包拆除不會遺失設施或產物', () => {
       prepareRemoval(); usePick();
-      assert(G.state.placed['20,18'] === 'm_pump' && G.state.mach['20,18'].outs.water === 3, '設施或產物遺失');
+      assert(!G.state.placed['20,18'] && G.storageCount('m_pump') === 1 && G.storageCount('water') === 3, '滿背包回收未送入倉庫');
     });
-    check('只有一格時保留有未領產物的設施', () => {
+    check('只有一格時本體入袋、產物退回倉庫', () => {
       prepareRemoval(); G.state.inv[1] = null; usePick();
-      assert(G.state.placed['20,18'] === 'm_pump' && G.state.mach['20,18'].outs.water === 3 && G.count('m_pump') === 0, '設施不應拆除或複製');
+      assert(!G.state.placed['20,18'] && G.count('m_pump') === 1 && G.storageCount('water') === 3, '部分入袋的回收數量錯誤');
     });
     check('有足夠空間時拆除可收回設施與產物', () => {
       prepareRemoval(); G.state.inv[1] = null; G.state.inv[2] = null; usePick();

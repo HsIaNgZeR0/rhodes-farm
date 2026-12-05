@@ -1,16 +1,44 @@
 // 玩法參考兩作；技能、料理效果與稀有度是本作的經營規則，不是原作幹員能力。
-import { ITEMS, RECIPES, UNLOCKS, SKILLS, MERCHANTS } from './data.js';
+import { ITEMS, RECIPES, UNLOCKS, SKILLS, MERCHANTS, SHOP } from './data.js';
 
 // 星露谷：進食後獲得限時料理增益，新的料理替換目前增益。
 export const FOOD_BUFFS = {};
-for (const recipe of RECIPES) if (ITEMS[recipe.out].type === 'food') FOOD_BUFFS[recipe.out] = { name: '飽餐', energy: .1, minutes: 120, text: '工具理智消耗降低 10%' };
-Object.assign(FOOD_BUFFS, {
-  f_hunter: { name: '野外準備', forage: .15, minutes: 180, text: '採集額外產出機率 +15%' },
-  f_wrap: { name: '輕裝出發', speed: .15, minutes: 120, text: '移動速度 +15%' },
-  f_crabrice: { name: '漁獲心得', fish: .05, minutes: 180, text: '釣魚綠框加大 5%' },
-  f_egg: { name: '農務精神', farm: .12, minutes: 180, text: '收成額外產出機率 +12%' },
-  f_feast: { name: '盛宴', speed: .1, energy: .15, minutes: 240, text: '移動速度 +10%、工具理智消耗降低 15%' },
-});
+const dishes = {
+  f_crabrice:{name:'漁獲心得',fish:.05,minutes:180,text:'釣魚綠框加大 5%'},
+  f_smoked:{name:'礦區補給',mine:.15,minutes:180,text:'主要礦物額外產出機率 +15%'},
+  f_sashimi:{name:'穩定收竿',fish:.04,minutes:180,text:'釣魚綠框加大 4%'},
+  f_wrap:{name:'輕裝出發',speed:.15,minutes:180,text:'移動速度 +15%'},
+  f_hunter:{name:'野外準備',forage:.15,minutes:180,text:'採集額外產出機率 +15%'},
+  f_pie:{name:'田間午餐',farm:.15,minutes:180,text:'收成額外產出機率 +15%'},
+  f_mixrice:{name:'開採準備',mine:.2,minutes:180,text:'主要礦物額外產出機率 +20%'},
+  f_jerky:{name:'安靜追蹤',stealth:.2,minutes:180,text:'生物警戒距離降低 20%'},
+  f_crabsteam:{name:'海岸捕撈',fish:.07,minutes:240,text:'釣魚綠框加大 7%'},
+  f_egg:{name:'農務精神',farm:.12,minutes:180,text:'收成額外產出機率 +12%'},
+  f_yan:{name:'採集手感',forage:.2,minutes:180,text:'採集額外產出機率 +20%'},
+  f_feast:{name:'盛宴',speed:.1,farm:.15,forage:.15,minutes:240,text:'移動速度 +10%、收成與採集額外產出機率 +15%'},
+  f_eastern:{name:'精細捕捉',reach:.25,stealth:.15,minutes:240,text:'捕蟲網距離 +0.25 格、生物警戒距離降低 15%'},
+  f_laterano:{name:'從容出發',speed:.1,fish:.04,minutes:240,text:'移動速度 +10%、釣魚綠框加大 4%'},
+  ap_pie:{name:'田園點心',farm:.1,minutes:180,text:'收成額外產出機率 +10%'},
+  ap_niangao:{name:'甜味補給',forage:.12,minutes:180,text:'採集額外產出機率 +12%'},
+  ap_hotpot:{name:'熱辣開採',mine:.2,speed:.05,minutes:240,text:'主要礦物額外產出機率 +20%、移動速度 +5%'},
+  ap_bun:{name:'熱食出發',speed:.08,minutes:180,text:'移動速度 +8%'},
+  ap_can:{name:'海岸準備',fish:.04,minutes:180,text:'釣魚綠框加大 4%'},
+  ap_tea:{name:'靜心觀察',stealth:.25,minutes:240,text:'生物警戒距離降低 25%'},
+};
+for(const [id,it]of Object.entries(ITEMS)){
+  if(it.type!=='food')continue;
+  if(['ap10','ap60','ap80'].includes(id))continue; // 原作應急藥劑保留用途，退出常態販售。
+  const intro=(it.desc||'').replace(/(?:吃下)?回復\s*\d+\s*理智[^。]*。?/g,'').trim();
+  if(id==='biscuit'||id==='f_ration'){
+    it.food=id==='biscuit'?35:65;it.price=id==='biscuit'?80:180;
+    it.desc=intro+' 回復 '+it.food+' 理智；日常補給食品，不替換料理增益。';
+  }else{
+    const buff=dishes[id]||{name:'餐後散步',speed:.05,minutes:120,text:'移動速度 +5%'};
+    FOOD_BUFFS[id]=buff;it.food=0;it.desc=intro+' 本作料理增益：'+buff.text+'，持續 '+buff.minutes+' 遊戲分鐘；不直接恢復理智。';
+  }
+}
+for(let i=SHOP.length-1;i>=0;i--)if(['ap10','ap60','ap80'].includes(SHOP[i].id))SHOP.splice(i,1);
+if(!SHOP.some(it=>it.id==='biscuit'))SHOP.push({id:'biscuit',unlock:1});
 
 // 星露谷：等級解鎖互斥專精；本作延伸為三階分支。
 export const BRANCHES = {

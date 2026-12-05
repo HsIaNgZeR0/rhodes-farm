@@ -62,7 +62,7 @@ function newState(char) {
   [['hoe', 1], ['can', 1], ['axe', 1], ['pick', 1], ['rod', 1], ['net', 1], ['seed_rice', 10], ['seed_licorice', 10], ['biscuit', 3], ['m_trap', 1]].forEach(([id, n], i) => inv[i] = { id, n });
   const npc = {}; for (const n of NPCS) npc[n.id] = { trust: 0, talk: 0, gift: 0, got: [] };
   return {
-    v: 2, relics: [], mach: {}, pens: {}, treasure: [], marked: [], bundles: {}, fest: null, char: 'amiya', day: 1, skills: { farm: 0, mine: 0, forage: 0, fish: 0, bug: 0 }, seen: {}, dexGot: [], assign: {}, craftOut: [], unlocked: [], hold: 'hoe', recent: [], time: DAY_START, money: 500, sanity: 100, maxSan: 100, inv,
+    v: 2, relics: [], mach: {}, pens: {}, treasure: [], marked: [], bundles: {}, fest: null, char: 'amiya', day: 1, skills: { farm: 0, mine: 0, forage: 0, fish: 0, bug: 0 }, seen: {}, dexGot: [], assign: {}, craftOut: [], unlocked: [], hold: 'hoe', recent: [], time: DAY_START, money: 500, sanity: 125, maxSan: 125, staminaRebalance:1, inv,
     soil: {}, removed: {}, placed: {}, forage: {}, water: 20, tools: { can: 0, hoe: 0, pick: 0, axe: 0, rod: 0, net: 0 },
     npc, requests: [], bin: [], weather: 'sun', px: 7.5, pz: 7.2, clinic: 0, stats: { earned: 0, harvested: 0, shipped: 0 },
   };
@@ -174,7 +174,7 @@ G.clearWheelSlot = index => { S().wheelSlots[index] = null; UI.hotbar(); };
 G.canCap = () => [20, 40, 60][S().tools.can] || 20;
 G.priceOf = id => ITEMS[id].price ?? Math.max(10, Math.round(ITEMS[id].sell * 2.5 / 10) * 10);
 // 無效的動作（揮空、敲不動、地上沒東西）不扣理智：先用 G.canAct() 檢查，確定有效果後才 G.spendSanity()
-G.canAct = () => { if (S().sanity <= 0) { UI.toast('AP_GAMEPLAY', '理智耗盡，先吃點東西或回去休息吧……'); return false; } return true; };
+G.canAct = () => { if (S().sanity <= 0) { UI.toast('AP_GAMEPLAY', '理智耗盡，先吃餅乾、調味乾糧或回宿舍休息吧……'); return false; } return true; };
 G.spendSanity = c => {
   const s = S();
   if (s.sanity <= 0) { UI.toast('AP_GAMEPLAY', '理智耗盡，先吃點東西或回去休息吧……'); return false; }
@@ -576,6 +576,7 @@ function useTool() {
       }
     } else if (o?.type === 'tree') UI.toast(null, '這是外圍的防風林，不能砍。');
   } else if (slot.id === 'pick') {
+    if(G.placedKeyAt(k)){act('pick');G.dismantle(k);return;}
     const o = objAt(x, z);
     if (!G.canAct()) return;
     act();
@@ -597,21 +598,11 @@ function useTool() {
       if (o.hp <= 0) {
         s.removed[k] = o.kind === 'pebble' ? 9999 : s.day + 3; o.removed = true; m.visible = false; burst(x + .5, .3, z + .5, r.body, 18);
         const lv = G.skillLv('mine');
-        r.drops.forEach(([id, a, b, p], i) => { if (Math.random() < p) G.addItem(id, a + Math.floor(Math.random() * (b - a + 1)) + (i === 0 && chance(lv * .05 + G.perk('mine','yield')) ? 1 : 0) + (i === 0 && s.relics.includes('r_mine') && chance(.25) ? 1 : 0)); });
+        r.drops.forEach(([id, a, b, p], i) => { if (Math.random() < p) G.addItem(id, a + Math.floor(Math.random() * (b - a + 1)) + (i === 0 && chance(lv * .05 + G.perk('mine','yield') + G.foodBonus('mine')) ? 1 : 0) + (i === 0 && s.relics.includes('r_mine') && chance(.25) ? 1 : 0)); });
         G.gainXp('mine', r.hp * 3); G.task('mine');
       }
     } else if (G.placedKeyAt(k)) {
-      const pk = G.placedKeyAt(k), id = s.placed[pk];
-      if (s.pens[pk]?.length) { UI.toast(ITEMS[id].icon, '獸欄裡還有狩獵物，先把牠們放回背包。'); return; }
-      if (s.mach[pk]?.job) { UI.toast(ITEMS[id].icon, '正在熔煉中，明天再收回。'); return; }
-      if (s.mach[pk]?.proc) { UI.toast(ITEMS[id].icon, '還在加工中，完成後再收回。'); return; }
-      // 先收回設施，再領產物；放不下的產物仍留在原設施，避免拆除時遺失。
-      if (!G.canReceive(id)) { UI.toast(null, '背包已滿，請先騰出空間再收回設施。'); return; }
-      G.addItem(id, 1); G.collectMach(pk);
-      if (G.machOut(pk)) {
-        G.removeItem(id, 1); UI.toast(null, '設施仍有放不下的產物，請先騰出空間領取。'); return;
-      }
-      removePlaced(pk); refreshObjects(); UI.hud(true);
+      G.dismantle(k);
     }
     else if (s.soil[k] && !s.soil[k].crop) { G.spendSanity(1); delete s.soil[k]; refreshSoil(); burst(x + .5, .1, z + .5, 0x6aa84f, 8); }
   } else if (it.type === 'seed') {
@@ -666,11 +657,11 @@ function useTool() {
 
 G.eat = id => {
   const s = S(), it = ITEMS[id];
-  if (!it?.food || !G.count(id)) return;
+  if ((!it?.food && !G.FOOD_BUFFS[id]) || !G.count(id)) return;
   if (s.sanity >= G.maxSan() && !G.FOOD_BUFFS[id]) { UI.toast(it.icon, '理智已經是滿的。'); return; }
-  G.removeItem(id, 1); s.sanity = Math.min(G.maxSan(), s.sanity + it.food);
+  G.removeItem(id, 1); s.sanity = Math.min(G.maxSan(), s.sanity + (it.food||0));
   player.chibi?.setAction('eat');
-  G.applyFoodBuff(id); UI.toast(it.icon, `吃下${it.name}，理智 +${it.food}`); UI.hud(true);
+  G.applyFoodBuff(id); UI.toast(it.icon, `吃下${it.name}${it.food?'，理智 +'+it.food:'，料理增益已生效'}`); UI.hud(true);
 };
 
 // ───────── 坐下休息（長椅） ─────────
@@ -825,7 +816,7 @@ function updateBugs(dt) {
     const b = bugs[i], dp = Math.hypot(b.x - player.x, b.z - player.z);
     if (dp > 34 || (b.def.night && !night && !b.lured)) { removeBug(b); continue; }
     // 被嚇到
-    const scare = (player.gait === 'run' ? 4.4 - lv * .12 : player.gait === 'walk' ? 3.2 - lv * .12 : player.gait === 'sneak' ? .9 : 0) * (1 - G.perk('bug','stealth'));
+    const scare = (player.gait === 'run' ? 4.4 - lv * .12 : player.gait === 'walk' ? 3.2 - lv * .12 : player.gait === 'sneak' ? .9 : 0) * Math.max(.2,1 - G.perk('bug','stealth') - G.foodBonus('stealth'));
     if (!b.flee && dp < scare) { b.flee = 1.6; b.mesh.userData.inner.position.y = .25; }
     if (b.flee > 0) {
       b.flee -= dt;
@@ -855,7 +846,7 @@ function swingNet() {
   const s = S(), lv = G.skillLv('bug');
   let cx = player.x + player.fx * .9, cz = player.z + player.fz * .9;
   if (hoverTile && pointerMouse) { const hx = hoverTile[0] + .5, hz = hoverTile[1] + .5; if (Math.hypot(hx - player.x, hz - player.z) <= REACH + .3) { cx = hx; cz = hz; } }
-  const range = .95 + s.tools.net * .3 + lv * .04 + G.perk('bug','reach');
+  const range = .95 + s.tools.net * .3 + lv * .04 + G.perk('bug','reach') + G.foodBonus('reach');
   let best = null, bd = range;
   for (const b of bugs) { const d = Math.hypot(b.x - cx, b.z - cz); if (d < bd) { bd = d; best = b; } }
   burst(cx, .4, cz, 0xffffff, 6, 1);
@@ -1041,6 +1032,28 @@ function placeMachine(slot, it, x, z, k) {
   UI.toast(it.icon, `部署了${it.name}。（用十字鎬可收回）`);
 }
 function removePlaced(k) { const s = S(); for (const [fk, c] of Object.entries(s.foot || {})) if (c === k) delete s.foot[fk]; delete s.placed[k]; delete s.mach[k]; delete s.pens[k]; }
+// ───────── 放置物完整回收（動森家具收回，星露谷設施退料） ─────────
+G.recoveryPlan = tile => {
+  const s=S(), k=G.placedKeyAt(tile), id=k&&s.placed[k];if(!ITEMS[id])return null;
+  const m=s.mach[k]||{}, items={};
+  const add=(id,n)=>{if(!ITEMS[id]||!Number.isInteger(n)||n<0)throw Error('回收資料不完整，已保留原設施。');if(n)items[id]=(items[id]||0)+n;};
+  add(id,1);for(const a of s.pens[k]||[])add(a.id,1);
+  for(const [out,n]of Object.entries(m.outs||{}))add(out,n);
+  if(m.proc){const input=m.proc.input||ITEMS[m.proc.out]?.from;add(input,1);}
+  if(m.job){const inputs=m.jobInput||[['water',1],SMELT[id]];for(const [input,n]of inputs)add(input,n);}
+  return {k,id,items};
+};
+G.dismantle = tile => {
+  const s=S();let plan;try{plan=G.recoveryPlan(tile);}catch(e){UI.toast(null,e.message);return false;}if(!plan)return false;
+  // 先取得整份退件並移除場景紀錄，再入袋，避免連點或回呼重複退還。
+  removePlaced(plan.k);let stored=0;
+  G.inventoryBatch(()=>{for(const [id,n]of Object.entries(plan.items)){
+    const got=G.addItem(id,n,true),left=n-got;
+    if(left){s.storage[id]=(s.storage[id]||0)+left;markSeen(id);stored+=left;}
+  }});
+  refreshObjects();UI.hud(true);
+  UI.toast(ITEMS[plan.id].icon,'已回收'+ITEMS[plan.id].name+'及內含物。'+(stored?'背包放不下的 '+stored+' 件已送入倉庫。':''));return true;
+};
 G.machOut = k => { const o = S().mach[k]?.outs; return o && Object.keys(o).length ? o : null; };
 G.collectMach = k => {
   const s = S(), o = G.machOut(k); if (!o) return;
@@ -1056,7 +1069,7 @@ G.smelt = k => {
   const s = S(), id = s.placed[k], [mat, n] = SMELT[id];
   if (s.mach[k]?.job) return UI.toast(ITEMS[id].icon, '正在熔煉中，明天早上就好。');
   if (G.count('water') < 1 || G.count(mat) < n) return UI.toast(ITEMS[id].icon, `需要 清水×1 與 ${ITEMS[mat].name}×${n}。`);
-  G.removeItem('water', 1); G.removeItem(mat, n); s.mach[k] ||= {}; s.mach[k].job = 1;
+  G.removeItem('water', 1); G.removeItem(mat, n); s.mach[k] ||= {}; s.mach[k].job = 1; s.mach[k].jobInput=[['water',1],[mat,n]];
   UI.toast(ITEMS.gold.icon, `${ITEMS[id].name}開始熔煉，明天早上會產出粗製赤金。`); refreshObjects();
 };
 // ───────── 天氣（星露谷）：晴、雨、雷雨、強風、冬天下雪 ─────────
@@ -1082,7 +1095,7 @@ G.process = k => {
   const held = s.hold && procInput(s.hold) && G.count(s.hold) ? s.hold : s.inv.find(v => v && procInput(v.id))?.id;
   if (!held) return UI.toast(it.icon, `${it.name}可以放入：${QUALITY_BASE.map(b => ITEMS[b].name).join('、')}。`);
   const out = P.pre + procInput(held);
-  G.removeItem(held, 1); s.mach[k] ||= {}; s.mach[k].proc = { out, left: P.days };
+  G.removeItem(held, 1); s.mach[k] ||= {}; s.mach[k].proc = { out, input:held, left: P.days };
   UI.toast(ITEMS[out].icon, `放入了${ITEMS[held].name}，${P.days} 天後做成${ITEMS[out].name}。`); refreshObjects();
 };
 // ───────── 羅德島資料室（動森博物館捐贈） ─────────
@@ -1645,7 +1658,7 @@ G.endDay = (passout = false) => {
       const m = s.mach[k] ||= { age: 0 }, fid = ITEMS[id].fruit; m.age = (m.age || 0) + 1;
       if (m.age >= TREE_DAYS && G.season() === FRUITS[fid].season && (m.outs?.[fid] || 0) < 3) addOut(k, fid, 1);
     }
-    if (SMELT[id] && s.mach[k]?.job) { s.mach[k].job = 0; addOut(k, 'gold', 1 + (s.relics.includes('r_gold') && Math.random() < .35 ? 1 : 0)); }
+    if (SMELT[id] && s.mach[k]?.job) { s.mach[k].job = 0; delete s.mach[k].jobInput; addOut(k, 'gold', 1 + (s.relics.includes('r_gold') && Math.random() < .35 ? 1 : 0)); }
     if (id === 'm_trap' || id === 'm_trap2') {
       const tbl = TRAP_TABLE[regionOf(x, z)] || TRAP_TABLE.grass, pool = id === 'm_trap' ? tbl.filter(([a]) => !ITEMS[a].big) : tbl;
       removePlaced(k);
@@ -1731,6 +1744,7 @@ G.start = async (char, cont) => {
   if (!G.count('net')) G.addItem('net', 1, true);
   s.seen ||= {}; s.dexGot ||= []; s.assign ||= {}; s.craftOut ||= [];
   s.relics ||= []; s.mach ||= {}; s.pens ||= {}; s.treasure ||= []; s.bundles ||= {}; s.foot ||= {};
+  if(!s.staminaRebalance){s.maxSan+=25;s.sanity=Math.min(s.sanity+25,s.maxSan+Math.min(40,G.comfort()*2));s.staminaRebalance=1;}
   G.initLifeState(s);
   if ((s.v || 1) < 2) migrateItems(s);
   delete s.assign.amiya;
