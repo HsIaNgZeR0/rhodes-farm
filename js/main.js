@@ -138,6 +138,8 @@ G.wheelItems = () => {
 };
 G.canCap = () => [20, 40, 60][S().tools.can] || 20;
 G.priceOf = id => ITEMS[id].price ?? Math.max(10, Math.round(ITEMS[id].sell * 2.5 / 10) * 10);
+// 無效的動作（揮空、敲不動、地上沒東西）不扣理智：先用 G.canAct() 檢查，確定有效果後才 G.spendSanity()
+G.canAct = () => { if (S().sanity <= 0) { UI.toast('AP_GAMEPLAY', '理智耗盡，先吃點東西或回去休息吧……'); return false; } return true; };
 G.spendSanity = c => {
   const s = S();
   if (s.sanity <= 0) { UI.toast('AP_GAMEPLAY', '理智耗盡，先吃點東西或回去休息吧……'); return false; }
@@ -468,32 +470,33 @@ function useTool() {
   const it = ITEMS[slot.id];
   if (slot.id === 'net') { swingNet(); UI.hud(true); return; }
   if (slot.id === 'hoe') {
-    if (!G.spendSanity(2)) return;
-    if (digTreasure(x, z)) return;
+    if (!G.canAct()) return;
+    if (digTreasure(x, z)) { G.spendSanity(2); return; }
     act(); let did = 0;
     for (const [tx, tz] of lineTiles(x, z, [1, 3, 5][s.tools.hoe] || 1)) {
       const kk = key(tx, tz);
       if (inFarm(tx, tz) && tileAt(tx, tz) === T.GRASS && !blocked(tx, tz) && !s.soil[kk]) { s.soil[kk] = { wet: s.weather === 'rain' ? 1 : 0, crop: null }; did++; burst(tx + .5, .1, tz + .5, 0x8b5a3a, 8); }
     }
-    if (did) G.gainXp('farm', did);
+    if (did) { G.gainXp('farm', did); G.spendSanity(2); }
     if (!did && !inFarm(x, z)) UI.toast(null, '只能在農田範圍內翻土。');
     refreshSoil();
   } else if (slot.id === 'can') {
     if (nearWater(x, z)) { s.water = G.canCap(); act(); burst(x + .5, 0, z + .5, 0x7fc8ec, 12); UI.toast(null, '澆水壺已裝滿。'); UI.hotbar(); return; }
     if (s.water <= 0) { UI.toast(null, '澆水壺空了，到池塘或噴泉旁裝水。'); return; }
-    if (!G.spendSanity(1)) return;
+    if (!G.canAct()) return;
     act(); let did = 0;
     for (const [tx, tz] of lineTiles(x, z, [1, 3, 5][s.tools.can] || 1)) {
       const so = s.soil[key(tx, tz)];
-      if (so && s.water > 0) { if (!so.wet) did++; so.wet = 1; s.water--; burst(tx + .5, .3, tz + .5, 0x7fc8ec, 8, 1); }
+      if (so && !so.wet && s.water > 0) { did++; so.wet = 1; s.water--; burst(tx + .5, .3, tz + .5, 0x7fc8ec, 8, 1); }
     }
-    if (!did) burst(x + .5, .3, z + .5, 0x7fc8ec, 6, 1); else G.gainXp('farm', did);
+    if (!did) burst(x + .5, .3, z + .5, 0x7fc8ec, 6, 1); else { G.gainXp('farm', did); G.spendSanity(1); }
     refreshSoil(); UI.hotbar();
   } else if (slot.id === 'axe') {
     const o = objAt(x, z);
-    if (!G.spendSanity(3)) return;
+    if (!G.canAct()) return;
     act();
     if (o?.type === 'tree' && !o.fixed) {
+      G.spendSanity(3);
       o.hp -= 1 + s.tools.axe; burst(x + .5, 1, z + .5, 0x5daa4e, 8);
       shakeTree(o); G.gainXp('forage', 1);
       if (o.hp <= 0) {
@@ -505,21 +508,21 @@ function useTool() {
     } else if (o?.type === 'tree') UI.toast(null, '這是外圍的防風林，不能砍。');
   } else if (slot.id === 'pick') {
     const o = objAt(x, z);
-    if (!G.spendSanity(3)) return;
+    if (!G.canAct()) return;
     act();
     if (o?.type === 'rock' && ROCKS[o.kind].permit && !s.relics.includes(ROCKS[o.kind].permit)) {
       const r = ROCKS[o.kind]; burst(x + .5, .4, z + .5, r.body, 4);
       UI.toast(ITEMS[r.permit].icon, `${r.name}要有「${ITEMS[r.permit].name}」才能開採（艾雅法拉有賣）。`);
     } else if (o?.type === 'rock' && k === s.mrock && (s.mrockHits || 0) < 8) {
       // 動森：金錢石——每天有一顆石頭敲了會掉錢，連敲 8 下
-      s.mrockHits = (s.mrockHits || 0) + 1;
+      s.mrockHits = (s.mrockHits || 0) + 1; G.spendSanity(3);
       const v = Math.round(s.mrockHits * 15 * (1 + G.luck() * .3) / 10) * 10;
       G.money(v); s.stats.earned += v; burst(x + .5, .6, z + .5, 0xf4c430, 14, 3);
       const m = rockMeshes.get(k); if (m) m.userData.shake = .25;
       UI.toast('GOLD', s.mrockHits === 8 ? `金錢石敲完了！最後一下 +${v} 龍門幣` : `敲出了 ${v} 龍門幣！（${s.mrockHits}/8）`);
       if (s.mrockHits === 1) G.task('mrock');
     } else if (o?.type === 'rock') {
-      const r = ROCKS[o.kind];
+      const r = ROCKS[o.kind]; G.spendSanity(3);
       o.hp -= 1 + s.tools.pick; burst(x + .5, .4, z + .5, r.crystal, 8);
       const m = rockMeshes.get(k); m.userData.shake = .25;
       if (o.hp <= 0) {
@@ -534,7 +537,7 @@ function useTool() {
       if (s.mach[pk]?.job) { UI.toast(ITEMS[id].icon, '正在熔煉中，明天再收回。'); return; }
       G.collectMach(pk); removePlaced(pk); G.addItem(id, 1); refreshObjects(); UI.hud(true);
     }
-    else if (s.soil[k] && !s.soil[k].crop) { delete s.soil[k]; refreshSoil(); burst(x + .5, .1, z + .5, 0x6aa84f, 8); }
+    else if (s.soil[k] && !s.soil[k].crop) { G.spendSanity(1); delete s.soil[k]; refreshSoil(); burst(x + .5, .1, z + .5, 0x6aa84f, 8); }
   } else if (it.type === 'seed') {
     const so = s.soil[k];
     if (!so) { UI.toast(null, '要先用鋤頭翻土才能播種。'); return; }
@@ -758,7 +761,7 @@ function updateBugs(dt) {
   }
 }
 function swingNet() {
-  if (!G.spendSanity(1)) return;
+  if (!G.canAct()) return;
   act('Interact');
   const s = S(), lv = G.skillLv('bug');
   let cx = player.x + player.fx * .9, cz = player.z + player.fz * .9;
@@ -767,7 +770,8 @@ function swingNet() {
   let best = null, bd = range;
   for (const b of bugs) { const d = Math.hypot(b.x - cx, b.z - cz); if (d < bd) { bd = d; best = b; } }
   burst(cx, .4, cz, 0xffffff, 6, 1);
-  if (!best) return;
+  if (!best) return; // 揮空不扣理智
+  G.spendSanity(1);
   const p = (best.flee ? .55 : .9) + s.tools.net * .04;
   if (Math.random() > p) { best.flee = 1.4; UI.toast(ITEMS[best.def.id].icon, '差一點……被牠逃掉了！'); return; }
   const it = ITEMS[best.def.id];
