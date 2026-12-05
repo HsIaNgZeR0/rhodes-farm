@@ -9,6 +9,7 @@ import { InteractionHints } from './interaction-hints.js';
 import { WHEEL_MAX, normalizeWheel, insertWheel } from './wheel-config.js';
 import { createCreature, updateCreatures, updateCreaturePreviews, warmCreatures } from './creatures.js';
 import { installLifeSystems } from './life-systems.js';
+import { installVisitors } from './visitor-systems.js';
 
 const SAVE_KEY = 'rhodesFarm.save.v1';
 const MIN_PER_SEC = 10 / 7;          // 遊戲分鐘／現實秒
@@ -194,7 +195,7 @@ function blocked(x, z) {
   const t = tileAt(x, z);
   if (t < 0 || t === T.WATER) return true;
   const k = key(x, z);
-  if (map.blockStatic.has(k) || S()?.placed[k] || S()?.foot?.[k]) return true;
+  if (map.blockStatic.has(k) || G.visitorBlocked?.(x,z) || S()?.placed[k] || S()?.foot?.[k]) return true;
   return !!objAt(x, z);
 }
 G.blocked = blocked;
@@ -910,7 +911,7 @@ function harvest(x, z) {
 
 // ───────── 互動 ─────────
 function interactables() {
-  const list = [];
+  const list = [...G.visitorInteractions()];
   list.push({x:85.5,z:8.5,label:'返回廣場（免費）',run:()=>G.teleportPlaza()});
   for (const a of G.npcs) if (a.chibi.group.visible) list.push({ x: a.x, z: a.z, label: `與 ${a.def.name} 交談`, run: () => UI.open('talk', a), npc: a });
   for (const b of BUILDINGS) list.push({ x: b.door[0], z: b.door[1], label: b.prompt, run: () => UI.open(b.id) });
@@ -1696,6 +1697,7 @@ G.endDay = (passout = false) => {
   }
   sum.lines.push(WEATHER_TEXT[s.weather]);
   newDayEvents(R, sum);
+  G.visitorDawn(sum);
   // 基建派駐
   const PROD = [['ori', 3], ['wood', 4], ['sugar', 2], ['ori2', 1], ['rock', 3], ['junk', 1]];
   for (const [id, st] of Object.entries(s.assign)) {
@@ -1747,6 +1749,7 @@ G.start = async (char, cont) => {
   s.relics ||= []; s.mach ||= {}; s.pens ||= {}; s.treasure ||= []; s.bundles ||= {}; s.foot ||= {};
   if(!s.staminaRebalance){s.maxSan+=25;s.sanity=Math.min(s.sanity+25,s.maxSan+Math.min(40,G.comfort()*2));s.staminaRebalance=1;}
   G.initLifeState(s);
+  G.initVisitors(s);
   if ((s.v || 1) < 2) migrateItems(s);
   delete s.assign.amiya;
   for (const sl of s.inv) if (sl && ITEMS[sl.id] && ITEMS[sl.id].type !== 'tool' && ITEMS[sl.id].type !== 'seed') s.seen[sl.id] ||= s.day;
@@ -1757,6 +1760,7 @@ G.start = async (char, cont) => {
   if (!s.tasks) { newDayEvents(rng(s.day * 53 + 9), { lines: [] }); if (G.seasonDay() !== 1) seasonLetter(); }
   if (!mailbox) { mailbox = makeMailbox(); mailbox.position.set(9.6, 0, 6.5); scene.add(mailbox); }
   refreshObjects();
+  G.prepareVisitorSites();
   UI.loading(true);
   try { await Promise.all([spawnActors(), warmCreatures()]); } catch (e) { console.error(e); UI.toast(null, '小人載入失敗：' + e.message); }
   UI.loading(false);
@@ -1995,6 +1999,7 @@ function tick(dt) {
   for (const [k, sp] of outMarks) sp.position.y = (sizeOf(s.placed[k]) > 1 ? 2.2 : 1.6) + Math.sin(tt * 2.5 + sp.userData.ph) * .1;
   updatePens(dt); updateTreasure();
   updateCreatures(live ? dt : dt * .3, camera, viewFrustum);
+  G.updateVisitors(live ? dt : dt * .3, viewFrustum);
   world.water.material.opacity = .74 + Math.sin(tt) * .04;
   // 家具：夜間發光、能源核心旋轉
   for (const m of placedMeshes.values()) {
@@ -2039,5 +2044,6 @@ G.teleportPlaza=()=>{
 };
 
 installLifeSystems(G, UI);
+installVisitors(G,UI,{scene,camera,map,walkable});
 UI.init(G);
 requestAnimationFrame(frame);

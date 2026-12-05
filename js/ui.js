@@ -1,5 +1,6 @@
 // 介面：HUD、快捷列、各種面板（背包、商店、製造、出貨、委託、對話、日結）、觸控操作。
 import { lifePanel, lifeAction, guideHtml } from './life-panels.js';
+import { visitorPanel,visitorLegend } from './visitor-panels.js';
 import { hasCreature, creatureIdForIcon } from './creatures.js';
 let G;
 const $ = s => document.querySelector(s);
@@ -561,10 +562,15 @@ function render() {
       h = `<div class="panel wide merchant"><header><img class="av" src="assets/avatar/${d.char}.png" alt=""><h2>${esc(m.title)}<small>${esc(d.name)}・${esc(G.scheduleText(d))}</small></h2><button class="x" data-act="close" aria-label="關閉">✕</button></header><div class="body">${tabs}${b}</div></div>`;
       break;
     }
+    case 'visitor': {
+      const v=G.VISITORS.find(v=>v.id===openArg);
+      h=panel((v?.name||'流動商人')+' · 限時攤位',visitorPanel(G,openArg,icon,esc),'wide');
+      break;
+    }
     case 'map': {
       const fac = {}; for (const [, id, ready] of myFacilities()) { const f = fac[id] ||= { n: 0, ready: 0 }; f.n++; if (ready) f.ready++; }
       const facHtml = Object.keys(fac).length ? `<b class="leghead">我的設施</b>${Object.entries(fac).map(([id, f]) => `<span class="${f.ready ? 'ok' : ''}">${icon(id, 'sm')}${esc(G.ITEMS[id].name)} ×${f.n}${f.ready ? ` <small>${f.ready} 個可收取</small>` : ''}</span>`).join('')}<b class="leghead">商人</b>` : '';
-      h = panel('羅德島試驗田 · 地圖', `<p class="muted">沿市集道路往東即可前往拓展區。隨時可免費返回廣場。</p><button class="primary" data-act="returnplaza">返回廣場（免費）</button><div class="mapbox"><div class="mapwrap"><canvas id="mapcv"></canvas></div><div class="maplegend">${facHtml}${G.MERCHANTS.map(d => { const op = G.merchantOpen(d); const days = d.m.days.length === 7 ? '每天' : '週' + d.m.days.map(x => '一二三四五六日'[x]).join(''); return `<span class="${op ? 'ok' : 'no'}"><img src="assets/avatar/${d.char}.png" alt="">${esc(d.name)} <small>${op ? '營業中' : days}</small></span>`; }).join('')}</div></div>`, 'wide');
+      h = panel('羅德島試驗田 · 地圖', `<p class="muted">沿市集道路往東即可前往拓展區。隨時可免費返回廣場。</p><button class="primary" data-act="returnplaza">返回廣場（免費）</button><div class="mapbox"><div class="mapwrap"><canvas id="mapcv"></canvas></div><div class="maplegend">${visitorLegend(G,esc)}${facHtml}${G.MERCHANTS.map(d => { const op = G.merchantOpen(d); const days = d.m.days.length === 7 ? '每天' : '週' + d.m.days.map(x => '一二三四五六日'[x]).join(''); return `<span class="${op ? 'ok' : 'no'}"><img src="assets/avatar/${d.char}.png" alt="">${esc(d.name)} <small>${op ? '營業中' : days}</small></span>`; }).join('')}</div></div>`, 'wide');
       break;
     }
     case 'museum': {
@@ -617,6 +623,7 @@ function drawMap() {
     g.beginPath(); g.arc(cx, cz, r, 0, 7); g.fill(); g.stroke();
     const img = new Image(); img.onload = () => { if (cv.isConnected) g.drawImage(img, cx - 9, cz - 9, 18, 18); }; img.src = G.ICON(G.ITEMS[id].icon);
   }
+  for(const v of G.VISITORS){const p=G.visitorSite(v);label((G.visitorOpen(v)?'★ ':'')+v.name,p.x*k,p.z*k,G.visitorOpen(v)?'#946a27':'#565b60');}
   // 阿米婭
   const p = G.player; g.fillStyle = '#f4c430'; g.strokeStyle = '#000'; g.lineWidth = 2;
   g.beginPath(); g.arc(p.x * k, p.z * k, 7, 0, 7); g.fill(); g.stroke();
@@ -634,6 +641,8 @@ function onModalClick(e) {
   switch (act) {
     case 'wassign': { ui.wheelSelected = +b.dataset.wheelSlot; const item = s.inv[ui.pick]?.id; if (item) G.setWheelSlot(item, ui.wheelSelected); break; }
     case 'wclear': if (ui.wheelSelected != null) G.clearWheelSlot(ui.wheelSelected); else UI.toast(null, '請先點選要移除的輪盤格。'); break;
+    case 'visitoropen': UI.close();UI.open('visitor',b.dataset.who);return;
+    case 'visitorbuy': G.buyVisitor(b.dataset.who,b.dataset.id,1);break;
     case 'returnplaza': G.teleportPlaza(); return;
     case 'close': UI.close(); return;
     case 'open': UI.close(); UI.open(b.dataset.n); return;

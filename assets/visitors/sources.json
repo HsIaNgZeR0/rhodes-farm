@@ -1,0 +1,65 @@
+{
+  "note": "明日方舟官方角色與敵人模型，取自 PRTS 資源庫；同人遊戲使用。",
+  "sources": [
+    {
+      "file": "cannot/enemy_2036_syshop.atlas",
+      "url": "https://torappu.prts.wiki/assets/enemy_spine/enemy_2036_syshop/enemy_2036_syshop.atlas",
+      "sha256": "657ed1f65c359b9b12df85b63cb468862189e5f030cf032142bf5cccce07a3b6"
+    },
+    {
+      "file": "cannot/enemy_2036_syshop.skel",
+      "url": "https://torappu.prts.wiki/assets/enemy_spine/enemy_2036_syshop/enemy_2036_syshop.skel",
+      "sha256": "c571cd84e795ab6ef49402e62a96a92c49ba2205733baa7c2b882f8b24b59f54"
+    },
+    {
+      "file": "cannot/enemy_2036_syshop.png",
+      "url": "https://torappu.prts.wiki/assets/enemy_spine/enemy_2036_syshop/enemy_2036_syshop.png",
+      "sha256": "a34379f67b90e98394d9ea23a7126768fca9b713474059b835e589786683be29"
+    },
+    {
+      "file": "avenger/enemy_1025_reveng_2.atlas",
+      "url": "https://torappu.prts.wiki/assets/enemy_spine/enemy_1025_reveng_2/enemy_1025_reveng_2.atlas",
+      "sha256": "7e4e7ab4cd00ca8609ef47709786abf4f958353813af93d2540d62deb22855f5"
+    },
+    {
+      "file": "avenger/enemy_1025_reveng_2.skel",
+      "url": "https://torappu.prts.wiki/assets/enemy_spine/enemy_1025_reveng_2/enemy_1025_reveng_2.skel",
+      "sha256": "29a32d104da5c5b40fb7848837ea279c52321c95842919743a5d35f2ef2df2b4"
+    },
+    {
+      "file": "avenger/enemy_1025_reveng_2.png",
+      "url": "https://torappu.prts.wiki/assets/enemy_spine/enemy_1025_reveng_2/enemy_1025_reveng_2.png",
+      "sha256": "79fd65d1e6059760f363cfabb6fb54028e33efa71ed82d4b1dc10bc53f157e1d"
+    },
+    {
+      "file": "jaye/build_char_272_strong.atlas",
+      "url": "https://torappu.prts.wiki/assets/char_spine/char_272_strong/defaultskin/build/build_char_272_strong.atlas",
+      "sha256": "2f380ded72ded9e0ba5baf18dd513d75452b3e8b971b1f743d888c11043dd0d4"
+    },
+    {
+      "file": "jaye/build_char_272_strong.skel",
+      "url": "https://torappu.prts.wiki/assets/char_spine/char_272_strong/defaultskin/build/build_char_272_strong.skel",
+      "sha256": "94cd081c5f2cb469d7ca87693d1037046f2bb9f5ec6f2db0ea69c90483671e15"
+    },
+    {
+      "file": "jaye/build_char_272_strong.png",
+      "url": "https://torappu.prts.wiki/assets/char_spine/char_272_strong/defaultskin/build/build_char_272_strong.png",
+      "sha256": "412005a71dc1ddce7da1c5b5731989f8a754af7d5df3572645dd151e611c775e"
+    },
+    {
+      "file": "closure/build_char_4228_closur.atlas",
+      "url": "https://torappu.prts.wiki/assets/char_spine/char_4228_closur/defaultskin/build/build_char_4228_closur.atlas",
+      "sha256": "70428a5b90edcfcd4068a38a576f9ff97cc8a2b9934d68fa8a59d0fa11574077"
+    },
+    {
+      "file": "closure/build_char_4228_closur.skel",
+      "url": "https://torappu.prts.wiki/assets/char_spine/char_4228_closur/defaultskin/build/build_char_4228_closur.skel",
+      "sha256": "7e6ebfc77754da86683b576a94638f0a5a5a4563ade760ea3592b4302fa89ee9"
+    },
+    {
+      "file": "closure/build_char_4228_closur.png",
+      "url": "https://torappu.prts.wiki/assets/char_spine/char_4228_closur/defaultskin/build/build_char_4228_closur.png",
+      "sha256": "700b73ef960dbef284d5035df83b16e0798f5bf11c463c00fd9b5d5a26e86441"
+    }
+  ]
+}

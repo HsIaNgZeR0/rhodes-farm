@@ -1,6 +1,7 @@
 // 來源以本作實際資料表反向建立，避免道具說明與商店、配方、掉落不同步。
 import * as D from './data.js';
 import { FOOD_BUFFS } from './life-data.js';
+import { VISITORS } from './visitor-data.js';
 const catalog = new Map(), seasons = ['春', '夏', '秋', '冬'];
 const regions = { grass: '草原', farm: '農田', forest: '森林', sand: '礦區', beach: '海灘', any: '各地草地' };
 export const RARITIES = ['常見', '少見', '稀有', '珍稀', '傳說'];
@@ -15,6 +16,7 @@ function build() {
     const pool = npc.m.kind === 'catalog' ? D.CATALOG : npc.m.kind === 'art' ? D.PAINTINGS : npc.m.kind === 'black' ? D.BLACK.map(x=>x[0]) : [];
     for (const id of pool) add(id, `${npc.m.title}輪替商品`);
   }
+  for(const v of VISITORS)for(const e of v.pool)add(e.id,`${v.name}流動攤位（${v.place}，不定期限量輪替${e.minDay>1?'，第 '+e.minDay+' 天起':''}）`);
   for (const id of D.BASIC_FURNITURE) add(id, '雜貨店家具');
   for (const crop of Object.values(D.CROPS)) add(crop.item, `種植${crop.name}（${crop.seasons.map(s=>seasons[s]).join('、')}當季，${crop.days} 天成熟${crop.regrow ? `，之後每 ${crop.regrow} 天再收成` : ''}）`);
   for (const rock of Object.values(D.ROCKS)) for (const [id,,, p] of rock.drops) add(id, `開採${rock.name}${p < 1 ? '時機率掉落' : ''}${rock.permit ? `，需${D.ITEMS[rock.permit].name}` : ''}`);
