@@ -1,7 +1,7 @@
 // 地圖配置與 3D 場景建構。1 格地磚＝1 單位；x 向東、z 向南，鏡頭從南方斜看。
 // 畫風：卡通著色＋後製描邊（look.js），地面是一整張手繪感的貼圖，建築走羅德島本艦的工業風。
 import * as THREE from '../vendor/three.module.min.js';
-import { ROCKS, CROPS, MERCHANTS, ITEMS } from './data.js';
+import { ROCKS, CROPS, MERCHANTS, ITEMS, FRUITS } from './data.js';
 import { toon, gradientMap, Batch } from './look.js';
 
 export const W = 80, H = 64;
@@ -25,6 +25,7 @@ export const BUILDINGS = [
 export const SPOTS = {
   bin: { x: 11, z: 5, prompt: '打開貿易站出貨箱' },
   board: { x: 34, z: 9, prompt: '查看委託板' },
+  museum: { x: 38, z: 9, prompt: '參觀羅德島資料室（捐贈收藏）' },
 };
 
 // 海岸線：越往西，海越靠南（西南角是森林）
@@ -84,6 +85,7 @@ export function generate(seed = 20261205) {
   for (const b of BUILDINGS) for (let z = b.z; z < b.z + b.d; z++) for (let x = b.x; x < b.x + b.w; x++) blockStatic.add(key(x, z));
   blockStatic.add(key(SPOTS.bin.x, SPOTS.bin.z));
   blockStatic.add(key(SPOTS.board.x, SPOTS.board.z));
+  blockStatic.add(key(SPOTS.museum.x, SPOTS.museum.z));
   for (let z = 13; z <= 15; z++) for (let x = 36; x <= 38; x++) blockStatic.add(key(x, z));
   // 商人攤位
   for (const m of MERCHANTS) { const [sx, sz] = m.m.stall; for (let z = sz; z < sz + 2; z++) for (let x = sx; x < sx + 3; x++) blockStatic.add(key(x, z)); }
@@ -452,8 +454,9 @@ export function buildScene(scene, map) {
   const SEASON_TINT = [
     { ground: 0xf4fff0, far: 0x82c060, tuft: 0xf0fff0, flowers: true },
     { ground: 0xffffff, far: 0x78b456, tuft: 0xffffff, flowers: true },
-    { ground: 0xffe2b0, far: 0xb8a050, tuft: 0xffc880, flowers: false },
-    { ground: 0xb8c4d0, far: 0xdce6ee, tuft: 0xb0bcc8, flowers: false, snow: 0x8a929c },
+    // 秋：暖金色草地；冬：明亮雪白＋偏藍的影色（比照基建冬季活動的配色）
+    { ground: 0xf8e2b8, far: 0xc89a48, tuft: 0xffc47a, flowers: false },
+    { ground: 0x8e9cb4, far: 0xe4ecf4, tuft: 0x9aa8be, flowers: false, snow: 0xb2bdcc },
   ];
   const setSeason = i => {
     const t = SEASON_TINT[i];
@@ -475,6 +478,7 @@ export function buildScene(scene, map) {
   }
   root.add(makeBin(SPOTS.bin.x, SPOTS.bin.z));
   root.add(makeBoard(SPOTS.board.x, SPOTS.board.z));
+  root.add(makeMuseum(SPOTS.museum.x, SPOTS.museum.z));
   root.add(makeFountain(37.5, 14.5));
   for (const [x, z] of map.lamps) { const l = makeLamp(x + .5, z + .5); root.add(l); lampLights.push(l.userData.bulb); }
   for (const [x, z] of map.benches) root.add(makeBench(x + .5, z + .5));
@@ -689,6 +693,18 @@ function makeBoard(x, z) {
   const board = new THREE.Mesh(GEO.box, M(0x2b2f36)); board.scale.set(1, .7, .08); board.position.set(x + .5, 1.05, z + .5); board.castShadow = true; g.add(board);
   const paper = new THREE.Mesh(new THREE.PlaneGeometry(.8, .5), new THREE.MeshBasicMaterial({ map: labelTex('委託', '#f2efe6', '#24282f', '#e0474c') }));
   paper.position.set(x + .5, 1.05, z + .55); g.add(paper);
+  return g;
+}
+// 羅德島資料室展櫃（動森博物館的入口）：玻璃展櫃＋招牌
+function makeMuseum(x, z) {
+  const g = new THREE.Group();
+  const base = new THREE.Mesh(GEO.box, M(0x3d424b)); base.scale.set(1, .5, .7); base.position.set(x + .5, .25, z + .5); base.castShadow = base.receiveShadow = true; g.add(base);
+  const glass = new THREE.Mesh(GEO.box, new THREE.MeshToonMaterial({ color: 0xbfe6ea, gradientMap, transparent: true, opacity: .45 })); glass.scale.set(.92, .6, .62); glass.position.set(x + .5, .8, z + .5); g.add(glass);
+  const cols = [0xff8a2a, 0x2ec4d6, 0xe8c860];
+  for (let i = 0; i < 3; i++) { const c = new THREE.Mesh(GEO.crystal, M(cols[i])); c.scale.set(.7, 1.1, .7); c.position.set(x + .22 + i * .28, .66, z + .5); g.add(c); }
+  const top = new THREE.Mesh(GEO.box, M(0x2b2f36)); top.scale.set(1.05, .06, .75); top.position.set(x + .5, 1.13, z + .5); g.add(top);
+  const sign = new THREE.Mesh(new THREE.PlaneGeometry(.9, .3), new THREE.MeshBasicMaterial({ map: labelTex('資料室', '#24282f', '#f2efe6', '#2ec4d6') }));
+  sign.position.set(x + .5, 1.4, z + .86); g.add(sign);
   return g;
 }
 function makeFountain(x, z) {
@@ -952,7 +968,7 @@ export function makeRock(o) {
 }
 
 // 可放置物：灌溉裝置、家具、生息演算設施。glow＝夜間發光材質（交給主程式調亮度）
-export function makePlaced(id, x, z) {
+export function makePlaced(id, x, z, stage = 0) {
   if (id === 'sprinkler') return makeSprinkler(x, z);
   const g = new THREE.Group(), add = (geo, mat, px, py, pz, sx = 1, sy = 1, sz = 1) => { const m = new THREE.Mesh(geo, mat); m.position.set(px, py, pz); m.scale.set(sx, sy, sz); m.castShadow = true; m.receiveShadow = true; g.add(m); return m; };
   const B = GEO.box, C = GEO.cyl, S = GEO.ball;
@@ -1092,6 +1108,24 @@ export function makePlaced(id, x, z) {
     add(B, bar, 0, .56, 0, .8, .04, .6);
     add(S, M(0xe5552f), 0, .14, 0, .16, .12, .16);
     if (id === 'm_trap2') add(B, M(0xf4c430), 0, .58, 0, .3, .03, .3);
+  } else if (ITEMS[id]?.type === 'sapling') {
+    // 果樹：stage 0 樹苗、1 小樹、2 成樹（成樹掛上當季顏色的果實點綴）
+    const k = [.35, .65, 1][stage], fruit = FRUITS[ITEMS[id].fruit];
+    add(GEO.cyl6, MAT.trunk, 0, .45 * k, 0, .1 * k + .03, .9 * k, .1 * k + .03);
+    add(S, M(0x5aa860), 0, 1.05 * k + .1, 0, 1.1 * k, .9 * k, 1.1 * k);
+    add(S, M(0x6fc070), .18 * k, 1.35 * k + .1, .1 * k, .7 * k, .6 * k, .7 * k);
+    if (stage === 2) for (let i = 0; i < 6; i++) { const a = i / 6 * Math.PI * 2; add(S, M(fruit.hex), Math.cos(a) * .48, 1.05 + (i % 2) * .25, Math.sin(a) * .48, .14, .14, .14); }
+  } else if (id === 'm_keg') {
+    // 發酵槽：木桶＋鐵箍＋龍頭
+    const wood = M(0xa8743f);
+    add(new THREE.CylinderGeometry(.34, .34, .8, 12), wood, 0, .42, 0); add(new THREE.CylinderGeometry(.38, .38, .3, 12), wood, 0, .42, 0);
+    for (const y of [.14, .7]) add(new THREE.CylinderGeometry(.36, .36, .05, 12), M(0x5a5f68), 0, y, 0);
+    add(C, M(0x8a9099), 0, .3, .4, .08, .1, .08).rotation.x = Math.PI / 2; add(C, M(0xf4c430), 0, .86, 0, .2, .04, .2);
+  } else if (id === 'm_jar') {
+    // 保存罐：玻璃罐＋蓋子
+    add(new THREE.CylinderGeometry(.28, .3, .62, 12), new THREE.MeshToonMaterial({ color: 0xbfe6ea, gradientMap, transparent: true, opacity: .55 }), 0, .32, 0);
+    add(new THREE.CylinderGeometry(.24, .26, .38, 12), M(0xe5552f), 0, .24, 0);
+    add(C, M(0x5a5f68), 0, .68, 0, .3, .08, .3); add(B, M(0xf2ead8), 0, .4, .29, .3, .16, .01);
   } else if (id === 'm_lure') {
     add(B, M(0x5a5f68), 0, .4, 0, .08, .8, .08); add(C, M(0x3d424b), 0, .04, 0, .4, .08, .4);
     const gm = glowMat(0xff8a2a); g.userData.glow = gm;

@@ -68,7 +68,7 @@ function icon(id, cls = '') {
   const guide=G.itemGuide?.(id),hint=esc(guide?`${it.name}｜${guide.rarityName}｜${guide.sources.join('；')}｜${guide.use}`:it.name);
   if (hasCreature(id)) return `<span class="ic creature-ic ${cls}" title="${hint}"><canvas width="96" height="96" data-creature="${id}" role="img" aria-label="${esc(it.name)}"></canvas></span>`;
   if (it.type === 'tool') return `<span class="ic ${cls}" title="${hint}">${SVG[id]}</span>`;
-  return `<span class="ic ${cls}" title="${hint}"><img src="${G.ICON(it.icon)}" alt="">${it.type === 'seed' ? '<b class="seed">種</b>' : ''}</span>`;
+  return `<span class="ic ${cls}" title="${hint}"><img src="${G.ICON(it.icon)}" alt="">${it.type === 'seed' ? '<b class="seed">種</b>' : ''}${it.q ? `<b class="star q${it.q}">★</b>` : ''}</span>`;
 }
 const gold = n => `<span class="lmd"><img src="assets/item/GOLD.png" alt="">${n.toLocaleString()}</span>`;
 const S = () => G.state;
@@ -125,7 +125,7 @@ export const UI = {
     const sig = `${s.day}|${hh}|${mm}|${s.money}|${Math.round(s.sanity)}|${G.maxSan()}|${s.weather}|${G.currentBuff()?.id}|${G.sneakLocked}`;
     if (!force && sig === UI._sig) return; UI._sig = sig;
     const wk = G.WEEK?.[(s.day - 1) % 7] || ['週一', '週二', '週三', '週四', '週五', '週六', '週日'][(s.day - 1) % 7];
-    $('#hud-day').textContent = `${G.SEASONS ? G.SEASONS[G.season()] + G.seasonDay() + '日 · ' : ''}第 ${s.day} 天 · ${wk} · ${s.weather === 'rain' ? '雨' : '晴'}`;
+    $('#hud-day').textContent = `${G.SEASONS ? G.SEASONS[G.season()] + G.seasonDay() + '日 · ' : ''}第 ${s.day} 天 · ${wk} · ${{ sun: '晴', rain: '雨', storm: '雷雨', wind: '強風', snow: '雪' }[s.weather] || '晴'}`;
     $('#hud-time').textContent = `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`;
     $('#hud-time').classList.toggle('late', t >= 1440);
     $('#hud-money').innerHTML = gold(s.money);
@@ -299,9 +299,9 @@ function setupWheelDrag() {
 }
 
 // ───────── 商店／商人／製造站共用版面（二遊商店式：分類→卡片格→右側詳細與數量） ─────────
-const TYPE_CAT = { seed: '種子', crop: '食材', meat: '食材', fish: '食材', food: '料理', feed: '畜牧', animal: '畜牧', machine: '設施', place: '設施', scout: '設施', decor: '家具', gift: '家具', tool: '工具', mat: '材料' };
+const TYPE_CAT = { seed: '種子', crop: '食材', meat: '食材', fish: '食材', food: '料理', feed: '畜牧', animal: '畜牧', machine: '設施', place: '設施', scout: '設施', decor: '家具', gift: '家具', tool: '工具', mat: '材料', sapling: '種子', fert: '種子', artisan: '加工品' };
 const catName = id => TYPE_CAT[G.ITEMS[id]?.type] || '其他';
-const CAT_ORDER = ['收購', '種子', '料理', '食材', '畜牧', '設施', '家具', '工具', '材料', '配方', '鍛造', '其他'];
+const CAT_ORDER = ['收購', '種子', '料理', '食材', '加工品', '畜牧', '設施', '家具', '工具', '材料', '配方', '鍛造', '其他'];
 const price0 = p => Math.round(p * (S().relics.includes('r_trade') ? .9 : 1)); // 貿易遺物打九折（與 G.buy 相同）
 // e：{ key, id, name, tag, ok, lock, cat, detail(st) }
 function storeHtml(scope, list, opts = {}) {
@@ -553,6 +553,17 @@ function render() {
       h = panel('羅德島試驗田 · 地圖', `<div class="mapbox"><div class="mapwrap"><canvas id="mapcv"></canvas></div><div class="maplegend">${facHtml}${G.MERCHANTS.map(d => { const op = G.merchantOpen(d); const days = d.m.days.length === 7 ? '每天' : '週' + d.m.days.map(x => '一二三四五六日'[x]).join(''); return `<span class="${op ? 'ok' : 'no'}"><img src="assets/avatar/${d.char}.png" alt="">${esc(d.name)} <small>${op ? '營業中' : days}</small></span>`; }).join('')}</div></div>`, 'wide');
       break;
     }
+    case 'museum': {
+      // 羅德島資料室（動森博物館）：已捐贈的展品亮起，未捐贈的顯示剪影；口袋裡有可捐的會標出來
+      const got = s.museum || [], total = G.museumAll().length, canGive = new Set(s.inv.filter(Boolean).map(v => v.id));
+      const groups = G.museumGroups().map(([name, ids]) => `<section class="mgroup"><h3>${name} <span class="muted">${ids.filter(id => got.includes(id)).length}／${ids.length}</span></h3><div class="grid museum">${ids.map(id => {
+        const has = got.includes(id), can = !has && canGive.has(id);
+        return `<button class="slot ${has ? 'done' : can ? 'can' : 'unk'}" ${can ? `data-act="donate" data-id="${id}"` : ''} title="${esc(has || can || S().seen[id] ? G.ITEMS[id].name : '？？？')}">${icon(id)}${can ? '<i class="n">捐</i>' : ''}</button>`;
+      }).join('')}</div></section>`).join('');
+      const next = G.MUSEUM_REWARDS.find(r => r.n > got.length);
+      h = panel('羅德島資料室 · 收藏展櫃', `<p class="muted">把釣到的魚、捕到的蟲和挖到的礦物捐給資料室，每種一件。亮起的是已收藏的展品，標著「捐」的可以從口袋直接捐贈。</p><div class="row left"><b>收藏 ${got.length}／${total}</b>${next ? `<span class="muted">下一個獎勵：${next.n} 件 → ${esc(next.text)}</span>` : '<span class="tag">全部獎勵已領取</span>'}${canGive.size && G.museumAll().some(id => canGive.has(id) && !got.includes(id)) ? '<button class="primary" data-act="donateall">全部捐贈</button>' : ''}</div>${groups}`, 'wide');
+      break;
+    }
     case 'summary': {
       const sm = openArg;
       h = panel(`第 ${sm.day} 天結束`, `${sm.lines.map(l => `<p>${esc(l)}</p>`).join('')}<div class="list">${sm.items.map(e => `<div class="li">${icon(e.id)}<div class="grow">${esc(G.ITEMS[e.id].name)} ×${e.n}</div>${gold(e.v)}</div>`).join('') || '<p class="muted">今天沒有出貨。</p>'}</div><h3>出貨收入 ${gold(sm.total)}</h3><button class="primary wide" data-act="close">迎接第 ${sm.day + 1} 天</button>`, 'narrow');
@@ -628,6 +639,8 @@ function onModalClick(e) {
     case 'craftn': { const r = G.RECIPES[i]; let k = 0; while (k < +b.dataset.n && G.craft(r)) k++; if (k) UI.toast(G.ITEMS[r.out].icon, `製造了 ${G.ITEMS[r.out].name} ×${k * (r.n || 1)}`); break; }
     case 'msellid': { const id = b.dataset.id; let k; while ((k = s.inv.findIndex(v => v && v.id === id)) >= 0) G.sellTo(openArg.def, k, 999); break; }
     case 'unlock': G.unlock(b.dataset.id); break;
+    case 'donate': G.donate(b.dataset.id); break;
+    case 'donateall': for (const id of G.museumAll()) G.donate(id); break;
     case 'penpet': G.penPet(openArg, i); break;
     case 'penrel': G.penRelease(openArg, i); break;
     case 'penfeed': G.penFeed(openArg); break;

@@ -62,3 +62,11 @@
 6. **擺設物碰撞**：節慶攤位和信箱沒有加進碰撞，玩家可以穿過。
 7. **商人、製造站**：只用程式檢查過資料完整，沒有逐一點過所有介面。
 8. **README** 的技術描述要跟上目前內容。
+
+## 第一梯隊玩法（2026-12-05 加入，出自星露谷／動森）
+- **天氣**：`main.js` 的 `rollWeather`（晴／雨／雷雨／強風／冬天下雪），`G.wetWeather()` 判斷雨天類；蟲的 `wind: true` 為強風天限定。
+- **作物品質**：`data.js` 依 `QUALITY_BASE` 自動產生 `<id>_q1`（銀星）、`<id>_q2`（金星），`base` 指回原作物；料理、委託只認一般品質；圖鑑不收品質變體。肥料 `fert_q`（品質）、`fert_s`（生長）記在 `soil.fert`。
+- **加工設施**：`PROCESS`（`m_keg` 發酵槽 3 天、`m_jar` 保存罐 2 天），產物 `drink_<id>`、`jam_<id>`；進度記在 `s.mach[k].proc`。
+- **果樹**：`FRUITS`、`tree_<id>` 樹苗（type `sapling`，放在 `s.placed`，年齡記在 `s.mach[k].age`），`TREE_DAYS` 天長成，當季每天結果（樹上最多 3 顆）。
+- **羅德島資料室**（動森博物館）：廣場 `SPOTS.museum`，捐贈記在 `s.museum`，里程碑 `MUSEUM_REWARDS`。
+- 新道具圖示都是自繪 SVG（`SVG_ICONS.fruit/sapling/fert/keg/jar/drink/preserve`），尚未找到同名官方圖。

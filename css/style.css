@@ -401,6 +401,12 @@ button.need:disabled{cursor:default}
 .qty button{padding:3px 8px}
 @media (max-width:700px){.smain{grid-template-columns:1fr}.sdetail{position:static}}
 .qty button{white-space:nowrap;flex:1}
+/* 版面修正：分類鈕不換行、卡片名稱最多兩行、對話面板挑禮物時加寬 */
+.panel .scats button:not(.slot):not(.x){min-height:34px;padding:4px 10px;white-space:nowrap}
+.sgrid .card b{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;line-height:1.25;min-height:2.5em}
+.sgrid{grid-template-columns:repeat(auto-fill,minmax(118px,1fr))}
+.panel.talk:has(.store){width:min(1040px,100%);align-self:center;margin-bottom:0}
+.panel.talk:has(.store) .smain{grid-template-columns:1fr 260px}
 .sgrid{grid-auto-rows:max-content}.sgrid .card{min-height:98px;flex-shrink:0}.sdetail button.primary:disabled{background:#3a3f48!important;border-color:#3a3f48!important;color:var(--mut);cursor:default}
 /* 倉庫格子＋拖曳 */
 .storage-grids{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:16px;align-items:start}
@@ -413,4 +419,18 @@ button.need:disabled{cursor:default}
 .slot.empty{background:#1f2329;border-style:dashed;border-color:#2c3038}
 .slot.tool{opacity:.55;cursor:default}
 [data-sdrag]{touch-action:none;cursor:grab}
-@media(max-width:700px){.storage-grids{grid-template-columns:1fr}}
+@media(max-width:700px){.storage-grids{grid-template-columns:1fr}}/* 作物品質星標（星露谷銀星／金星） */
+.ic .star{position:absolute;left:-3px;bottom:-4px;font-size:14px;line-height:1;text-shadow:0 0 2px #000,0 0 2px #000}
+.ic .star.q1{color:#d8e0e8}
+.ic .star.q2{color:#f4c430}
+.ic.sm .star{font-size:10px}
+/* 羅德島資料室 */
+.mgroup{margin-top:10px}
+.grid.museum{grid-template-columns:repeat(12,1fr)}
+.grid.museum .slot:nth-child(-n+10){border-bottom-color:#3a3f48}
+.grid.museum .slot.unk .ic{filter:brightness(0) opacity(.4)}
+.grid.museum .slot.done{border-color:#7bd88f55;background:#24302a}
+.grid.museum .slot.can{border-color:var(--acc);background:#2a2516;cursor:pointer}
+.grid.museum .slot .n{color:var(--acc)}
+.grid.museum .slot:not(.can){cursor:default}
+@media(max-width:700px){.grid.museum{grid-template-columns:repeat(6,1fr)}}

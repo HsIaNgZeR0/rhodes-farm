@@ -1,6 +1,6 @@
 // 羅德島田園記：主程式（場景、玩家、幹員、農務、時間與存檔）
 import * as THREE from '../vendor/three.module.min.js';
-import { ITEMS, CROPS, ROCKS, RECIPES, SHOP, UPGRADES, NPCS, PLAYABLE, ICON, WEEK, FISH, SEA_FISH, SKILLS, SKILL_XP, DEX_REWARDS, STATIONS, ASSIGN_MIN_TRUST, BASIC_FURNITURE, CATALOG, PAINTINGS, BLACK, WANTED, MERCHANTS, UNLOCKS, MBOX, BUGS, LURE_BUGS, MIGRATE, REFUND, CROP_MIGRATE, TREASURE, BUNDLES, BUNDLE_FINAL, ANIMALS, TRAP_TABLE, FESTIVALS } from './data.js';
+import { ITEMS, CROPS, ROCKS, RECIPES, SHOP, UPGRADES, NPCS, PLAYABLE, ICON, WEEK, FISH, SEA_FISH, SKILLS, SKILL_XP, DEX_REWARDS, STATIONS, ASSIGN_MIN_TRUST, BASIC_FURNITURE, CATALOG, PAINTINGS, BLACK, WANTED, MERCHANTS, UNLOCKS, MBOX, BUGS, LURE_BUGS, MIGRATE, REFUND, CROP_MIGRATE, TREASURE, BUNDLES, BUNDLE_FINAL, ANIMALS, TRAP_TABLE, FESTIVALS, FRUITS, TREE_DAYS, PROCESS, QUALITY_BASE, MUSEUM_MINERALS, MUSEUM_REWARDS } from './data.js';
 import { W, H, T, FARM, BUILDINGS, SPOTS, generate, buildScene, key, inFarm, rng, makeCrop, makeRock, makePlaced, makeDigSpot, makeFestBooth, makeMailbox, makeBottle, windowMat, tileTop, regionOf, isSea } from './world.js';
 import { ChibiAtlas } from './chibi.js';
 import { Post, makeSky } from './look.js';
@@ -105,7 +105,7 @@ G.addItem = (id, n = 1, quiet) => {
 };
 
 // ───────── 圖鑑 ─────────
-G.dexIds = () => Object.keys(ITEMS).filter(id => ITEMS[id].type !== 'tool' && ITEMS[id].type !== 'seed');
+G.dexIds = () => Object.keys(ITEMS).filter(id => ITEMS[id].type !== 'tool' && ITEMS[id].type !== 'seed' && ITEMS[id].type !== 'sapling' && !ITEMS[id].q);
 G.dexCount = () => G.dexIds().filter(id => S().seen[id]).length;
 function markSeen(id) {
   const s = S(); if (s.seen[id] || ITEMS[id].type === 'tool' || ITEMS[id].type === 'seed') return;
@@ -212,7 +212,11 @@ function refreshObjects() {
   }
   refreshSoil();
   for (const [k, m] of placedMeshes) if (!s.placed[k]) { scene.remove(m); placedMeshes.delete(k); }
-  for (const [k, id] of Object.entries(s.placed)) if (!placedMeshes.has(k)) { const [x, z] = k.split(',').map(Number); const m = makePlaced(id, x, z); m.rotation.y = 0; scene.add(m); placedMeshes.set(k, m); }
+  for (const [k, id] of Object.entries(s.placed)) {
+    const st = ITEMS[id]?.type === 'sapling' ? treeStage(k) : 0, old = placedMeshes.get(k);
+    if (old && old.userData.stage !== st) { scene.remove(old); placedMeshes.delete(k); }
+    if (!placedMeshes.has(k)) { const [x, z] = k.split(',').map(Number); const m = makePlaced(id, x, z, st); m.userData.stage = st; m.rotation.y = 0; scene.add(m); placedMeshes.set(k, m); }
+  }
   for (const [k, m] of forageMeshes) if (!s.forage[k]) { scene.remove(m); forageMeshes.delete(k); }
   for (const [k, id] of Object.entries(s.forage)) if (!forageMeshes.has(k)) {
     const [x, z] = k.split(',').map(Number);
@@ -526,7 +530,7 @@ function useTool() {
     act(); let did = 0;
     for (const [tx, tz] of lineTiles(x, z, [1, 3, 5][s.tools.hoe] || 1)) {
       const kk = key(tx, tz);
-      if (inFarm(tx, tz) && tileAt(tx, tz) === T.GRASS && !blocked(tx, tz) && !s.soil[kk]) { s.soil[kk] = { wet: s.weather === 'rain' ? 1 : 0, crop: null }; did++; burst(tx + .5, .1, tz + .5, 0x8b5a3a, 8); }
+      if (inFarm(tx, tz) && tileAt(tx, tz) === T.GRASS && !blocked(tx, tz) && !s.soil[kk]) { s.soil[kk] = { wet: G.wetWeather() ? 1 : 0, crop: null }; did++; burst(tx + .5, .1, tz + .5, 0x8b5a3a, 8); }
     }
     if (did) { G.gainXp('farm', did); G.spendSanity(2); }
     if (!did && !inFarm(x, z)) UI.toast(null, '只能在農田範圍內翻土。');
@@ -586,6 +590,7 @@ function useTool() {
       const pk = G.placedKeyAt(k), id = s.placed[pk];
       if (s.pens[pk]?.length) { UI.toast(ITEMS[id].icon, '獸欄裡還有狩獵物，先把牠們放回背包。'); return; }
       if (s.mach[pk]?.job) { UI.toast(ITEMS[id].icon, '正在熔煉中，明天再收回。'); return; }
+      if (s.mach[pk]?.proc) { UI.toast(ITEMS[id].icon, '還在加工中，完成後再收回。'); return; }
       // 先收回設施，再領產物；放不下的產物仍留在原設施，避免拆除時遺失。
       if (!G.canReceive(id)) { UI.toast(null, '背包已滿，請先騰出空間再收回設施。'); return; }
       G.addItem(id, 1); G.collectMach(pk);
@@ -619,6 +624,16 @@ function useTool() {
     const pk = Object.keys(s.placed).find(pk => ITEMS[s.placed[pk]].cap && penHit(pk, x, z));
     if (!pk) { UI.toast(it.icon, it.type === 'animal' ? '對著獸欄使用，把牠放進去。' : '對著獸欄使用來餵食。'); return; }
     if (it.type === 'animal') G.penAdd(pk, slot.id); else G.penFeed(pk);
+  } else if (it.type === 'fert') {
+    const so = s.soil[k];
+    if (!so) { UI.toast(it.icon, '肥料要施在翻好的耕地上。'); return; }
+    if (so.fert) { UI.toast(it.icon, `這格已經施過${ITEMS[so.fert].name}了。`); return; }
+    so.fert = slot.id; G.removeItem(slot.id, 1); act('Interact'); refreshSoil(); burst(x + .5, .15, z + .5, slot.id === 'fert_q' ? 0x7bd88f : 0x2ec4d6, 10);
+    UI.toast(it.icon, `施了${it.name}。`);
+  } else if (it.type === 'sapling') {
+    if (!inFarm(x, z) || tileAt(x, z) !== T.GRASS || blocked(x, z) || s.soil[k] || G.placedKeyAt(k) || (Math.floor(player.x) === x && Math.floor(player.z) === z)) { UI.toast(it.icon, '樹苗要種在農田內的空草地上（不能種在耕地上）。'); return; }
+    s.placed[k] = slot.id; s.mach[k] = { age: 0 }; G.removeItem(slot.id, 1); refreshObjects(); act('Interact'); burst(x + .5, .3, z + .5, 0x6ab85a, 12);
+    UI.toast(it.icon, `種下了${it.name}，${TREE_DAYS} 天後長成。`);
   } else if (it.type === 'machine') {
     placeMachine(slot, it, x, z, k);
   } else if (it.type === 'food') {
@@ -686,7 +701,7 @@ function castRod(x, z) {
 }
 function pickFish() {
   const s = S(), lv = G.skillLv('fish') + s.tools.rod, night = s.time >= 1080;
-  const pool = (fishing?.sea ? SEA_FISH : FISH).filter(f => !f.lv || lv >= f.lv).map(f => ({ f, w: f.w * (f.w <= 10 ? fishing.rig.rare : 1) * (night && f.night ? f.night : 1) * (s.weather === 'rain' && f.rain ? f.rain : 1) }));
+  const pool = (fishing?.sea ? SEA_FISH : FISH).filter(f => !f.lv || lv >= f.lv).map(f => ({ f, w: f.w * (f.w <= 10 ? fishing.rig.rare : 1) * (night && f.night ? f.night : 1) * (G.wetWeather() && f.rain ? f.rain * (s.weather === 'storm' ? 1.5 : 1) : 1) }));
   let r = Math.random() * pool.reduce((a, p) => a + p.w, 0);
   for (const p of pool) { r -= p.w; if (r <= 0) return p.f; }
   return pool[0].f;
@@ -771,7 +786,7 @@ function spawnBug() {
     return;
   }
   const midday = s.time >= 600 && s.time <= 960;
-  const pool = BUGS.filter(b => (!b.night || night) && (!b.rain || s.weather === 'rain') && (!b.sun || (s.weather === 'sun' && midday)));
+  const pool = BUGS.filter(b => (!b.night || night) && (!b.rain || G.wetWeather()) && (!b.wind || s.weather === 'wind') && (!b.sun || (s.weather === 'sun' && midday)));
   for (let tries = 0; tries < 24; tries++) {
     let r = Math.random() * pool.reduce((a, b) => a + b.w, 0), def = pool[0];
     for (const b of pool) { r -= b.w; if (r <= 0) { def = b; break; } }
@@ -859,6 +874,13 @@ function nearWater(x, z) {
   if (pid === 'd_fountain' || pid === 's_fountain') return true;
   return false;
 }
+// 收成品質（星露谷銀星／金星）：農耕等級與基礎肥料提高機率
+function harvestQuality(so, id) {
+  if (!ITEMS[id + '_q1']) return id;
+  const lv = G.skillLv('farm'), f = so?.fert === 'fert_q', r = Math.random();
+  const gold = .02 + lv * .012 + (f ? .12 : 0), silver = .12 + lv * .03 + (f ? .25 : 0);
+  return r < gold ? id + '_q2' : r < gold + silver ? id + '_q1' : id;
+}
 function harvest(x, z) {
   const s = S(), k = key(x, z), so = s.soil[k];
   if (s.forage[k]) {
@@ -869,7 +891,9 @@ function harvest(x, z) {
   }
   if (so?.crop && cropStage(so.crop) === 3) {
     const c = CROPS[so.crop.id]; const n = 1 + (Math.random() < .2 + G.skillLv('farm') * .04 + G.perk('farm','yield') + G.foodBonus('farm') ? 1 : 0) + (s.relics.includes('r_more') && chance(.2) ? 1 : 0);
-    if (G.addItem(c.item, n) === 0) return true;
+    const qid = harvestQuality(so, c.item);
+    if (qid !== c.item) { if (!G.addItem(qid, 1)) return true; if (n > 1) G.addItem(c.item, n - 1); }
+    else if (G.addItem(c.item, n) === 0) return true;
     s.stats.harvested += n; G.gainXp('farm', 3 + c.days); G.task('harvest', n);
     if (c.regrow) so.crop.age = c.days - c.regrow; else { so.crop = null; so.fert = null; }
     act(); refreshSoil(); burst(x + .5, .4, z + .5, c.fruit, 12); return true;
@@ -884,6 +908,7 @@ function interactables() {
   for (const b of BUILDINGS) list.push({ x: b.door[0], z: b.door[1], label: b.prompt, run: () => UI.open(b.id) });
   list.push({ x: SPOTS.bin.x + .5, z: SPOTS.bin.z + 1, label: SPOTS.bin.prompt, run: () => UI.open('bin') });
   list.push({ x: SPOTS.board.x + .5, z: SPOTS.board.z + 1, label: SPOTS.board.prompt, run: () => UI.open('board') });
+  list.push({ x: SPOTS.museum.x + .5, z: SPOTS.museum.z + 1, label: SPOTS.museum.prompt, run: () => UI.open('museum') });
   list.push({ x: 9.6, z: 7, ready: G.mailUnread() > 0, label: G.mailUnread() ? `查看信箱（${G.mailUnread()} 封新信）` : '查看信箱', run: () => UI.open('mail') });
   if (!player.sitting) for (const [x, z] of map.benches) list.push({ x: x + .5, z: z + .5, label: '坐下休息', run: () => sitAt(x + .5, z + .72) });
   for (const def of MERCHANTS) {
@@ -896,8 +921,15 @@ function interactables() {
     if (id === 'd_bbq') list.push({ x: x + .5, z: z + .5, label: '使用戶外烤爐（製作）', run: () => UI.open('craft') });
     const it = ITEMS[id];
     if (it.cap) { for (const [dx, dz] of [[0, -1.6], [0, 1.6], [-1.6, 0], [1.6, 0]]) list.push({ x: x + .5 + dx, z: z + .5 + dz, hintKey: 'pen:' + k, ready: !!G.machOut(k), label: `查看${it.name}`, run: () => UI.open('pen', k) }); continue; }
+    if (it.type === 'sapling') {
+      const age = S().mach[k]?.age || 0, f = FRUITS[it.fruit], sn = '春夏秋冬'[f.season];
+      if (G.machOut(k)) list.push({ x: x + .5, z: z + .5, ready: true, label: `採收${f.name}`, run: () => G.collectMach(k) });
+      else list.push({ x: x + .5, z: z + .5, label: age < TREE_DAYS ? `${f.name}樹（還要 ${TREE_DAYS - age} 天長成）` : `${f.name}樹（${sn}天結果）`, run: () => UI.toast(it.icon, age < TREE_DAYS ? `再 ${TREE_DAYS - age} 天就會長成。` : `${f.name}樹在${sn}天每天結一顆果實，樹上最多掛 3 顆。`) });
+      continue;
+    }
     if (it.type !== 'machine') continue;
     if (G.machOut(k)) list.push({ x: x + .5, z: z + .5, ready: true, label: `收取${it.name}的產物`, run: () => G.collectMach(k) });
+    else if (PROCESS[id]) { const pr = S().mach[k]?.proc; list.push({ x: x + .5, z: z + .5, label: pr ? `${it.name}（${ITEMS[pr.out].name}，還要 ${pr.left} 天）` : `${it.name}：放入手上的作物或果實`, run: () => G.process(k) }); }
     else if (SMELT[id]) list.push({ x: x + .5, z: z + .5, label: S().mach[k]?.job ? `${it.name}（熔煉中）` : `${it.name}：放入清水×1＋${ITEMS[SMELT[id][0]].name}×${SMELT[id][1]}`, run: () => G.smelt(k) });
   }
   const f = G.festOn();
@@ -1011,8 +1043,46 @@ G.smelt = k => {
   G.removeItem('water', 1); G.removeItem(mat, n); s.mach[k] ||= {}; s.mach[k].job = 1;
   UI.toast(ITEMS.gold.icon, `${ITEMS[id].name}開始熔煉，明天早上會產出粗製赤金。`); refreshObjects();
 };
+// ───────── 天氣（星露谷）：晴、雨、雷雨、強風、冬天下雪 ─────────
+G.wetWeather = () => S().weather === 'rain' || S().weather === 'storm';
+const WEATHER_TEXT = { sun: '今天天氣晴朗。', rain: '今天下雨，作物會自動澆到水；黑水源石蟲等雨天生物會出現。', storm: '今天有雷雨！作物會自動澆到水，雨天的魚更容易上鉤。', wind: '今天颳強風，海灘的震風蟲出來了。', snow: '今天下雪，作物不會自動澆水，記得照顧冬季作物。' };
+function rollWeather(day) {
+  const se = Math.floor((day - 1) / SEASON_LEN) % 4, r = rng(day * 7919)();
+  if (se === 3) return r < .25 ? 'snow' : r < .33 ? 'wind' : 'sun';
+  if (r < (se === 1 ? .1 : .05)) return 'storm';
+  if (r < .22) return 'rain';
+  if (r < (se === 1 ? .26 : .32)) return 'wind';
+  return 'sun';
+}
+G.rollWeather = rollWeather;
+// ───────── 果樹（星露谷） ─────────
+const treeStage = k => { const a = S().mach[k]?.age || 0; return a >= TREE_DAYS ? 2 : a >= TREE_DAYS / 2 ? 1 : 0; };
+// ───────── 加工設施（星露谷酒桶、醃漬罐） ─────────
+const procInput = id => { const b = ITEMS[id]?.base || id; return QUALITY_BASE.includes(b) ? b : null; };
+G.process = k => {
+  const s = S(), id = s.placed[k], P = PROCESS[id], it = ITEMS[id];
+  const pr = s.mach[k]?.proc;
+  if (pr) return UI.toast(it.icon, `${it.name}正在${P.verb}${ITEMS[pr.out].name}，還要 ${pr.left} 天。`);
+  const held = s.hold && procInput(s.hold) && G.count(s.hold) ? s.hold : s.inv.find(v => v && procInput(v.id))?.id;
+  if (!held) return UI.toast(it.icon, `${it.name}可以放入：${QUALITY_BASE.map(b => ITEMS[b].name).join('、')}。`);
+  const out = P.pre + procInput(held);
+  G.removeItem(held, 1); s.mach[k] ||= {}; s.mach[k].proc = { out, left: P.days };
+  UI.toast(ITEMS[out].icon, `放入了${ITEMS[held].name}，${P.days} 天後做成${ITEMS[out].name}。`); refreshObjects();
+};
+// ───────── 羅德島資料室（動森博物館捐贈） ─────────
+G.museumGroups = () => [['漁獲', [...FISH, ...SEA_FISH].map(f => f.id)], ['小蟲', BUGS.map(b => b.id)], ['礦物', MUSEUM_MINERALS]];
+G.museumAll = () => G.museumGroups().flatMap(([, ids]) => ids);
+G.MUSEUM_REWARDS = MUSEUM_REWARDS;
+G.donate = id => {
+  const s = S(); s.museum ||= [];
+  if (!G.museumAll().includes(id) || s.museum.includes(id) || !G.count(id)) return false;
+  G.removeItem(id, 1); s.museum.push(id);
+  const n = s.museum.length; UI.toast(ITEMS[id].icon, `捐贈了${ITEMS[id].name}！資料室收藏 ${n} 件。`);
+  for (const r of MUSEUM_REWARDS) if (r.n === n) { if (r.money) G.money(r.money); if (r.item) G.addItem(r.item[0], r.item[1], true); UI.toast(r.item ? ITEMS[r.item[0]].icon : 'GOLD', `資料室收藏達 ${n} 件：獲得${r.text}！`); }
+  return true;
+};
 // 獸欄
-G.penAdd = (k, an) => {
+G.penAdd =(k, an) => {
   if (!ANIMALS[an] || !G.count(an) || !ITEMS[S().placed[k]]?.cap) return;
   const s = S(), pen = s.pens[k] ||= [], def = ITEMS[s.placed[k]];
   if (ITEMS[an].big && !def.big) return UI.toast(ITEMS[an].icon, `${ANIMALS[an].name}太大了，要住大型獸欄。`);
@@ -1342,7 +1412,7 @@ G.giftReact = (a, slotIdx) => {
   const r = s.npc[a.def.id];
   if (r.gift === s.day) return { text: '今天已經送過禮物了。', msgs: [] };
   const id = slot.id, d = a.def;
-  const kind = d.love.includes(id) ? 'love' : d.like.includes(id) ? 'like' : d.dislike.includes(id) ? 'dislike' : 'neutral';
+  const bid = ITEMS[id].base || id, kind = d.love.includes(bid) ? 'love' : d.like.includes(bid) ? 'like' : d.dislike.includes(bid) ? 'dislike' : 'neutral';
   G.removeItem(id, 1); r.gift = s.day; G.task('gift');
   const msgs = G.trustAdd(d.id, { love: 10, like: 5, neutral: 2, dislike: -3 }[kind]);
   return { text: fmt(d.gift[kind], G.playerName()), kind, msgs };
@@ -1451,6 +1521,7 @@ G.endDay = (passout = false) => {
   // 作物生長
   for (const [k, so] of Object.entries(s.soil)) {
     if (so.crop && so.wet && (G.cropInSeason(so.crop.id) || s.day % 2 === 0)) so.crop.age++;
+    if (so.crop && so.wet && so.fert === 'fert_s' && Math.random() < 1 / 3) so.crop.age++;
     if (!so.crop && !so.wet && Math.random() < .12) delete s.soil[k];
     else so.wet = 0;
   }
@@ -1483,6 +1554,11 @@ G.endDay = (passout = false) => {
   for (const [k, id] of Object.entries(s.placed)) {
     const [x, z] = k.split(',').map(Number);
     if (DAILY[id]) addOut(k, ...DAILY[id]);
+    if (PROCESS[id] && s.mach[k]?.proc && --s.mach[k].proc.left <= 0) { addOut(k, s.mach[k].proc.out, 1); delete s.mach[k].proc; }
+    if (ITEMS[id].type === 'sapling') {
+      const m = s.mach[k] ||= { age: 0 }, fid = ITEMS[id].fruit; m.age = (m.age || 0) + 1;
+      if (m.age >= TREE_DAYS && G.season() === FRUITS[fid].season && (m.outs?.[fid] || 0) < 3) addOut(k, fid, 1);
+    }
     if (SMELT[id] && s.mach[k]?.job) { s.mach[k].job = 0; addOut(k, 'gold', 1 + (s.relics.includes('r_gold') && Math.random() < .35 ? 1 : 0)); }
     if (id === 'm_trap' || id === 'm_trap2') {
       const tbl = TRAP_TABLE[regionOf(x, z)] || TRAP_TABLE.grass, pool = id === 'm_trap' ? tbl.filter(([a]) => !ITEMS[a].big) : tbl;
@@ -1510,15 +1586,15 @@ G.endDay = (passout = false) => {
   const fNext = (s.day) % 7 === 6 ? FESTIVALS[Math.floor(s.day / 7) % 2] : null;
   if (fNext) sum.lines.push(`明天（週日）9:00～16:00 是「${fNext.name}」！${fNext.desc}`);
   // 天氣
-  s.weather = rng(s.day * 7919)() < .2 ? 'rain' : 'sun';
-  if (s.weather === 'rain') for (const so of Object.values(s.soil)) so.wet = 1;
+  s.weather = rollWeather(s.day);
+  if (G.wetWeather()) for (const so of Object.values(s.soil)) so.wet = 1;
   for (const [k, id] of Object.entries(s.placed)) {
     if (id !== 'sprinkler' && id !== 'sprinkler2') continue;
     const [x, z] = k.split(',').map(Number);
     const around = id === 'sprinkler2' ? [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]] : [[1, 0], [-1, 0], [0, 1], [0, -1]];
     for (const [dx, dz] of around) { const so = s.soil[key(x + dx, z + dz)]; if (so) so.wet = 1; }
   }
-  if (s.weather === 'rain') sum.lines.push('明天會下雨，作物會自動澆到水。');
+  sum.lines.push(WEATHER_TEXT[s.weather]);
   newDayEvents(R, sum);
   // 基建派駐
   const PROD = [['ori', 3], ['wood', 4], ['sugar', 2], ['ori2', 1], ['rock', 3], ['junk', 1]];
@@ -1623,7 +1699,7 @@ const skyKeys = [ // [分鐘, 地平線色, 天頂色, 太陽強度, 半球強�
   [1200, 0x5a5480, 0x2a2f5a, .5, .5, 1], [1290, 0x1e2444, 0x0c1028, .3, .4, 1], [1560, 0x141a33, 0x070a1a, .25, .36, 1],
 ];
 const cA = new THREE.Color(), cB = new THREE.Color(), cT = new THREE.Color();
-let lampLevel = 0, lastT = 0;
+let lampLevel = 0, lastT = 0, flashT = 0;
 function lighting() {
   const s = S(), t = s.time;
   let i = 0; while (i < skyKeys.length - 2 && t > skyKeys[i + 1][0]) i++;
@@ -1631,7 +1707,9 @@ function lighting() {
   cA.setHex(a[1]).lerp(cB.setHex(b[1]), f);
   cT.setHex(a[2]).lerp(cB.setHex(b[2]), f);
   let sunI = a[3] + (b[3] - a[3]) * f, hemiI = a[4] + (b[4] - a[4]) * f, lamp = a[5] + (b[5] - a[5]) * f;
-  if (s.weather === 'rain') { cA.lerp(cB.setHex(0x8a96a2), .6); cT.lerp(cB.setHex(0x6a7682), .7); sunI *= .45; hemiI *= .9; lamp = Math.max(lamp, .4); }
+  if (s.weather === 'storm') { if (Math.random() < .004) flashT = 1; if (flashT > .01) { flashT *= .86; } else flashT = 0; }
+  if (G.wetWeather() || s.weather === 'snow') { cA.lerp(cB.setHex(s.weather === 'snow' ? 0xc8d0d8 : s.weather === 'storm' ? 0x6a7480 : 0x8a96a2), .6); cT.lerp(cB.setHex(0x6a7682), .7); sunI *= .45; hemiI *= .9; lamp = Math.max(lamp, .4); }
+  if (flashT) { sunI += flashT * 3; hemiI += flashT * 1.6; cA.lerp(cB.setHex(0xeef4ff), flashT * .5); }
   scene.background.copy(cA); scene.fog.color.copy(cA);
   const now = clock.elapsedTime, dt = Math.min(.1, now - lastT); lastT = now;
   sky.update(camera.position, cT, cA, dt, lamp);
@@ -1813,13 +1891,15 @@ function tick(dt) {
   }
   updateParts(dt);
   // 雨
-  rain.visible = s.weather === 'rain';
+  const snow = s.weather === 'snow';
+  rain.visible = G.wetWeather() || snow;
   if (rain.visible) {
-    const pos = rainGeo.attributes.position.array;
+    const pos = rainGeo.attributes.position.array, sp = snow ? 1.8 : s.weather === 'storm' ? 22 : 16;
+    rain.material.color.setHex(snow ? 0xffffff : 0xc8dcf0); rain.material.opacity = snow ? .9 : .55;
     rainDrops.forEach((d, i) => {
-      d.y -= dt * 16; if (d.y < 0) { d.y = 14; d.x = Math.random() * 40 - 20; d.z = Math.random() * 40 - 20; }
-      const x = camTarget.x + d.x, z = camTarget.z + d.z;
-      pos.set([x, d.y, z, x - .05, d.y + .5, z], i * 6);
+      d.y -= dt * sp; if (d.y < 0) { d.y = 14; d.x = Math.random() * 40 - 20; d.z = Math.random() * 40 - 20; }
+      const x = camTarget.x + d.x + (snow ? Math.sin(d.y * 1.3 + i) * .4 : 0), z = camTarget.z + d.z;
+      pos.set(snow ? [x, d.y, z, x + .06, d.y + .06, z] : [x, d.y, z, x - (s.weather === 'storm' ? .15 : .05), d.y + .5, z], i * 6);
     });
     rainGeo.attributes.position.needsUpdate = true;
   }

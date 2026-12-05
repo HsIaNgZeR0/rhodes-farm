@@ -12,8 +12,16 @@ const svgURL = s => 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(s);
 for (const [id,color] of [['bait','#c79c64'],['baitrare','#9a8bd1']]) SVG_ICONS[id]=`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><path d="M18 18h28l7 35H11z" fill="#e9dfca" stroke="#444b55" stroke-width="3"/><path d="M18 18l5-10h18l5 10" fill="none" stroke="#444b55" stroke-width="3"/><circle cx="26" cy="34" r="6" fill="${color}"/><circle cx="39" cy="43" r="7" fill="${color}"/><circle cx="23" cy="48" r="4" fill="${color}"/></svg>`;
 SVG_ICONS.float='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><path d="M32 6v52" stroke="#424d59" stroke-width="3"/><ellipse cx="32" cy="32" rx="13" ry="19" fill="#f5ead7" stroke="#424d59" stroke-width="3"/><path d="M19 32h26c0-12-5-19-13-19s-13 7-13 19" fill="#dc7668"/></svg>';
 SVG_ICONS.hook='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><circle cx="37" cy="10" r="5" fill="none" stroke="#c0d5df" stroke-width="5"/><path d="M37 15v27c0 18-24 18-24 0V31l8 9" fill="none" stroke="#c0d5df" stroke-width="5" stroke-linejoin="round"/><rect x="32" y="24" width="10" height="8" rx="2" fill="#70c6c7"/></svg>';
+// 第一梯隊新增（自繪）：果實、樹苗、肥料、發酵槽、保存罐、發酵飲、醃漬／果醬
+SVG_ICONS.fruit = c => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><ellipse cx="32" cy="57" rx="16" ry="4" fill="#00000026"/><circle cx="32" cy="36" r="19" fill="${c}" stroke="#3a2a22" stroke-width="2.5"/><path d="M32 18c0-6 2-9 5-11" stroke="#5a3a22" stroke-width="3" fill="none" stroke-linecap="round"/><path d="M35 14c6-5 13-4 15 0-5 3-11 3-15 0z" fill="#5aa860" stroke="#2f5a32" stroke-width="2"/><ellipse cx="24" cy="29" rx="5" ry="3.4" fill="#ffffff70" transform="rotate(-30 24 29)"/></svg>`;
+SVG_ICONS.sapling = c => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><path d="M16 46h32l-4 14H20z" fill="#c06a3a" stroke="#5a2e18" stroke-width="2.5"/><rect x="14" y="42" width="36" height="6" rx="2" fill="#d98a52" stroke="#5a2e18" stroke-width="2.5"/><path d="M32 42V20" stroke="#6a4a2a" stroke-width="4" stroke-linecap="round"/><path d="M32 28c-12 0-16-8-14-14 8 0 14 4 14 14zM32 22c10 0 15-7 13-13-8 0-13 4-13 13z" fill="#6ab85a" stroke="#2f5a32" stroke-width="2"/><circle cx="41" cy="30" r="5" fill="${c}" stroke="#3a2a22" stroke-width="2"/></svg>`;
+SVG_ICONS.fert = c => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><path d="M14 18h36l-3 40H17z" fill="#e9dfca" stroke="#4a4038" stroke-width="3"/><path d="M14 18l6-9h24l6 9" fill="#d8ccb2" stroke="#4a4038" stroke-width="3"/><rect x="18" y="28" width="28" height="16" rx="3" fill="${c}" stroke="#4a4038" stroke-width="2"/><path d="M32 31v10M27 36h10" stroke="#fff" stroke-width="3" stroke-linecap="round"/></svg>`;
+SVG_ICONS.keg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><ellipse cx="32" cy="58" rx="18" ry="4" fill="#00000026"/><path d="M16 12h32c3 15 3 31 0 44H16c-3-13-3-29 0-44z" fill="#a8743f" stroke="#4a2e18" stroke-width="3"/><path d="M14 22h36M14 46h36" stroke="#5a5f68" stroke-width="4"/><rect x="40" y="30" width="12" height="6" rx="2" fill="#8a9099" stroke="#3a3f48" stroke-width="2"/><circle cx="32" cy="34" r="6" fill="#f4c430" stroke="#6a4a10" stroke-width="2"/></svg>';
+SVG_ICONS.jar = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><ellipse cx="32" cy="58" rx="16" ry="4" fill="#00000026"/><rect x="20" y="6" width="24" height="9" rx="2" fill="#5a5f68" stroke="#2b2f36" stroke-width="2.5"/><path d="M18 16h28c4 6 4 34 0 40H18c-4-6-4-34 0-40z" fill="#bfe6ea" stroke="#3a6a72" stroke-width="3"/><path d="M19 30h26v22H19z" fill="#e5552f" opacity=".75"/><rect x="22" y="22" width="20" height="8" fill="#f2ead8" stroke="#6a5a48" stroke-width="1.5"/></svg>';
+SVG_ICONS.drink = c => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><ellipse cx="32" cy="58" rx="12" ry="3.5" fill="#00000026"/><rect x="27" y="4" width="10" height="8" rx="2" fill="#8a5a3a" stroke="#3a2418" stroke-width="2"/><path d="M27 12h10v8c8 4 10 10 10 16v18c0 3-2 4-4 4H21c-2 0-4-1-4-4V36c0-6 2-12 10-16z" fill="#7fb8a0" fill-opacity=".55" stroke="#2f4a40" stroke-width="2.5"/><path d="M18.5 34h27v20c0 2-1 3-3 3h-21c-2 0-3-1-3-3z" fill="${c}"/><rect x="20" y="38" width="24" height="10" fill="#f2ead8" stroke="#6a5a48" stroke-width="1.5"/></svg>`;
+SVG_ICONS.preserve = c => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><ellipse cx="32" cy="58" rx="15" ry="3.5" fill="#00000026"/><path d="M20 10h24v6H20z" fill="#c8a040" stroke="#5a4418" stroke-width="2.5"/><path d="M19 16h26c4 6 4 34 0 40H19c-4-6-4-34 0-40z" fill="#e8f4f2" fill-opacity=".6" stroke="#3a5a5a" stroke-width="2.5"/><path d="M18 26h28v26c0 3-1 4-3 4H21c-2 0-3-1-3-4z" fill="${c}"/><circle cx="26" cy="36" r="3" fill="#ffffff80"/><circle cx="36" cy="44" r="2.5" fill="#ffffff80"/></svg>`;
 export const ICON = id => {
-  if (id.startsWith('svg:')) { const [, k, c, m] = id.split(':'); return svgURL(k === 'paint' ? SVG_ICONS.paint('#' + c, +m) : SVG_ICONS[k]); }
+  if (id.startsWith('svg:')) { const [, k, c, m] = id.split(':'); const v = SVG_ICONS[k]; return svgURL(typeof v === 'function' ? v('#' + c, +m) : v); }
   return `assets/item/${id}.png`;
 };
 
@@ -205,7 +213,7 @@ export const ITEMS = {
   bug_berry:   { name: '漿果蟲', type: 'bug', icon: 'enemy_10002_trtrsl', sell: 90, desc: '喜歡待在作物旁邊。' },
   bug_tree:    { name: '擬樹蟲', type: 'bug', icon: 'enemy_7065_xbpnst', sell: 230, desc: '偽裝成小樹苗的蟲。' },
   bug_shell:   { name: '盜殼蟲', type: 'bug', icon: 'enemy_10131_pycshd', sell: 120, desc: '在海灘上偷別人的殼。' },
-  bug_wind:    { name: '震風蟲', type: 'bug', icon: 'enemy_7073_xblcst', sell: 260, desc: '海風大的日子會出現在海灘。' },
+  bug_wind:    { name: '震風蟲', type: 'bug', icon: 'enemy_7073_xblcst', sell: 260, desc: '只在颳強風的日子出現在海灘。' },
   bug_ice:     { name: '冰爆源石蟲', type: 'bug', icon: 'enemy_1067_snslime', sell: 160, desc: '只在下雨天出現。' },
   bug_glow:    { name: '熒殼源石蟲', type: 'bug', icon: 'enemy_6008_mtslms', sell: 190, desc: '夜晚會發光的源石蟲。' },
   bug_stag:    { name: '巨鍬蟲', type: 'bug', icon: 'enemy_18004_lhbmom', sell: 620, desc: '森林深處的夜行性大蟲。' },
@@ -213,6 +221,47 @@ export const ITEMS = {
   sea_diaman:  { name: '磐蟹', type: 'bug', icon: 'enemy_1016_diaman', sell: 70, desc: '在沙灘上橫著走的螃蟹。' },
   sea_chest:   { name: '寶箱寄居磐蟹', type: 'bug', icon: 'enemy_7068_xbchst', sell: 1200, desc: '背著寶箱的磐蟹，夜裡偶爾在沙灘出沒。' },
 };
+
+// ───────── 第一梯隊（星露谷）：果樹、作物品質、肥料、加工設施 ─────────
+// 果樹（星露谷果樹）：種下樹苗 TREE_DAYS 天後長成，當季每天結 1 顆果實（樹上最多 3 顆）
+export const TREE_DAYS = 10;
+export const FRUITS = {
+  cherry: { name: '櫻桃', col: 'c0303a', hex: 0xc0303a, season: 0, sell: 70, price: 900 },
+  peach:  { name: '桃子', col: 'f7a8a0', hex: 0xf7a8a0, season: 1, sell: 85, price: 1000 },
+  apple:  { name: '蘋果', col: 'e0474c', hex: 0xe0474c, season: 2, sell: 80, price: 950 },
+  orange: { name: '柑橘', col: 'f39a2a', hex: 0xf39a2a, season: 3, sell: 95, price: 1100 },
+};
+const SEASON_NAME = ['春', '夏', '秋', '冬'];
+for (const [id, f] of Object.entries(FRUITS)) {
+  ITEMS[id] = { name: f.name, type: 'crop', icon: `svg:fruit:${f.col}`, sell: f.sell, desc: `果樹結的果實，${SEASON_NAME[f.season]}天當季。（自繪圖示）` };
+  ITEMS['tree_' + id] = { name: `${f.name}樹苗`, type: 'sapling', fruit: id, icon: `svg:sapling:${f.col}`, price: f.price, sell: Math.round(f.price / 4), desc: `種在農田內的草地上，${TREE_DAYS} 天後長成，${SEASON_NAME[f.season]}天每天結一顆${f.name}。十字鎬可移植。（自繪圖示）` };
+}
+// 肥料（星露谷）：施在耕地上，收成前一直有效
+ITEMS.fert_q = { name: '基礎肥料', type: 'fert', icon: 'svg:fert:7bd88f', price: 60, sell: 8, desc: '施在耕地上，收成出現銀星、金星品質的機率提高。（自繪圖示）' };
+ITEMS.fert_s = { name: '速效肥料', type: 'fert', icon: 'svg:fert:2ec4d6', price: 90, sell: 12, desc: '施在耕地上，作物每天有 1/3 機率多長一天。（自繪圖示）' };
+// 加工設施（星露谷酒桶、醃漬罐）
+ITEMS.m_keg = { name: '發酵槽', type: 'machine', icon: 'svg:keg', sell: 400, desc: '放入作物或果實，3 天後做成發酵飲（約 2.25 倍售價）。對著它互動即放入手上的作物。（自繪圖示）' };
+ITEMS.m_jar = { name: '保存罐', type: 'machine', icon: 'svg:jar', sell: 250, desc: '放入作物或果實，2 天後做成醃漬品或果醬（約 2 倍＋50 售價）。對著它互動即放入手上的作物。（自繪圖示）' };
+// 可加工、可分品質的作物
+export const QUALITY_BASE = ['rice', 'licorice', 'mushroom', 'pepper', ...Object.keys(FRUITS)];
+const BASE_COL = { rice: 'e8c860', licorice: 'c8a070', mushroom: 'd8b088', pepper: 'e5552f' };
+for (const id of QUALITY_BASE) {
+  const b = ITEMS[id], col = BASE_COL[id] || FRUITS[id].col, fruit = !!FRUITS[id];
+  for (const [q, tag, k] of [[1, '銀星', 1.25], [2, '金星', 1.5]]) ITEMS[`${id}_q${q}`] = { ...b, name: `${b.name}（${tag}）`, q, base: id, sell: Math.round(b.sell * k), desc: `${tag}品質的${b.name}，售價 ×${k}。料理與委託請用一般品質。` };
+  ITEMS['drink_' + id] = { name: `${b.name}發酵飲`, type: 'artisan', icon: `svg:drink:${col}`, sell: Math.round(b.sell * 2.25), from: id, desc: `用發酵槽把${b.name}發酵 3 天做成的飲品。（自繪圖示）` };
+  ITEMS['jam_' + id] = { name: fruit ? `${b.name}果醬` : `醃${b.name}`, type: 'artisan', icon: `svg:preserve:${col}`, sell: b.sell * 2 + 50, from: id, desc: `用保存罐把${b.name}放 2 天做成的${fruit ? '果醬' : '醃漬品'}。（自繪圖示）` };
+}
+export const PROCESS = { m_keg: { pre: 'drink_', days: 3, verb: '發酵' }, m_jar: { pre: 'jam_', days: 2, verb: '醃漬' } };
+// 羅德島資料室（動森博物館）：可捐贈的種類與里程碑獎勵
+export const MUSEUM_MINERALS = ['ori', 'ori2', 'rock', 'iron', 'ketone', 'gold', 'mn', 'mn2', 'stone', 'shard', 'junk'];
+export const MUSEUM_REWARDS = [
+  { n: 5, money: 500, text: '500 龍門幣' },
+  { n: 15, item: ['m_keg', 1], text: '發酵槽 ×1' },
+  { n: 25, item: ['fert_q', 20], text: '基礎肥料 ×20' },
+  { n: 35, item: ['tree_apple', 2], text: '蘋果樹苗 ×2' },
+  { n: 45, item: ['ap_tea', 3], text: '手工寧神茶包 ×3' },
+  { n: 55, money: 15000, text: '15000 龍門幣' },
+];
 
 // 舊存檔的道具 → 新道具（[新id, 倍數]）；找不到的會依原售價退成龍門幣
 export const MIGRATE = {
@@ -225,7 +274,7 @@ export const REFUND = { petal: 72, ester: 160, alcohol: 118, sweetie: 40, berry:
 // 舊作物 → 新作物（田裡的）
 export const CROP_MIGRATE = { sugar: 'licorice', mush: 'mush', petal: 'rice', sap: 'pepper', ester: 'pepper', alcohol: 'pepper', berry: 'pepper', wheat: 'rice', bloom: 'mush', cotton: 'mush' };
 
-// 蟲：hab＝出沒地區，night／rain／sun＝限定，w＝權重，col＝[身體, 晶體]，fly＝會飛
+// 蟲：hab＝出沒地區，night／rain／sun／wind＝限定，w＝權重，col＝[身體, 晶體]，fly＝會飛
 export const BUGS = [
   { id: 'bug_slime', hab: 'grass', w: 30, col: [0x3a3a40, 0xff8a2a] },
   { id: 'bug_slimea', hab: 'grass', w: 6, col: [0x2c2c34, 0xff6a1a] },
@@ -250,7 +299,7 @@ export const BUGS = [
   { id: 'bug_bigspidera', hab: 'sand', w: .7, night: true, col: [0x303038, 0xff5a2a] },
   { id: 'sea_diaman', hab: 'beach', w: 20, col: [0x7a8a9a, 0xd8e0e8] },
   { id: 'bug_shell', hab: 'beach', w: 16, col: [0xe8d8c0, 0x9aa1aa] },
-  { id: 'bug_wind', hab: 'beach', w: 6, col: [0xc8b080, 0x7fe3f0], fly: true },
+  { id: 'bug_wind', hab: 'beach', w: 6, wind: true, col: [0xc8b080, 0x7fe3f0], fly: true },
   { id: 'sea_chest', hab: 'beach', w: .8, night: true, col: [0x8a6a3a, 0xf4c430] },
   { id: 'bug_ice', hab: 'any', w: 8, rain: true, col: [0x9ec8e8, 0xffffff] },
   { id: 'bug_black', hab: 'any', w: 10, rain: true, col: [0x1a1a22, 0x4a6aff] },
@@ -381,6 +430,11 @@ export const RECIPES = [
   { out: 'm_lure', n: 1, need: [['ori2', 1], ['licorice', 2]] },
   { out: 'd_pot', n: 1, need: [['wood', 6], ['rock', 2]] },
   { out: 'd_bench', n: 1, need: [['wood', 10], ['iron', 2]] },
+  // 第一梯隊：肥料與加工設施（星露谷）
+  { out: 'fert_q', n: 2, need: [['ori', 2], ['licorice', 1]] },
+  { out: 'fert_s', n: 2, need: [['ori2', 1], ['sugar', 1]] },
+  { out: 'm_jar', n: 1, need: [['wood', 20], ['rock', 10], ['iron', 1]] },
+  { out: 'm_keg', n: 1, need: [['wood', 30], ['iron', 2], ['iron2', 1]] },
   // 古米的食譜卡
   { out: 'f_eastern', n: 1, need: [['rice', 3], ['crab', 1], ['egg', 1]], lock: 'f_eastern' },
   { out: 'f_laterano', n: 1, need: [['rice', 3], ['poultry', 1], ['mushroom', 2]], lock: 'f_laterano' },
@@ -403,6 +457,7 @@ export const UNLOCKS = {
 export const SHOP = [
   { id: 'seed_rice', unlock: 1 }, { id: 'seed_licorice', unlock: 1 }, { id: 'seed_mush', unlock: 2 }, { id: 'seed_pepper', unlock: 3 },
   { id: 'ap_bun', unlock: 1 }, { id: 'ap10', unlock: 1 }, { id: 'ap60', unlock: 5 }, { id: 'ap80', unlock: 9 }, { id: 'feed', unlock: 3 },
+  { id: 'fert_q', unlock: 3 }, { id: 'fert_s', unlock: 6 }, { id: 'tree_cherry', unlock: 4 }, { id: 'tree_peach', unlock: 4 }, { id: 'tree_apple', unlock: 4 }, { id: 'tree_orange', unlock: 4 },
 ];
 
 // 工具升級（年的鍛造鋪／斯卡蒂的漁具）：每項兩階
