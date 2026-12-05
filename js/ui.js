@@ -536,13 +536,13 @@ function render() {
       let b = '';
       const sc = 'm_' + d.id;
       if (tab === 'sell') {
-        b = sellHtml(sc + 's', sl => { const k = G.buyMult(d, sl.id); return k > 0 ? Math.round(G.salePrice(sl.id) * k) : 0; }, 'msell', `${esc(d.name)}收購：${m.buys.types ? m.buys.types.map(x => ({ crop: '食材', meat: '肉類', fish: '漁獲', mat: '礦物與材料' }[x] || x)).join('、') : ''}${m.buys.ids ? m.buys.ids.map(x => G.ITEMS[x].name).join('、') : ''}，價格 ×${m.buys.mult}。`);
+        b = sellHtml(sc + 's', sl => { const k = G.buyMult(d, sl.id); return k > 0 ? Math.round(G.salePrice(sl.id) * k) : 0; }, 'msell', `${esc(d.name)}收購：${m.buys.types ? m.buys.types.map(x => ({ crop: '食材', meat: '肉類', fish: '漁獲', mat: '礦物與材料' }[x] || x)).join('、') : ''}${m.buys.ids ? m.buys.ids.map(x => G.ITEMS[x].name).join('、') : ''}，價格 ×${(m.buys.mult + .1 * G.merchantTier(d)).toFixed(2)}${G.merchantTier(d) ? '（熟客加成）' : '；信賴 50／100 起收購價更高、商品打折'}。`);
       } else {
         const list = [];
         if (m.kind === 'buyer') for (const id of G.wanted(d)) {
-          const n = G.count(id), v = Math.round(G.salePrice(id) * m.mult);
+          const n = G.count(id), v = Math.round(G.salePrice(id) * G.buyMult(d, id));
           list.push({ key: 'w' + id, id, name: G.ITEMS[id].name, cat: '收購', ok: n > 0, tag: `${gold(v)} ×${n}`,
-            detail: () => dHead(id, `今日收購・持有 ${n}`) + `<div class="dprice"><span>收購價（×${m.mult}）</span>${gold(v)}</div><div class="dprice total"><span>全部賣出可得</span>${gold(v * n)}</div><button class="primary wide" data-act="msellid" data-id="${id}" ${n ? '' : 'disabled'}>${n ? '全部賣出' : '身上沒有'}</button>` });
+            detail: () => dHead(id, `今日收購・持有 ${n}`) + `<div class="dprice"><span>收購價（×${G.buyMult(d, id)}）</span>${gold(v)}</div><div class="dprice total"><span>全部賣出可得</span>${gold(v * n)}</div><button class="primary wide" data-act="msellid" data-id="${id}" ${n ? '' : 'disabled'}>${n ? '全部賣出' : '身上沒有'}</button>` });
         }
         for (const e of G.merchantStock(d)) list.push(buyEntry(sc, e.id, e.price, 'mbuy'));
         for (const u of m.unlocks || []) {

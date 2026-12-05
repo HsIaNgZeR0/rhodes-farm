@@ -457,10 +457,10 @@ export const UNLOCKS = {
   sprinkler2: [2400, 'mayer'], m_trap2: [1200, 'mayer'], m_wood: [2800, 'mayer'], m_stone: [2800, 'mayer'], m_iron: [4500, 'mayer'],
 };
 
-// 雜貨店：unlock＝第幾天開始販售
+// 雜貨店：unlock＝第幾天開始販售。只賣基本貨、原價收購一切；專門貨交給各商人（星露谷：皮埃爾雜貨店＋各專門店）
 export const SHOP = [
-  { id: 'seed_rice', unlock: 1 }, { id: 'seed_licorice', unlock: 1 }, { id: 'seed_mush', unlock: 2 }, { id: 'seed_pepper', unlock: 3 },
-  { id: 'ap_bun', unlock: 1 }, { id: 'ap10', unlock: 1 }, { id: 'ap60', unlock: 5 }, { id: 'ap80', unlock: 9 }, { id: 'feed', unlock: 3 },
+  { id: 'seed_rice', unlock: 1 }, { id: 'seed_licorice', unlock: 1 },
+  { id: 'ap_bun', unlock: 1 }, { id: 'ap10', unlock: 1 }, { id: 'ap60', unlock: 5 }, { id: 'ap80', unlock: 9 },
   { id: 'fert_q', unlock: 3 }, { id: 'fert_s', unlock: 6 }, { id: 'tree_cherry', unlock: 4 }, { id: 'tree_peach', unlock: 4 }, { id: 'tree_apple', unlock: 4 }, { id: 'tree_orange', unlock: 4 },
 ];
 
@@ -583,14 +583,14 @@ const M = (o) => ({ zone: [o.m.stall[0], o.m.stall[1] + (o.m.face === 'n' ? -1 :
 export const MERCHANTS = [
   M({ id: 'perfumer', char: 'char_181_flower', name: '調香師', gifts: { 50: ['d_foliage', 1], 100: ['ap_tea', 1] },
     m: { title: '調香師的花圃', kind: 'shop', color: 0xf27cc8, days: [0, 1, 3, 4, 5, 6], open: 420, close: 1140, stall: [50, 3], face: 's',
-      sells: ['seed_licorice', 'seed_rice', 'seed_mush', 'seed_pepper', 'd_foliage', 'd_flowerbed', 's_pot'], buys: { ids: ['licorice', 'pepper', 'mushroom', 'horn'], mult: 1.3 } },
+      sells: ['seed_mush', 'seed_pepper', 'd_foliage', 'd_flowerbed', 's_pot'], buys: { types: ['crop'], mult: 1.25 } },
     love: ['horn', 'licorice'], like: ['mushroom', 'egg', 'pepper'], dislike: ['ori', 'junk'],
     lines: ['歡迎來到我的花圃，{p}。今天的花香是薰衣草調喔。', '魔甘草原本只長在灌木叢裡，我花了好久才讓它在田裡也長得好。', '觀賞植物是我培育的室外品種，放在家門口很好看。', '週三我會去採集香料，花圃休息一天。', '你身上的泥土味，我很喜歡。'],
     close: ['{p}，要不要試試我新調的香水？我把你田裡的花香也加進去了。', '有你在，羅德島的花才開得這麼好。'],
     gift: { love: '好特別的香氣……我要把它做成今年最好的香氛。', like: '謝謝，很香呢。', neutral: '謝謝你，{p}。', dislike: '這個味道……有點嗆呢。' } }),
   M({ id: 'gummy', char: 'char_196_sunbr', name: '古米', gifts: { 50: ['f_hunter', 3], 100: ['f_feast', 1] },
     m: { title: '古米的移動廚房', kind: 'shop', color: 0xf0a23a, days: [0, 1, 2, 3, 4, 5, 6], open: 540, close: 1260, stall: [56, 3], face: 's',
-      sells: ['f_ration', 'f_wrap', 'feed'], unlocks: ['ap_niangao', 'f_eastern', 'f_laterano', 'f_feast'], buys: { types: ['crop', 'meat'], mult: 1.15 } },
+      sells: ['f_ration', 'f_wrap', 'feed'], unlocks: ['ap_niangao', 'f_eastern', 'f_laterano', 'f_feast'], buys: { types: ['meat', 'food', 'artisan'], mult: 1.3 } },
     love: ['rice', 'beef', 'f_feast'], like: ['venison', 'mushroom', 'egg'], dislike: ['junk', 'ori'],
     lines: ['{p}！肚子餓了吧？古米今天做了大份量的燉菜！', '稻穀和肉是基本，再加點野紅角就很香了。', '想學新菜嗎？古米有食譜卡！', '食材越新鮮，料理越好吃！', '烏薩斯的大家都很能吃，古米每天都要煮好多好多。'],
     close: ['{p}種的菜最好吃了！古米要用它們做一桌子大餐！', '以後{p}的便當就交給古米吧！每天都不一樣喔！'],
@@ -604,7 +604,7 @@ export const MERCHANTS = [
     gift: { love: '好東西！夠意思！', like: '哦，不錯嘛。', neutral: '收下啦。', dislike: '甜的？給本姑娘？……你認真的？' } }),
   M({ id: 'mayer', char: 'char_242_otter', name: '梅爾', gifts: { 50: ['m_pump', 1], 100: ['sprinkler2', 2] },
     m: { title: '梅爾工作室', kind: 'shop', color: 0x2ec4d6, days: [0, 1, 2, 3, 4, 5], open: 540, close: 1080, stall: [68, 3], face: 's',
-      sells: ['sprinkler', 'm_pump', 'm_trap', 'm_lure'], unlocks: ['sprinkler2', 'm_trap2', 'm_wood', 'm_stone', 'm_iron'], buys: { ids: ['junk', 'iron2', 'ketone', 'water'], mult: 1.25 } },
+      sells: ['sprinkler', 'm_pump', 'm_trap', 'm_lure'], unlocks: ['sprinkler2', 'm_trap2', 'm_wood', 'm_stone', 'm_iron'], buys: { ids: ['junk', 'iron2', 'water'], mult: 1.4 } },
     love: ['junk', 'iron2'], like: ['ketone', 'shard', 'f_crabrice'], dislike: ['mushroom'],
     lines: ['{p}！要不要看看梅爾的新發明？營養液噴灑器，一次澆九格！', '破損裝置別丟掉，梅爾會高價收購喔！', '蟹蟹抽水泵要放在水邊才抽得到清水喔。', '全自動切木站的設計圖……要很多裝置才做得出來。', '設計圖買回去就能在製造站自己做囉。'],
     close: ['{p}，你是第一個認真聽梅爾講解原理的人！', '下一個發明，梅爾想做一台會自己收成的機器……要當第一個試用者嗎？'],
@@ -617,7 +617,7 @@ export const MERCHANTS = [
     gift: { love: '哇！可頌最喜歡甜點了！', like: '謝謝惠顧……不對，是謝謝你！', neutral: '收到～', dislike: '魚？可頌不太……算了，謝謝。' } }),
   M({ id: 'eyja', char: 'char_180_amgoat', name: '艾雅法拉', gifts: { 50: ['finder', 2], 100: ['map_diamond', 1] },
     m: { title: '火山學研究站', kind: 'shop', color: 0xff8a2a, days: [1, 3, 5, 6], open: 600, close: 1140, stall: [50, 9], face: 'n',
-      sells: ['map_stone', 'map_iron', 'map_wood', 'map_diamond', 'finder', 'glow'], buys: { types: ['mat'], mult: 1.3 } },
+      sells: ['map_stone', 'map_iron', 'map_wood', 'map_diamond', 'finder', 'glow'], buys: { types: ['mat'], mult: 1.25 } },
     love: ['mn2', 'ketone', 'shard'], like: ['mn', 'stone', 'ap_tea'], dislike: ['fish_bone'],
     lines: ['{p}，你好！今天有挖到什麼有趣的石頭嗎？', '有了分佈圖，才知道哪些礦脈可以開採喔。', '東邊的礦區有深層源石，要小心敲。', '尋寶儀會告訴你地底下埋著金屬箱的地方。', '火山岩的紋理……每一道都是大地的記憶。'],
     close: ['和{p}一起研究礦石的時候，時間過得特別快呢。', '這片土地的地質很穩定……我想，大家可以在這裡安心生活很久。'],
@@ -629,7 +629,7 @@ export const MERCHANTS = [
     close: ['和{p}做生意很愉快。以後商行的合約都優先找你。', '在這裡，我不是誰的繼承人，只是一個普通的買家。這樣很好。'],
     gift: { love: '這是上等貨。謝謝你，{p}。', like: '很實用，謝謝。', neutral: '謝謝。', dislike: '這個……商行恐怕收不了。' } }),
   M({ id: 'rope', char: 'char_236_rope', name: '暗索', gifts: { 50: ['box', 2], 100: ['finder', 3] },
-    m: { title: '暗索的流動攤', kind: 'black', color: 0x5a3a7a, days: [4, 5], open: 1080, close: 1440, stall: [62, 9], face: 'n', n: 4, buys: { ids: ['shard', 'gold'], mult: 1.5 } },
+    m: { title: '暗索的流動攤', kind: 'black', color: 0x5a3a7a, days: [4, 5], open: 1080, close: 1440, stall: [62, 9], face: 'n', n: 4, buys: { ids: ['shard', 'gold'], mult: 1.6 } },
     love: ['shard', 'box', 'horn'], like: ['biscuit', 'ap_bun', 'junk'], dislike: ['f_odd'],
     lines: ['噓——{p}，晚上好。今天的貨，白天可看不到喔。', '別問來源，問就是「撿到的」。', '駄獸盲盒？打開之前，誰也不知道換得到什麼。', '晶瑩碎片我高價收，有多少拿多少。', '嘿嘿，這價錢可是看在你的面子上。'],
     close: ['{p}，你是好人……好人就該拿到好貨。這個算你便宜。', '說真的，我很羨慕你能在這裡安安穩穩地過日子。'],

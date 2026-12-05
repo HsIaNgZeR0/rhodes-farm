@@ -1466,17 +1466,20 @@ G.scheduleText = def => `營業日 ${def.m.days.length === 7 ? '每天' : def.m.
 // 今天的商品：[{ id, price }]
 G.merchantStock = def => {
   const m = def.m, s = S(), R = rng(s.day * 1009 + hashId(def.id));
-  if (m.kind === 'catalog') return pickN(CATALOG, m.n, R).map(id => ({ id, price: G.priceOf(id) }));
+  const off = p => Math.max(10, Math.round(p * (1 - .05 * G.merchantTier(def)) / 10) * 10);
+  if (m.kind === 'catalog') return pickN(CATALOG, m.n, R).map(id => ({ id, price: off(G.priceOf(id)) }));
   if (m.kind === 'art') return pickN(PAINTINGS, m.n, rng(Math.floor((s.day - 1) / 7) * 77 + 3)).map(id => ({ id, price: G.priceOf(id) }));
-  if (m.kind === 'black') return pickN(BLACK, m.n, R).map(([id, k]) => ({ id, price: Math.round(G.priceOf(id) * k / 10) * 10 }));
-  return (m.sells || []).map(id => ({ id, price: G.priceOf(id) }));
+  if (m.kind === 'black') return pickN(BLACK, m.n, R).map(([id, k]) => ({ id, price: off(G.priceOf(id) * k) }));
+  return (m.sells || []).map(id => ({ id, price: off(G.priceOf(id)) }));
 };
+// 熟客（星露谷好感折扣）：信賴 50／100 起，商品 −5%／−10%，收購倍率 +0.1／+0.2
+G.merchantTier = def => { const t = S().npc[def.id]?.trust || 0; return t >= 100 ? 2 : t >= 50 ? 1 : 0; };
 // 收購：回傳此商人對某物品的倍率（0＝不收）
 G.buyMult = (def, id) => {
   const m = def.m, it = ITEMS[id]; if (!it?.sell) return 0;
-  if (m.kind === 'buyer') return G.wanted(def).includes(id) ? m.mult : 0;
+  if (m.kind === 'buyer') return G.wanted(def).includes(id) ? +(m.mult + .1 * G.merchantTier(def)).toFixed(2) : 0;
   const b = m.buys; if (!b) return 0;
-  return (b.ids?.includes(id) || b.types?.includes(it.type)) ? b.mult : 0;
+  return (b.ids?.includes(id) || b.types?.includes(it.type)) ? +(b.mult + .1 * G.merchantTier(def)).toFixed(2) : 0;
 };
 G.wanted = def => pickN(WANTED, def.m.n, rng(S().day * 2027 + 11));
 G.sellTo = (def, i, n) => {
