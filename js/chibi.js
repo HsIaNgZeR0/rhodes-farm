@@ -1,8 +1,8 @@
-// 基建小人渲染：把每位幹員的 PRTS 基建 Spine 畫進同一張離屏 WebGL 圖集（4×4 格），
+// 基建小人渲染：把每位幹員的 PRTS 基建 Spine 畫進同一張離屏 WebGL 圖集（5×5 格），
 // 再以 Three.js 看板平面取用各自那一格，讓小人能和樹木、建築正確前後遮擋。
 import * as THREE from '../vendor/three.module.min.js';
 
-const SIZE = 1024, CELL = 256, COLS = SIZE / CELL;
+const SIZE = 1280, CELL = 256, COLS = SIZE / CELL;
 const WORLD_CELL = 2.1;          // 一格在世界中的寬度（1 格地磚＝1）
 const FOOT = 14;                  // 腳底距格子底邊的像素
 
@@ -103,11 +103,11 @@ export class ChibiAtlas {
     return api;
   }
 
-  // 每幀：推進動畫並重畫圖集（約 30fps 上傳一次貼圖）
+  // 每幀：推進動畫並重畫圖集（約 24fps 上傳一次貼圖）
   update(dt) {
     for (const s of this.slots) s.st.update(dt);
     this.acc += dt;
-    if (this.acc < 1 / 30) return;
+    if (this.acc < 1 / 24) return;
     this.acc = 0;
     const gl = this.gl, r = this.renderer;
     gl.viewport(0, 0, SIZE, SIZE);

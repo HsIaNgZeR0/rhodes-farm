@@ -25,7 +25,7 @@ img{-webkit-user-drag:none}
 .corner{position:absolute;right:max(10px,env(safe-area-inset-right));top:max(10px,env(safe-area-inset-top));display:flex;gap:6px}
 .corner button{background:var(--panel);border:1px solid var(--line);padding:8px 14px;min-height:44px;font-weight:700;letter-spacing:.1em}
 .corner button:hover{border-color:var(--acc)}
-#prompt{position:absolute;left:50%;bottom:118px;transform:translateX(-50%);background:rgba(0,0,0,.72);padding:6px 16px;font-size:15px;border-left:3px solid var(--cyan);white-space:nowrap;pointer-events:none}
+#prompt{position:absolute;left:50%;bottom:34px;transform:translateX(-50%);background:rgba(0,0,0,.72);padding:6px 16px;font-size:15px;border-left:3px solid var(--cyan);white-space:nowrap;pointer-events:none}
 .bottom{position:absolute;left:50%;bottom:max(10px,env(safe-area-inset-bottom));transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:4px;max-width:calc(100vw - 16px)}
 #sel-name{font-size:13px;background:rgba(0,0,0,.6);padding:2px 10px;min-height:20px}
 #sel-name:empty{visibility:hidden}
@@ -41,7 +41,7 @@ img{-webkit-user-drag:none}
 .ic img,.ic svg{width:100%;height:100%;object-fit:contain}
 .ic.sm{width:22px;height:22px;vertical-align:middle}
 .ic .seed{position:absolute;right:-3px;bottom:-3px;font-size:10px;background:#5aa860;color:#fff;padding:0 3px;line-height:15px}
-#toasts{position:absolute;right:max(10px,env(safe-area-inset-right));bottom:120px;display:flex;flex-direction:column;gap:4px;align-items:flex-end;pointer-events:none}
+#toasts{position:absolute;right:max(10px,env(safe-area-inset-right));bottom:30px;display:flex;flex-direction:column;gap:4px;align-items:flex-end;pointer-events:none}
 .toast{display:flex;align-items:center;gap:6px;background:var(--panel);border-right:3px solid var(--acc);padding:4px 12px 4px 6px;font-size:14px;animation:tin .25s;transition:opacity .4s,transform .4s}
 .toast img{width:28px;height:28px}
 .toast.out{opacity:0;transform:translateX(20px)}
@@ -61,6 +61,8 @@ body.touch #btn-full{display:block}
 #btn-use{background:rgba(244,196,48,.85)!important;color:#1c1f25;width:86px!important;height:86px!important}
 body.touch #prompt{bottom:auto;top:max(110px,calc(env(safe-area-inset-top) + 100px))}
 body.touch #toasts{bottom:auto;top:max(66px,calc(env(safe-area-inset-top) + 60px))}
+body.touch #hand{left:auto;right:max(14px,env(safe-area-inset-right));bottom:max(200px,calc(env(safe-area-inset-bottom) + 190px));flex-direction:row-reverse}
+body.touch #hand-hint{display:none}
 body.touch .slot{width:46px;height:46px}
 body.touch .ic{width:36px;height:36px}
 
@@ -146,6 +148,60 @@ button.wide{width:100%;margin-top:10px}
 @keyframes rot{0%,20%{transform:rotate(0)}50%,80%{transform:rotate(-90deg)}100%{transform:rotate(0)}}
 @media (orientation:portrait){body.touch:not(.portrait-ok) #rotate{display:flex}}
 
+/* 手持道具（動森式泡泡） */
+#hand{position:absolute;left:max(16px,env(safe-area-inset-left));bottom:max(16px,env(safe-area-inset-bottom));display:flex;align-items:center;gap:10px;pointer-events:none}
+#hand-btn{pointer-events:auto;position:relative;width:76px;height:76px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fffaf0,#f3e6c8);border:4px solid #fff;box-shadow:0 4px 0 #c9b48a,0 8px 18px rgba(0,0,0,.35);display:grid;place-items:center;padding:0;cursor:pointer;transition:transform .12s}
+#hand-btn:hover{transform:scale(1.06)}
+#hand-btn:active{transform:scale(.95)}
+#hand-btn .ic{width:50px;height:50px}
+#hand-water{position:absolute;right:-4px;bottom:6px;width:9px;height:44px;border-radius:5px;background:#3a3f48;border:2px solid #fff;overflow:hidden;display:flex;align-items:flex-end}
+#hand-water[hidden]{display:none}
+#hand-water b{display:block;width:100%;background:#2ec4d6}
+#hand-info{display:flex;flex-direction:column;gap:3px}
+#hand-name{background:#fffaf0;color:#5a4632;border-radius:999px;padding:3px 14px;font-size:15px;box-shadow:0 3px 0 #c9b48a;white-space:nowrap}
+#hand-hint{color:#fff;font-size:11px;text-shadow:0 1px 3px #000;padding-left:6px}
+/* 工具輪盤 */
+#wheel{position:fixed;inset:0;z-index:18;background:radial-gradient(circle,rgba(20,24,30,.25),rgba(20,24,30,.6));display:grid;place-items:center}
+#wheel[hidden]{display:none}
+#wheel .ring{position:relative;width:0;height:0}
+#wheel .ring::before{content:"";position:absolute;left:calc(var(--r) * -1 - 44px);top:calc(var(--r) * -1 - 44px);width:calc(var(--r) * 2 + 88px);height:calc(var(--r) * 2 + 88px);border-radius:50%;background:rgba(255,250,240,.12);border:3px solid rgba(255,255,255,.35)}
+#wheel .wi{position:absolute;left:-34px;top:-34px;width:68px;height:68px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fffaf0,#efe0bf);border:3px solid #fff;box-shadow:0 4px 0 #b9a47a;display:grid;place-items:center;padding:0;cursor:pointer;transition:box-shadow .1s}
+#wheel .wi.item{background:radial-gradient(circle at 35% 30%,#f2fbff,#cfe8f0)}
+#wheel .wi:hover,#wheel .wi.on{box-shadow:0 0 0 4px var(--acc),0 4px 0 #b9a47a}
+#wheel .wi .ic{width:44px;height:44px}
+#wheel .wi .n{position:absolute;right:2px;bottom:-2px;font-style:normal;font-weight:800;font-size:12px;color:#fff;text-shadow:0 0 3px #000,0 0 2px #000}
+#wheel .wi .key{position:absolute;left:-4px;top:-4px;width:20px;height:20px;border-radius:50%;background:#5a4632;color:#fff;font-style:normal;font-size:11px;display:grid;place-items:center}
+#wheel .center{position:absolute;display:flex;flex-direction:column;align-items:center;gap:2px;pointer-events:none}
+#wheel .center b{background:#fffaf0;color:#5a4632;border-radius:999px;padding:4px 16px;font-size:16px;min-height:1em}
+#wheel .center b:empty{display:none}
+#wheel .center small{color:#fff;text-shadow:0 1px 3px #000}
+/* 口袋 */
+.grid.pocket .slot{border-radius:14px;background:#2f343d}
+.grid.pocket .slot:nth-child(-n+10){border-bottom-color:#3a3f48}
+.grid.pocket .slot.held{box-shadow:0 0 0 2px var(--cyan) inset}
+.row.left{justify-content:flex-start}
+.tag.lock{color:var(--mut);border:1px solid var(--line);padding:0 6px;font-size:12px}
+/* 商人 */
+.panel.merchant header{gap:10px}
+.panel.merchant header .av{width:52px;height:52px;border-radius:50%;background:#2a2e36;border:2px solid var(--acc)}
+.panel.merchant h2::before{display:none}
+.panel.merchant h2 small{display:block;font-size:12px;color:var(--mut);letter-spacing:0;font-weight:400;margin-top:2px}
+/* 地圖 */
+.mapwrap{background:#1b2a3a;border:1px solid var(--line);display:flex;justify-content:center}
+#mapcv{display:block;max-width:100%;max-height:calc(100vh - 230px);width:auto;height:auto;image-rendering:pixelated}
+.maplegend{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px;font-size:12px}
+.maplegend span{display:inline-flex;align-items:center;gap:4px;background:#20242b;padding:2px 8px 2px 2px;border:1px solid var(--line)}
+.maplegend span.ok{border-color:var(--ok)}
+.maplegend span.no{opacity:.55}
+.maplegend img{width:24px;height:24px}
+@media (max-height:520px){
+  .mapbox{display:flex;gap:8px;align-items:flex-start}
+  .mapwrap{flex:1;min-width:0}
+  #mapcv{max-height:calc(100vh - 96px)}
+  .maplegend{flex-direction:column;flex-wrap:nowrap;margin-top:0;width:150px;flex:none;max-height:calc(100vh - 96px);overflow:auto;font-size:11px;gap:3px}
+  .maplegend img{width:18px;height:18px}
+}
+
 /* 標題：阿米婭 */
 .hero{display:flex;gap:12px;align-items:center;background:#20242b;border-left:3px solid var(--acc);padding:8px 12px;margin:10px 0}
 .hero img{width:72px;height:72px}
@@ -192,15 +248,18 @@ button.wide{width:100%;margin-top:10px}
   .lmd img,.san img{width:18px;height:18px}
   .corner{top:6px;right:max(8px,env(safe-area-inset-right))}
   .corner button{min-height:38px;padding:4px 12px;font-size:13px}
-  .bottom{bottom:max(4px,env(safe-area-inset-bottom))}
-  #sel-name{font-size:12px;min-height:18px}
-  #hotbar{padding:4px;gap:3px;border-top-width:2px}
+  #hand-btn{width:60px;height:60px}
+  #hand-btn .ic{width:40px;height:40px}
+  #hand-name{font-size:13px}
+  #wheel .wi{width:56px;height:56px;left:-28px;top:-28px}
+  #wheel .wi .ic{width:36px;height:36px}
   body.touch .slot{width:40px;height:40px}
   body.touch .ic{width:32px;height:32px}
   body.touch #prompt{top:8px;bottom:auto}
   body.touch #toasts{top:56px;bottom:auto}
   body.touch #touch .btns{bottom:max(14px,calc(env(safe-area-inset-bottom) + 10px));right:max(16px,calc(env(safe-area-inset-right) + 8px));gap:10px}
   body.touch #touch .btns button{width:62px;height:62px;font-size:14px}
+  body.touch #hand{bottom:max(100px,calc(env(safe-area-inset-bottom) + 96px))}
   body.touch #btn-use{width:78px!important;height:78px!important}
   #joy{top:calc(100% - max(78px,calc(env(safe-area-inset-bottom) + 72px)));width:110px;height:110px}
   #joy i{left:30px;top:30px}

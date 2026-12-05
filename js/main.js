@@ -1,7 +1,7 @@
 // 羅德島田園記：主程式（場景、玩家、幹員、農務、時間與存檔）
 import * as THREE from '../vendor/three.module.min.js';
-import { ITEMS, CROPS, ROCKS, RECIPES, SHOP, UPGRADES, NPCS, PLAYABLE, ICON, WEEK, FISH, SKILLS, SKILL_XP, DEX_REWARDS, STATIONS, ASSIGN_MIN_TRUST, FURNITURE } from './data.js';
-import { W, H, T, FARM, BUILDINGS, SPOTS, generate, buildScene, key, inFarm, rng, makeCrop, makeRock, makePlaced, windowMat, tileTop } from './world.js';
+import { ITEMS, CROPS, ROCKS, RECIPES, SHOP, UPGRADES, NPCS, PLAYABLE, ICON, WEEK, FISH, SEA_FISH, SKILLS, SKILL_XP, DEX_REWARDS, STATIONS, ASSIGN_MIN_TRUST, BASIC_FURNITURE, CATALOG, PAINTINGS, BLACK, WANTED, MERCHANTS, UNLOCKS, GEODE, MBOX, BUGS } from './data.js';
+import { W, H, T, FARM, BUILDINGS, SPOTS, generate, buildScene, key, inFarm, rng, makeCrop, makeRock, makePlaced, makeBug, windowMat, tileTop, regionOf, isSea } from './world.js';
 import { ChibiAtlas } from './chibi.js';
 import { UI } from './ui.js';
 
@@ -10,7 +10,7 @@ const MIN_PER_SEC = 10 / 7;          // 遊戲分鐘／現實秒
 const DAY_START = 360, DAY_END = 1560; // 06:00 ～ 隔日 02:00
 const REACH = 1.75;
 
-const G = window.RF = { ITEMS, CROPS, RECIPES, SHOP, UPGRADES, NPCS, PLAYABLE, ICON, WEEK, FISH, SKILLS, SKILL_XP, DEX_REWARDS, STATIONS, ASSIGN_MIN_TRUST, FURNITURE, state: null, npcs: [], paused: true };
+const G = window.RF = { ITEMS, CROPS, RECIPES, SHOP, UPGRADES, NPCS, PLAYABLE, ICON, WEEK, FISH, SEA_FISH, SKILLS, SKILL_XP, DEX_REWARDS, STATIONS, ASSIGN_MIN_TRUST, FURNITURE: BASIC_FURNITURE, CATALOG, PAINTINGS, MERCHANTS, UNLOCKS, BUGS, state: null, npcs: [], paused: true };
 
 // ───────── 渲染器與場景 ─────────
 const canvas = document.getElementById('view');
@@ -49,11 +49,11 @@ const iconTex = id => { if (!texCache.has(id)) { const t = texLoader.load(ICON(i
 // ───────── 狀態 ─────────
 function newState(char) {
   const inv = Array(30).fill(null);
-  [['hoe', 1], ['can', 1], ['axe', 1], ['pick', 1], ['rod', 1], ['seed_sugar', 15], ['seed_mush', 5], ['biscuit', 3]].forEach(([id, n], i) => inv[i] = { id, n });
+  [['hoe', 1], ['can', 1], ['axe', 1], ['pick', 1], ['rod', 1], ['net', 1], ['seed_sugar', 15], ['seed_mush', 5], ['biscuit', 3], ['bait', 5]].forEach(([id, n], i) => inv[i] = { id, n });
   const npc = {}; for (const n of NPCS) npc[n.id] = { trust: 0, talk: 0, gift: 0, got: [] };
   return {
-    v: 1, char: 'amiya', day: 1, skills: { farm: 0, mine: 0, forage: 0, fish: 0 }, seen: {}, dexGot: [], assign: {}, craftOut: [], time: DAY_START, money: 500, sanity: 100, maxSan: 100, inv, sel: 0,
-    soil: {}, removed: {}, placed: {}, forage: {}, water: 20, tools: { can: 0, hoe: 0, pick: 0, axe: 0 },
+    v: 1, char: 'amiya', day: 1, skills: { farm: 0, mine: 0, forage: 0, fish: 0, bug: 0 }, seen: {}, dexGot: [], assign: {}, craftOut: [], unlocked: [], hold: 'hoe', recent: [], time: DAY_START, money: 500, sanity: 100, maxSan: 100, inv,
+    soil: {}, removed: {}, placed: {}, forage: {}, water: 20, tools: { can: 0, hoe: 0, pick: 0, axe: 0, rod: 0, net: 0 },
     npc, requests: [], bin: [], weather: 'sun', px: 7.5, pz: 7.2, clinic: 0, stats: { earned: 0, harvested: 0, shipped: 0 },
   };
 }
@@ -107,7 +107,26 @@ G.removeItem = (id, n = 1) => {
   for (let i = inv.length - 1; i >= 0 && n > 0; i--) { const s = inv[i]; if (s && s.id === id) { const k = Math.min(n, s.n); s.n -= k; n -= k; if (!s.n) inv[i] = null; } }
   UI.hotbar(); return true;
 };
-G.selected = () => S().inv[S().sel];
+// 手持道具（動森式）：記住「拿著什麼」而不是第幾格，用完就自動變空手
+G.selected = () => {
+  const s = S(); if (!s.hold) return null;
+  const sl = s.inv.find(x => x && x.id === s.hold);
+  if (!sl) { s.hold = null; return null; }
+  return sl;
+};
+G.holdItem = id => {
+  const s = S(); s.hold = id || null;
+  if (id && ITEMS[id].type !== 'tool') { s.recent = [id, ...s.recent.filter(x => x !== id)].slice(0, 5); }
+  UI.hotbar();
+};
+const TOOL_ORDER = ['hoe', 'can', 'axe', 'pick', 'rod', 'net'];
+// 工具輪盤：工具＋空手＋最近拿過的東西
+G.wheelItems = () => {
+  const s = S();
+  return [...TOOL_ORDER.filter(id => G.count(id)), null, ...s.recent.filter(id => G.count(id))];
+};
+G.canCap = () => [20, 40, 60][S().tools.can] || 20;
+G.priceOf = id => ITEMS[id].price ?? Math.max(10, Math.round(ITEMS[id].sell * 2.5 / 10) * 10);
 G.spendSanity = c => {
   const s = S();
   if (s.sanity <= 0) { UI.toast('AP_GAMEPLAY', '理智耗盡，先吃點東西或回去休息吧……'); return false; }
@@ -161,7 +180,7 @@ function refreshObjects() {
 function cropStage(c) { const d = CROPS[c.id].days; return c.age >= d ? 3 : c.age === 0 ? 0 : c.age < d * .5 ? 1 : 2; }
 function refreshSoil() {
   const s = S(), list = [];
-  for (const [k, v] of Object.entries(s.soil)) { const [x, z] = k.split(',').map(Number); list.push({ x, z, wet: v.wet }); }
+  for (const [k, v] of Object.entries(s.soil)) { const [x, z] = k.split(',').map(Number); list.push({ x, z, wet: v.wet, fert: v.fert }); }
   world.setSoil(list);
   for (const [k, m] of cropMeshes) { const c = s.soil[k]?.crop; if (!c || m.userData.sig !== c.id + cropStage(c)) { scene.remove(m); cropMeshes.delete(k); } }
   for (const [k, v] of Object.entries(s.soil)) {
@@ -233,7 +252,11 @@ function zoneTile(z, R) {
 const zoneOf = a => { const st = S().assign?.[a.def.id]; return st ? STATIONS[st].zone : a.def.zone; };
 function placeNpc(a, R = Math.random) { const [x, z] = zoneTile(zoneOf(a), R); a.x = a.tx = x; a.z = a.tz = z; a.mode = 'idle'; a.timer = 1 + R() * 3; }
 G.npcById = id => G.npcs.find(n => n.def.id === id);
-const npcPresent = a => { const t = S().time; return t >= 420 && t < 1290; };
+const weekday = () => (S().day - 1) % 7;
+G.weekday = weekday;
+// 商人：營業日＋營業時間；其他幹員：07:00～21:30
+G.merchantOpen = def => { const m = def.m, t = S().time; return m.days.includes(weekday()) && t >= m.open && t < m.close; };
+const npcPresent = a => { if (a.def.m) return G.merchantOpen(a.def); const t = S().time; return t >= 420 && t < 1290; };
 
 function updateNpcs(dt) {
   for (const a of G.npcs) {
@@ -252,7 +275,12 @@ function updateNpcs(dt) {
     } else {
       a.timer -= dt;
       if (a.mode === 'idle') a.chibi.setAnim('Relax');
-      if (a.timer <= 0) {
+      if (a.timer <= 0 && a.def.m) { // 商人：守在攤位前，偶爾整理貨物
+        const r = Math.random();
+        if (r < .35) { const [x, z] = zoneTile(a.def.zone, Math.random); a.tx = x; a.tz = z; a.mode = 'walk'; }
+        else if (r < .6) { a.mode = 'work'; a.timer = 2 + Math.random() * 2; a.chibi.setAnim('Interact'); }
+        else { a.mode = 'idle'; a.timer = 2 + Math.random() * 4; a.chibi.face(screenSign(0, a.def.m.face === 'n' ? -1 : 1) * (Math.random() < .5 ? 1 : -1)); }
+      } else if (a.timer <= 0) {
         const r = Math.random(), working = !!S().assign?.[a.def.id];
         if (working && r < .4) { a.mode = 'work'; a.timer = 3 + Math.random() * 3; a.chibi.setAnim('Interact'); }
         else if (a.def.sleepy && !working && r < .45) { a.mode = 'sleep'; a.timer = 8 + Math.random() * 10; a.chibi.setAnim('Sleep'); }
@@ -273,7 +301,12 @@ let hoverTile = null, pointerMouse = false;
 addEventListener('keydown', e => {
   if (e.target.tagName === 'INPUT') return;
   const k = e.key.toLowerCase();
-  if (UI.isOpen()) { if (k === 'escape' || ((k === 'i' || k === 'tab' || k === 'b') && UI.current() === 'inv')) { UI.close(); e.preventDefault(); } return; }
+  if (UI.wheelOpen()) {
+    if (/^[0-9]$/.test(k)) { const w = G.wheelItems(), i = (Number(k) + 9) % 10; if (i < w.length) G.holdItem(w[i]); UI.wheel(false); }
+    else if (k === 'q' || k === 'escape' || k === 'tab') UI.wheel(false);
+    e.preventDefault(); return;
+  }
+  if (UI.isOpen()) { if (k === 'escape' || ((k === 'i' || k === 'tab' || k === 'b') && UI.current() === 'inv') || (k === 'm' && UI.current() === 'map')) { UI.close(); e.preventDefault(); } return; }
   if (G.paused) return;
   if (fishing && (k === ' ' || k === 'j' || k === 'e' || k === 'k')) {
     e.preventDefault(); G.hold = true;
@@ -285,9 +318,10 @@ addEventListener('keydown', e => {
   else if (k === 'e' || k === 'k' || k === 'enter') interact();
   else if (k === 'i' || k === 'tab' || k === 'b') { UI.open('inv'); e.preventDefault(); }
   else if (k === 'h' || k === '?') UI.open('help');
+  else if (k === 'm') UI.open('map');
   else if (k === 'escape') UI.open('menu');
-  else if (/^[0-9]$/.test(k)) { S().sel = (Number(k) + 9) % 10; UI.hotbar(); }
-  else if (k === 'q') { S().sel = (S().sel + 1) % 10; UI.hotbar(); }
+  else if (/^[0-9]$/.test(k)) { const w = G.wheelItems(), i = (Number(k) + 9) % 10; if (i < w.length) G.holdItem(w[i]); }
+  else if (k === 'q') UI.wheel(true);
   else if (k === 'z') cam.tYaw += Math.PI / 4;
   else if (k === 'c') cam.tYaw -= Math.PI / 4;
   else if (k === 'x') { cam.tYaw = Math.round(cam.tYaw / (Math.PI * 2)) * Math.PI * 2; cam.tPitch = .77; cam.tDist = 19.5; }
@@ -363,10 +397,10 @@ canvas.addEventListener('pointerleave', () => { hoverTile = null; });
 canvas.addEventListener('contextmenu', e => e.preventDefault());
 canvas.addEventListener('wheel', e => {
   if (G.paused || UI.isOpen()) return;
-  if (e.shiftKey) { S().sel = (S().sel + (e.deltaY > 0 ? 1 : 9)) % 10; UI.hotbar(); return; }
+  if (e.shiftKey) { const w = G.wheelItems(), i = w.indexOf(S().hold || null); G.holdItem(w[(i + (e.deltaY > 0 ? 1 : w.length - 1)) % w.length]); return; }
   cam.tDist = Math.max(CAM_LIMIT.dMin, Math.min(CAM_LIMIT.dMax, cam.tDist * (e.deltaY > 0 ? 1.1 : .9)));
 }, { passive: true });
-G.cam = cam; G.world = world;
+G.cam = cam; G.world = world; G.mapInfo = { map, W, H, T, BUILDINGS };
 G.joyReset = joyReset;
 G.joy = joy; G.useTool = () => useTool(); G.interact = () => interact();
 
@@ -406,10 +440,11 @@ function useTool() {
   const slot = G.selected();
   if (!slot) return;
   const it = ITEMS[slot.id];
+  if (slot.id === 'net') { swingNet(); UI.hud(true); return; }
   if (slot.id === 'hoe') {
     if (!G.spendSanity(2)) return;
     act(); let did = 0;
-    for (const [tx, tz] of lineTiles(x, z, s.tools.hoe ? 3 : 1)) {
+    for (const [tx, tz] of lineTiles(x, z, [1, 3, 5][s.tools.hoe] || 1)) {
       const kk = key(tx, tz);
       if (inFarm(tx, tz) && tileAt(tx, tz) === T.GRASS && !blocked(tx, tz) && !s.soil[kk]) { s.soil[kk] = { wet: s.weather === 'rain' ? 1 : 0, crop: null }; did++; burst(tx + .5, .1, tz + .5, 0x8b5a3a, 8); }
     }
@@ -417,11 +452,11 @@ function useTool() {
     if (!did && !inFarm(x, z)) UI.toast(null, '只能在農田範圍內翻土。');
     refreshSoil();
   } else if (slot.id === 'can') {
-    if (nearWater(x, z)) { s.water = s.tools.can ? 40 : 20; act(); burst(x + .5, 0, z + .5, 0x7fc8ec, 12); UI.toast(null, '澆水壺已裝滿。'); UI.hotbar(); return; }
+    if (nearWater(x, z)) { s.water = G.canCap(); act(); burst(x + .5, 0, z + .5, 0x7fc8ec, 12); UI.toast(null, '澆水壺已裝滿。'); UI.hotbar(); return; }
     if (s.water <= 0) { UI.toast(null, '澆水壺空了，到池塘或噴泉旁裝水。'); return; }
     if (!G.spendSanity(1)) return;
     act(); let did = 0;
-    for (const [tx, tz] of lineTiles(x, z, s.tools.can ? 3 : 1)) {
+    for (const [tx, tz] of lineTiles(x, z, [1, 3, 5][s.tools.can] || 1)) {
       const so = s.soil[key(tx, tz)];
       if (so && s.water > 0) { if (!so.wet) did++; so.wet = 1; s.water--; burst(tx + .5, .3, tz + .5, 0x7fc8ec, 8, 1); }
     }
@@ -465,12 +500,22 @@ function useTool() {
     burst(x + .5, .1, z + .5, 0x6b4a2e, 6, 1);
   } else if (slot.id === 'rod') {
     castRod(x, z);
+  } else if (it.type === 'fert') {
+    const so = s.soil[k];
+    if (!so) { UI.toast(it.icon, '要對耕地使用。'); return; }
+    if (so.fert === slot.id) { UI.toast(it.icon, '這塊地已經施過這種肥了。'); return; }
+    so.fert = slot.id; G.removeItem(slot.id, 1); act('Interact'); burst(x + .5, .15, z + .5, slot.id === 'fert_fast' ? 0x9be05a : 0x7fc8ec, 10, 1);
+    UI.toast(it.icon, `施了${it.name}。`); refreshSoil();
+  } else if (it.type === 'box') {
+    G.removeItem(slot.id, 1); act('Interact'); burst(player.x, 1, player.z, 0xf4c430, 20);
+    let r = Math.random() * MBOX.reduce((a, b) => a + b[2], 0), pick = MBOX[0];
+    for (const e of MBOX) { r -= e[2]; if (r <= 0) { pick = e; break; } }
+    if (pick[0] === 'money') { G.money(pick[1]); UI.toast('GOLD', `禮盒裡裝著 ${pick[1]} 龍門幣！`); }
+    else { G.addItem(pick[0], pick[1], true); UI.toast(ITEMS[pick[0]].icon, `禮盒裡是 ${ITEMS[pick[0]].name} ×${pick[1]}！`); }
   } else if (it.type === 'food') {
-    if (s.sanity >= G.maxSan()) { UI.toast(it.icon, '理智已經是滿的。'); return; }
-    G.removeItem(slot.id, 1); s.sanity = Math.min(G.maxSan(), s.sanity + it.food);
-    UI.toast(it.icon, `吃下${it.name}，理智 +${it.food}`); UI.hud(true);
+    G.eat(slot.id);
   } else if (it.type === 'place') {
-    if (blocked(x, z) || s.soil[k]?.crop || !inFarm(x, z)) { UI.toast(null, '這裡不能放置（只能放在農田內的空地）。'); return; }
+    if (blocked(x, z) || s.soil[k]?.crop || !inFarm(x, z) || (Math.floor(player.x) === x && Math.floor(player.z) === z)) { UI.toast(null, '這裡不能放置（只能放在農田內的空地）。'); return; }
     delete s.soil[k]; s.placed[k] = slot.id; G.removeItem(slot.id, 1); refreshObjects(); burst(x + .5, .3, z + .5, 0x2ec4d6, 10);
   } else if (it.type === 'decor') {
     const t = tileAt(x, z);
@@ -480,6 +525,14 @@ function useTool() {
   }
   UI.hud(true);
 }
+
+G.eat = id => {
+  const s = S(), it = ITEMS[id];
+  if (!it?.food || !G.count(id)) return;
+  if (s.sanity >= G.maxSan()) { UI.toast(it.icon, '理智已經是滿的。'); return; }
+  G.removeItem(id, 1); s.sanity = Math.min(G.maxSan(), s.sanity + it.food);
+  UI.toast(it.icon, `吃下${it.name}，理智 +${it.food}`); UI.hud(true);
+};
 
 // ───────── 坐下休息（長椅） ─────────
 function sitAt(x, z) {
@@ -512,17 +565,23 @@ function castRod(x, z) {
     const tx = x + player.fx * i, tz = z + player.fz * i;
     if (tileAt(tx, tz) === T.WATER) { wx = tx; wz = tz; break; }
   }
-  if (wx == null) { UI.toast(null, '要面向池塘才能拋竿。'); return; }
+  if (wx == null) { UI.toast(null, '要面向池塘或大海才能拋竿。'); return; }
   if (!G.spendSanity(2)) return;
   act();
-  const lv = G.skillLv('fish');
-  fishing = { phase: 'wait', t: 1.2 + Math.random() * (4.5 - lv * .25), x: wx + .5, z: wz + .5 };
+  const lv = G.skillLv('fish'), s = S();
+  // 魚餌：擬餌優先，其次一般魚餌
+  const bait = G.count('lure') ? 'lure' : G.count('bait') ? 'bait' : null;
+  if (bait) G.removeItem(bait, 1);
+  const wait = (1.2 + Math.random() * (4.5 - lv * .25)) * (1 - .18 * s.tools.rod) * (bait === 'lure' ? .4 : bait === 'bait' ? .6 : 1);
+  fishing = { phase: 'wait', t: wait, x: wx + .5, z: wz + .5, sea: isSea(wx, wz), bait };
+  if (bait) UI.toast(ITEMS[bait].icon, `使用了${ITEMS[bait].name}（剩 ${G.count(bait)}）`);
   bobber.position.set(fishing.x, -.12, fishing.z); bobber.visible = true; fishLine.visible = true;
   setTimeout(() => { if (fishing?.phase === 'wait') player.chibi.setAnim('Sit'); }, 450);
 }
 function pickFish() {
-  const s = S(), lv = G.skillLv('fish'), night = s.time >= 1080;
-  const pool = FISH.filter(f => !f.lv || lv >= f.lv).map(f => ({ f, w: f.w * (night && f.night ? f.night : 1) * (s.weather === 'rain' && f.rain ? f.rain : 1) }));
+  const s = S(), lv = G.skillLv('fish') + s.tools.rod, night = s.time >= 1080;
+  const rare = fishing?.bait === 'lure' ? .35 : 0;
+  const pool = (fishing?.sea ? SEA_FISH : FISH).filter(f => !f.lv || lv >= f.lv).map(f => ({ f, w: f.w * (night && f.night ? f.night : 1) * (s.weather === 'rain' && f.rain ? f.rain : 1) * (1 + f.diff * rare) }));
   let r = Math.random() * pool.reduce((a, p) => a + p.w, 0);
   for (const p of pool) { r -= p.w; if (r <= 0) return p.f; }
   return pool[0].f;
@@ -538,7 +597,7 @@ function fishAction() {
   if (fishing.phase === 'bite') {
     if (Math.random() < .08) { G.addItem('junk', 1); G.gainXp('fish', 2); endFishing('釣到了……一個舊零件。'); return; }
     const f = pickFish(), lv = G.skillLv('fish');
-    Object.assign(fishing, { phase: 'reel', fish: f, bar: .5, vel: 0, pos: .5, fv: 0, ft: 0, prog: .3, size: Math.min(.42, .24 + lv * .018) });
+    Object.assign(fishing, { phase: 'reel', fish: f, bar: .5, vel: 0, pos: .5, fv: 0, ft: 0, prog: .3, size: Math.min(.5, .24 + lv * .018 + S().tools.rod * .05) });
     player.chibi.setAnim('Interact', true, 1.6);
     UI.fishGame(fishing);
   }
@@ -574,6 +633,7 @@ function updateFishing(dt) {
       G.addItem(f.fish.id, 1); G.gainXp('fish', Math.round(d * 8));
       S().stats.fish = (S().stats.fish || 0) + 1;
       if (f.fish.id === 'fish_chest') { G.addItem('mn', 2); G.money(1000); UI.toast('GOLD', '寶箱恐魚吐出了 1000 龍門幣和輕錳礦！'); }
+      if (f.fish.id === 'sea_chest') { G.addItem('gem_sinter', 1); G.money(2000); UI.toast('GOLD', '寄居磐蟹的寶箱裡有 2000 龍門幣和燒結核凝晶！'); }
       burst(f.x, .2, f.z, 0x7fc8ec, 16);
       endFishing(`釣到了 ${it.name}！`); return;
     } else if (f.prog <= 0) { endFishing('魚掙脫了……'); return; }
@@ -584,6 +644,89 @@ function updateFishing(dt) {
   p.set([player.x + player.fx * .3, 1.1, player.z + player.fz * .3, bobber.position.x, bobber.position.y + .05, bobber.position.z]);
   lineGeo.attributes.position.needsUpdate = true;
 }
+// ───────── 捕蟲 ─────────
+// 小蟲在玩家附近依地區、時間與天氣生成；跑太快靠近會被嚇跑，慢慢走（Shift／輕推搖桿）比較安全。
+const bugs = [];
+const isNight = () => { const t = S().time; return t >= 1140 || t < 300; };
+function bugSpotOk(def, x, z) {
+  const t = tileAt(x, z);
+  if (t < 0 || t === T.WATER || t === T.PATH || t === T.FLOOR || blocked(x, z)) return false;
+  if (def.hab === 'any') return true;
+  if (def.hab === 'farm') return inFarm(x, z);
+  return regionOf(x, z) === def.hab && !(def.hab === 'grass' && inFarm(x, z));
+}
+function spawnBug() {
+  const s = S(), night = isNight();
+  const pool = BUGS.filter(b => (!b.night || night) && (!b.rain || s.weather === 'rain'));
+  for (let tries = 0; tries < 24; tries++) {
+    let r = Math.random() * pool.reduce((a, b) => a + b.w, 0), def = pool[0];
+    for (const b of pool) { r -= b.w; if (r <= 0) { def = b; break; } }
+    const a = Math.random() * Math.PI * 2, d = 7 + Math.random() * 14;
+    const x = Math.floor(player.x + Math.cos(a) * d), z = Math.floor(player.z + Math.sin(a) * d);
+    if (!bugSpotOk(def, x, z)) continue;
+    const mesh = makeBug(def); mesh.position.set(x + .5, 0, z + .5); scene.add(mesh);
+    bugs.push({ def, x: x + .5, z: z + .5, tx: x + .5, tz: z + .5, t: Math.random() * 2, flee: 0, mesh, ph: Math.random() * 6 });
+    return;
+  }
+}
+function removeBug(b) { scene.remove(b.mesh); bugs.splice(bugs.indexOf(b), 1); }
+function clearBugs() { while (bugs.length) removeBug(bugs[0]); }
+let bugTimer = 0;
+function updateBugs(dt) {
+  bugTimer -= dt;
+  if (bugTimer <= 0) { bugTimer = 2.5; if (bugs.length < 12) spawnBug(); }
+  const night = isNight(), lv = G.skillLv('bug'), tt = clock.elapsedTime;
+  for (let i = bugs.length - 1; i >= 0; i--) {
+    const b = bugs[i], dp = Math.hypot(b.x - player.x, b.z - player.z);
+    if (dp > 34 || (b.def.night && !night)) { removeBug(b); continue; }
+    // 被嚇到
+    const scare = player.gait === 'run' ? 3.2 - lv * .12 : player.gait === 'sneak' ? .9 : 0;
+    if (!b.flee && dp < scare) { b.flee = 1.6; b.mesh.userData.inner.position.y = .25; }
+    if (b.flee > 0) {
+      b.flee -= dt;
+      const dx = b.x - player.x, dz = b.z - player.z, d = Math.hypot(dx, dz) || 1, sp = (b.def.fly ? 4.6 : 3.4) * dt;
+      const nx = b.x + dx / d * sp, nz = b.z + dz / d * sp;
+      if (!blocked(Math.floor(nx), Math.floor(nz)) || b.def.fly) { b.x = nx; b.z = nz; }
+      if (b.flee <= 0) { if (Math.random() < .5 || dp > 9) { burst(b.x, .3, b.z, 0xffffff, 4); removeBug(b); continue; } b.flee = 0; b.tx = b.x; b.tz = b.z; }
+    } else {
+      b.t -= dt;
+      if (b.t <= 0) {
+        b.t = 1.5 + Math.random() * 3;
+        const nx = b.x + (Math.random() - .5) * 2.4, nz = b.z + (Math.random() - .5) * 2.4;
+        if (bugSpotOk(b.def, Math.floor(nx), Math.floor(nz)) || b.def.fly) { b.tx = nx; b.tz = nz; }
+      }
+      const dx = b.tx - b.x, dz = b.tz - b.z, d = Math.hypot(dx, dz);
+      if (d > .05) { const sp = Math.min(d, .7 * dt); b.x += dx / d * sp; b.z += dz / d * sp; b.mesh.rotation.y = Math.atan2(-dz, dx); }
+    }
+    const inner = b.mesh.userData.inner;
+    inner.position.y = b.def.fly ? .55 + Math.sin(tt * 3 + b.ph) * .15 : Math.abs(Math.sin(tt * 6 + b.ph)) * .05;
+    inner.traverse(c => { if (c.userData.wing) c.rotation.x = Math.PI / 2 + c.userData.wing * (.3 + Math.abs(Math.sin(tt * 30)) * .7); });
+    b.mesh.position.set(b.x, groundY(b.x, b.z), b.z);
+  }
+}
+function swingNet() {
+  if (!G.spendSanity(1)) return;
+  act('Interact');
+  const s = S(), lv = G.skillLv('bug');
+  let cx = player.x + player.fx * .9, cz = player.z + player.fz * .9;
+  if (hoverTile && pointerMouse) { const hx = hoverTile[0] + .5, hz = hoverTile[1] + .5; if (Math.hypot(hx - player.x, hz - player.z) <= REACH + .3) { cx = hx; cz = hz; } }
+  const range = .95 + s.tools.net * .3 + lv * .04;
+  let best = null, bd = range;
+  for (const b of bugs) { const d = Math.hypot(b.x - cx, b.z - cz); if (d < bd) { bd = d; best = b; } }
+  burst(cx, .4, cz, 0xffffff, 6, 1);
+  if (!best) return;
+  const p = (best.flee ? .55 : .9) + s.tools.net * .04;
+  if (Math.random() > p) { best.flee = 1.4; UI.toast(ITEMS[best.def.id].icon, '差一點……被牠逃掉了！'); return; }
+  const it = ITEMS[best.def.id];
+  if (G.addItem(best.def.id, 1, true) === 0) return;
+  UI.toast(it.icon, `抓到了 ${it.name}！`);
+  burst(best.x, .4, best.z, best.def.col[1], 14);
+  G.gainXp('bug', Math.max(3, Math.round(it.sell / 12)));
+  s.stats.bugs = (s.stats.bugs || 0) + 1;
+  removeBug(best);
+}
+G.bugs = bugs;
+
 function shakeTree(o) { let t = 0; const iv = setInterval(() => { t++; world.shakeTree(o, Math.sin(t * 2) * .06 * (6 - t) / 6); if (t >= 6) { clearInterval(iv); if (!o.removed && !o.faded) world.showTree(o); } }, 30); }
 function nearWater(x, z) {
   if (tileAt(x, z) === T.WATER) return true;
@@ -601,7 +744,7 @@ function harvest(x, z) {
     const c = CROPS[so.crop.id]; const n = 1 + (Math.random() < .2 + G.skillLv('farm') * .04 ? 1 : 0);
     if (G.addItem(c.item, n) === 0) return true;
     s.stats.harvested += n; G.gainXp('farm', 3 + c.days);
-    if (c.regrow) so.crop.age = c.days - c.regrow; else so.crop = null;
+    if (c.regrow) so.crop.age = c.days - c.regrow; else { so.crop = null; so.fert = null; }
     act(); refreshSoil(); burst(x + .5, .4, z + .5, c.fruit, 12); return true;
   }
   return false;
@@ -615,6 +758,10 @@ function interactables() {
   list.push({ x: SPOTS.bin.x + .5, z: SPOTS.bin.z + 1, label: SPOTS.bin.prompt, run: () => UI.open('bin') });
   list.push({ x: SPOTS.board.x + .5, z: SPOTS.board.z + 1, label: SPOTS.board.prompt, run: () => UI.open('board') });
   if (!player.sitting) for (const [x, z] of map.benches) list.push({ x: x + .5, z: z + .5, label: '坐下休息', run: () => sitAt(x + .5, z + .72) });
+  for (const def of MERCHANTS) {
+    const [sx, sz] = def.m.stall, fz = def.m.face === 'n' ? sz - .3 : sz + 2.3, open = G.merchantOpen(def);
+    list.push({ x: sx + 1.5, z: fz, label: open ? `逛逛「${def.m.title}」` : `${def.m.title}（休息中）`, run: () => open ? UI.open('merchant', G.npcById(def.id)) : UI.toast(null, `${def.m.title}：${G.scheduleText(def)}`) });
+  }
   for (const [k, id] of Object.entries(S().placed)) {
     const [x, z] = k.split(',').map(Number);
     if (id === 'd_bench' && !player.sitting) list.push({ x: x + .5, z: z + .5, label: '坐下休息', run: () => sitAt(x + .5, z + .72) });
@@ -641,6 +788,7 @@ G.endTalk = () => { for (const a of G.npcs) a.talking = false; };
 G.stationCount = st => Object.values(S().assign).filter(v => v === st).length;
 G.assignTo = (id, st) => {
   const s = S();
+  if (st && NPCS.find(n => n.id === id)?.m) return '商人有自己的店要顧，沒辦法派駐。';
   if (st && s.npc[id].trust < ASSIGN_MIN_TRUST) return `信賴達到 ${ASSIGN_MIN_TRUST}% 才能派駐。`;
   if (st && s.assign[id] !== st && G.stationCount(st) >= 2) return `${STATIONS[st].name}已經有 2 名幹員了。`;
   if (st) s.assign[id] = st; else delete s.assign[id];
@@ -699,8 +847,11 @@ function makeRequests() {
   const pool = ['sugar', 'ori', 'fiber', 'mushroom'];
   if (s.day >= 3) pool.push('petal', 'iron', 'ori2', 'board');
   if (s.day >= 5) pool.push('ketone', 'sap', 'tea', 'pancake', 'iron2');
+  if (s.day >= 4) pool.push('wheat', 'bug_slime', 'fish_ray');
+  if (s.day >= 6) pool.push('berry', 'bloom', 'sea_diaman', 'bug_jaw', 'gem_crystal');
   if (s.day >= 8) pool.push('ester', 'alcohol', 'sugar2', 'yumyum');
-  const who = NPCS.filter(n => n.id !== s.char);
+  if (s.day >= 10) pool.push('cotton', 'chips', 'erin', 'sea_bow', 'bug_wing', 'gem_obsidian');
+  const who = NPCS.filter(n => n.id !== s.char && !n.m);
   while (s.requests.length < 3) {
     const npc = who[Math.floor(R() * who.length)].id; if (s.requests.some(q => q.npc === npc)) continue;
     const item = pool[Math.floor(R() * pool.length)], v = ITEMS[item].sell;
@@ -710,14 +861,59 @@ function makeRequests() {
 }
 
 // ───────── 商店、製造、出貨 ─────────
-G.buy = (id, n) => { const p = ITEMS[id].price * n; if (S().money < p) { UI.toast('GOLD', '龍門幣不足。'); return false; } G.money(-p); G.addItem(id, n); return true; };
+G.buy = (id, n, unit) => {
+  if (ITEMS[id].type === 'tool' && G.count(id)) { UI.toast(null, `你已經有${ITEMS[id].name}了。`); return false; }
+  const p = (unit ?? G.priceOf(id)) * n; if (S().money < p) { UI.toast('GOLD', '龍門幣不足。'); return false; }
+  G.money(-p); G.addItem(id, n); return true;
+};
+// ───────── 商人 ─────────
+const hashId = s => [...s].reduce((a, c) => a * 31 + c.charCodeAt(0) | 0, 7);
+const pickN = (arr, n, R) => { const a = [...arr], out = []; while (out.length < n && a.length) out.push(a.splice(Math.floor(R() * a.length), 1)[0]); return out; };
+G.scheduleText = def => `營業日 ${def.m.days.length === 7 ? '每天' : def.m.days.map(d => WEEK[d]).join('、')}　${String(def.m.open / 60 | 0).padStart(2, '0')}:00～${String(def.m.close / 60 | 0).padStart(2, '0')}:00`;
+// 今天的商品：[{ id, price }]
+G.merchantStock = def => {
+  const m = def.m, s = S(), R = rng(s.day * 1009 + hashId(def.id));
+  if (m.kind === 'catalog') return pickN(CATALOG, m.n, R).map(id => ({ id, price: G.priceOf(id) }));
+  if (m.kind === 'art') return pickN(PAINTINGS, m.n, rng(Math.floor((s.day - 1) / 7) * 77 + 3)).map(id => ({ id, price: G.priceOf(id) }));
+  if (m.kind === 'black') return pickN(BLACK, m.n, R).map(([id, k]) => ({ id, price: Math.round(G.priceOf(id) * k / 10) * 10 }));
+  return (m.sells || []).map(id => ({ id, price: G.priceOf(id) }));
+};
+// 收購：回傳此商人對某物品的倍率（0＝不收）
+G.buyMult = (def, id) => {
+  const m = def.m, it = ITEMS[id]; if (!it?.sell) return 0;
+  if (m.kind === 'buyer') return G.wanted(def).includes(id) ? m.mult : 0;
+  const b = m.buys; if (!b) return 0;
+  return (b.ids?.includes(id) || b.types?.includes(it.type)) ? b.mult : 0;
+};
+G.wanted = def => pickN(WANTED, def.m.n, rng(S().day * 2027 + 11));
+G.sellTo = (def, i, n) => {
+  const s = S(), sl = s.inv[i]; if (!sl) return; const k = G.buyMult(def, sl.id); if (!k) return;
+  n = Math.min(n, sl.n); const v = Math.round(ITEMS[sl.id].sell * k) * n;
+  G.removeItem(sl.id, n); G.money(v); s.stats.earned += v; UI.toast('GOLD', `賣出 ${ITEMS[sl.id].name} ×${n}，+${v} 龍門幣`);
+};
+G.unlock = id => {
+  const s = S(), [price] = UNLOCKS[id];
+  if (s.unlocked.includes(id)) return;
+  if (s.money < price) { UI.toast('GOLD', '龍門幣不足。'); return; }
+  G.money(-price); s.unlocked.push(id); UI.toast('act36side_token_recipe', `學會了「${ITEMS[id].name}」的配方！到製造站就能製作。`);
+};
+G.appraise = () => {
+  const s = S();
+  if (!G.count('geode')) return '沒有源石原礦可以鑑定。';
+  if (s.money < 50) return '鑑定費要 50 龍門幣。';
+  G.removeItem('geode', 1); G.money(-50);
+  let r = Math.random() * GEODE.reduce((a, b) => a + b[1], 0), got = GEODE[0][0];
+  for (const [id, w] of GEODE) { r -= w; if (r <= 0) { got = id; break; } }
+  G.addItem(got, 1, true);
+  return `艾雅法拉敲開原礦……裡面是「${ITEMS[got].name}」！`;
+};
 G.sellSlot = (i, n) => { const s = S(), sl = s.inv[i]; if (!sl || !ITEMS[sl.id].sell) return; n = Math.min(n, sl.n); const v = ITEMS[sl.id].sell * n; G.removeItem(sl.id, n); G.money(v); s.stats.earned += v; UI.toast('GOLD', `+${v} 龍門幣`); };
-G.canCraft = r => r.need.every(([id, n]) => G.count(id) >= n);
+G.canCraft = r => (!r.lock || S().unlocked.includes(r.lock)) && r.need.every(([id, n]) => G.count(id) >= n);
 G.craft = r => { if (!G.canCraft(r)) return false; for (const [id, n] of r.need) G.removeItem(id, n); G.addItem(r.out, r.n); return true; };
 G.upgrade = tool => {
   const s = S(), u = UPGRADES[tool][s.tools[tool]]; if (!u) return false;
   if (s.money < u.cost || !u.mats.every(([id, n]) => G.count(id) >= n)) { UI.toast(null, '材料或龍門幣不足。'); return false; }
-  G.money(-u.cost); for (const [id, n] of u.mats) G.removeItem(id, n); s.tools[tool]++; if (tool === 'can') s.water = 40;
+  G.money(-u.cost); for (const [id, n] of u.mats) G.removeItem(id, n); s.tools[tool]++; if (tool === 'can') s.water = G.canCap();
   UI.toast(null, `${ITEMS[tool].name}升級為「${u.name}」！`); return true;
 };
 G.ship = (i, all) => { const s = S(), sl = s.inv[i]; if (!sl || !ITEMS[sl.id].sell) return; const n = all ? sl.n : 1; G.removeItem(sl.id, n); const b = s.bin.find(e => e.id === sl.id); b ? b.n += n : s.bin.push({ id: sl.id, n }); };
@@ -737,13 +933,16 @@ G.endDay = (passout = false) => {
   const tb = G.tradeBonus();
   if (tb && sum.total) { sum.bonus = Math.round(sum.total * tb / 100); sum.total += sum.bonus; sum.lines.push(`貿易站派駐加成 +${tb}%（+${sum.bonus} 龍門幣）`); }
   s.bin = []; s.money += sum.total; s.stats.earned += sum.total;
-  if (fishing) endFishing(); standUp();
+  if (fishing) endFishing(); standUp(); clearBugs();
   if (passout) { const lost = Math.min(1000, Math.floor(s.money * .1)); s.money -= lost; sum.lines.push(`你在外面昏倒了，被巡邏的幹員送回宿舍。醫療費 ${lost} 龍門幣。`); }
   // 作物生長
   for (const [k, so] of Object.entries(s.soil)) {
-    if (so.crop && so.wet) so.crop.age++;
-    if (!so.crop && !so.wet && Math.random() < .12) delete s.soil[k];
-    else so.wet = 0;
+    if (so.crop && so.wet) {
+      so.crop.age++;
+      if (so.fert === 'fert_fast' && Math.random() < .5) so.crop.age = Math.min(CROPS[so.crop.id].days, so.crop.age + 1);
+    }
+    if (!so.crop && !so.wet && !so.fert && Math.random() < .12) delete s.soil[k];
+    else so.wet = so.fert === 'fert_wet' && so.crop && Math.random() < .6 ? 1 : 0;
   }
   s.day++;
   // 物件重生
@@ -756,13 +955,25 @@ G.endDay = (passout = false) => {
     if (blocked(x, z) || tileAt(x, z) !== T.GRASS) continue;
     s.forage[key(x, z)] = R() < .45 ? 'mushroom' : R() < .6 ? 'sweetie' : 'petal'; n++;
   }
+  // 南方森林：蘑菇、野漿果；海灘：偶爾沖上岸的原礦
+  for (let i = 0, n = 0; i < 300 && n < 7; i++) {
+    const x = 2 + Math.floor(R() * 24), z = 40 + Math.floor(R() * 22);
+    if (blocked(x, z) || tileAt(x, z) !== T.GRASS) continue;
+    s.forage[key(x, z)] = R() < .4 ? 'mushroom' : R() < .5 ? 'berry' : R() < .6 ? 'sweetie' : 'petal'; n++;
+  }
+  for (let i = 0, n = 0; i < 200 && n < 2; i++) {
+    const x = 28 + Math.floor(R() * 50), z = 46 + Math.floor(R() * 8);
+    if (blocked(x, z) || tileAt(x, z) !== T.SAND) continue;
+    s.forage[key(x, z)] = R() < .7 ? 'geode' : 'junk'; n++;
+  }
   // 天氣
   s.weather = rng(s.day * 7919)() < .2 ? 'rain' : 'sun';
   if (s.weather === 'rain') for (const so of Object.values(s.soil)) so.wet = 1;
   for (const [k, id] of Object.entries(s.placed)) {
-    if (id !== 'sprinkler') continue;
+    if (id !== 'sprinkler' && id !== 'sprinkler2') continue;
     const [x, z] = k.split(',').map(Number);
-    for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const so = s.soil[key(x + dx, z + dz)]; if (so) so.wet = 1; }
+    const around = id === 'sprinkler2' ? [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]] : [[1, 0], [-1, 0], [0, 1], [0, -1]];
+    for (const [dx, dz] of around) { const so = s.soil[key(x + dx, z + dz)]; if (so) so.wet = 1; }
   }
   if (s.weather === 'rain') sum.lines.push('明天會下雨，作物會自動澆到水。');
   // 基建派駐
@@ -806,7 +1017,11 @@ G.start = async (char, cont) => {
   // 舊存檔補欄位
   for (const n of NPCS) s.npc[n.id] ||= { trust: 0, talk: 0, gift: 0, got: [] };
   s.char = 'amiya'; // 操作角色固定為阿米婭
-  s.skills ||= { farm: 0, mine: 0, forage: 0, fish: 0 };
+  s.skills ||= { farm: 0, mine: 0, forage: 0, fish: 0 }; s.skills.bug ||= 0;
+  s.tools.rod ||= 0; s.tools.net ||= 0; s.unlocked ||= []; s.recent ||= [];
+  if (s.hold === undefined) s.hold = s.inv[s.sel || 0]?.id || 'hoe';
+  delete s.sel;
+  if (!G.count('net')) G.addItem('net', 1, true);
   s.seen ||= {}; s.dexGot ||= []; s.assign ||= {}; s.craftOut ||= [];
   delete s.assign.amiya;
   for (const sl of s.inv) if (sl && ITEMS[sl.id] && ITEMS[sl.id].type !== 'tool' && ITEMS[sl.id].type !== 'seed') s.seen[sl.id] ||= s.day;
@@ -876,16 +1091,19 @@ function updatePlayer(dt) {
     }
   }
   const moving = len > .15 && player.lock <= 0;
+  // 輕推搖桿或按住 Shift＝躡手躡腳（捕蟲用）
+  const sneak = keys.has('shift') || (len > .15 && len < .62 && (joy.x || joy.z));
+  player.gait = !moving ? 'still' : sneak ? 'sneak' : 'run';
   if (moving) {
     mx /= Math.max(1, len); mz /= Math.max(1, len);
     const tired = S().sanity <= 0 ? .55 : 1;
-    const sp = 4.2 * dt * tired;
+    const sp = 4.2 * dt * tired * (keys.has('shift') ? .45 : 1);
     const nx = player.x + mx * sp, nz = player.z + mz * sp;
     if (walkable(nx, player.z)) player.x = nx;
     if (walkable(player.x, nz)) player.z = nz;
     if (Math.abs(mx) > Math.abs(mz)) { player.fx = Math.sign(mx); player.fz = 0; } else { player.fx = 0; player.fz = Math.sign(mz); }
     const sx = mx * cy - mz * sy; if (Math.abs(sx) > .1) player.chibi.face(sx > 0 ? 1 : -1);
-    player.chibi.setAnim('Move', true, tired < 1 ? .6 : 1);
+    player.chibi.setAnim('Move', true, tired < 1 || sneak ? .55 : 1);
   } else if (player.lock <= 0) player.chibi.setAnim('Relax');
   player.chibi.group.position.set(player.x, groundY(player.x, player.z), player.z);
 }
@@ -943,6 +1161,7 @@ function tick(dt) {
     if (s.time >= DAY_END) { s.time = DAY_END; G.endDay(true); }
     updatePlayer(dt);
     updateFishing(dt);
+    updateBugs(dt);
   } else if (player.lock <= 0 && !UI.isOpen('talk') && !player.sitting) player.chibi.setAnim('Relax');
   if (live || UI.isOpen('talk')) updateNpcs(dt);
   atlas?.update(live || UI.isOpen('talk') ? dt : dt * .3);
