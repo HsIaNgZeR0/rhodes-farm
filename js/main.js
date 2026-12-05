@@ -1732,10 +1732,21 @@ function frame() {
       renderer.setPixelRatio(Math.max(.85, renderer.getPixelRatio() * .8)); resize(); qualityElapsed = 0;
     }
   }
+  wallClock();
   tick(Math.min(.05, elapsed));
 }
+// 遊戲時間依現實時間流動：打開介面、切到背景分頁也照走（只有過夜結算等 G.paused 時停）。
+// 背景分頁不跑 requestAnimationFrame，改由計時器補上經過的時間。
+let lastWall = performance.now();
+function advanceClock(dt) {
+  const s = S(); if (!s || !player.chibi || G.paused || dt <= 0) return;
+  s.time += dt * MIN_PER_SEC;
+  if (s.time >= DAY_END) { s.time = DAY_END; G.endDay(true); }
+}
+function wallClock() { const now = performance.now(), d = (now - lastWall) / 1000; lastWall = now; advanceClock(d); }
+setInterval(wallClock, 1000); // 依經過時間補差，前景重複呼叫也不會多算
 // 測試用：在背景分頁中手動推進 n 幀
-G.step = (n = 1, dt = 1 / 30) => { for (let i = 0; i < n; i++) tick(dt); };
+G.step = (n = 1, dt = 1 / 30) => { for (let i = 0; i < n; i++) { advanceClock(dt); tick(dt); } };
 G.player = player;
 function tick(dt) {
   if (!S() || !player.chibi) { // 標題畫面：鏡頭緩慢環繞
@@ -1748,8 +1759,6 @@ function tick(dt) {
   const s = S();
   const live = !G.paused && !UI.isOpen();
   if (live) {
-    s.time += dt * MIN_PER_SEC;
-    if (s.time >= DAY_END) { s.time = DAY_END; G.endDay(true); }
     updatePlayer(dt);
     updateFishing(dt);
     updateBugs(dt);
