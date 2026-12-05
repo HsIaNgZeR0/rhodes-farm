@@ -428,6 +428,10 @@ button.need:disabled{cursor:default}
 .panel .body,.panel header{min-width:0}
 .panel h2{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .smain>*{min-width:0}
+.panel h2:has(small){white-space:normal}
+.panel h2 small{white-space:normal;line-height:1.4}
+.li .grow>b+span.muted{white-space:nowrap;display:inline-block}
+@media (max-width:480px){.panel .li button:not(.slot):not(.x){padding:6px 10px}.li{gap:8px;padding:8px}}
 @media (max-width:700px){.panel.talk:has(.store) .who{width:auto}.panel.talk:has(.store) .who img{width:48px;height:48px}.panel.talk:has(.store) .smain{grid-template-columns:1fr}}
 @media (max-width:560px){.turnip .tchart{grid-template-columns:repeat(6,1fr)}.turnip .tchart .tp small{white-space:nowrap}}
 .sgrid{grid-auto-rows:max-content}.sgrid .card{min-height:98px;flex-shrink:0}.sdetail button.primary:disabled{background:#3a3f48!important;border-color:#3a3f48!important;color:var(--mut);cursor:default}

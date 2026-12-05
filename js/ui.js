@@ -528,8 +528,10 @@ function render() {
       break;
     }
     case 'merchant': {
-      const a = openArg, d = a.def, m = d.m, tab = ui.mtab || 'buy';
+      const a = openArg, d = a.def, m = d.m;
       const canSell = m.kind === 'buyer' || !!m.buys;
+      // 上一位商人停在「出售」時，換到沒有收購的商人要退回商品頁，否則讀不到 m.buys
+      const tab = ui.mtab === 'sell' && canSell && m.kind !== 'buyer' ? 'sell' : 'buy';
       const tabs = `<nav class="tabs">${[['buy', m.kind === 'buyer' ? '收購清單' : m.kind === 'upgrade' ? '鍛造' : '商品'], ...(canSell && m.kind !== 'buyer' ? [['sell', '出售']] : [])].map(([k, n]) => `<button class="${tab === k ? 'on' : ''}" data-act="mtab" data-t="${k}">${n}</button>`).join('')}<span class="grow"></span>${gold(s.money)}</nav>`;
       let b = '';
       const sc = 'm_' + d.id;
