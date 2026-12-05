@@ -49,6 +49,7 @@ function build() {
   }
   for (const r of D.MUSEUM_REWARDS) if (r.item) add(r.item[0], `羅德島資料室收藏 ${r.n} 件獎勵`);
   add('ori_future','週日 12:00 前在雜貨店「期貨」分頁購買'); add('ori_future_x','源石錠期貨放超過一週');
+  for(const id of ['ap10','ap60','ap80'])add(id,'目前不常態販售；保留舊持有物與既有獎勵');
   add('shard','向流星許願，隔天到海灘採集'); add('box','完成當日全部目標'); add('f_odd','目前版本尚未開放取得途徑');
   for(const [id,it]of Object.entries(D.ITEMS)) {
     const bug=D.BUGS.find(x=>x.id===id), fish=[...D.FISH,...D.SEA_FISH].find(x=>x.id===id);
@@ -58,7 +59,8 @@ function build() {
     let use=it.desc || '可在終端查看相關操作。';
     if(used.length)use += ` 製作用途：${used.slice(0,5).join('、')}${used.length>5?'等':''}。`;
     if(it.type==='animal'){const a=D.ANIMALS[id];use+=` 放入${it.big?'大型獸欄':'獸欄'}，每日餵食與撫摸；產物：${a.out.map(([out,n])=>`${D.ITEMS[out].name}×${n}`).join('／')}${a.rare?`，稀有產物：${D.ITEMS[a.rare[0]].name}`:''}。`;}
-    if(FOOD_BUFFS[id]){const b=FOOD_BUFFS[id];use+=` 料理增益：${b.text}，持續 ${b.minutes} 遊戲分鐘；新料理效果會替換舊效果。`;}
+    if(FOOD_BUFFS[id])use+=' 可在背包查看食用／飲用預覽，確認替換與到期時間。';
+    if(['crop','meat','fish'].includes(it.type)&&!it.food)use+=' 本作作為食材或收藏，不能直接食用。';
     if(it.type==='bait'||it.type==='tackle')use+=' 在終端「漁具」分頁裝備；放在背包內才會生效。';
     if(it.type==='decor'||it.type==='machine'||it.type==='place')use+=' 拿在手上對空地使用部署，十字鎬可回收。';
     if(D.MUSEUM_MINERALS.includes(id)||it.type==='fish'||it.type==='bug')use+=' 可以捐贈給羅德島資料室。';

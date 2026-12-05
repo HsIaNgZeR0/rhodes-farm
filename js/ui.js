@@ -2,6 +2,7 @@
 import { lifePanel, lifeAction, guideHtml } from './life-panels.js';
 import { visitorPanel,visitorLegend } from './visitor-panels.js';
 import { expeditionPanel,expeditionLegend } from './expedition-panels.js';
+import { foodPanel,foodButton,foodInline } from './food-panels.js';
 import { hasCreature, creatureIdForIcon } from './creatures.js';
 let G;
 const $ = s => document.querySelector(s);
@@ -37,7 +38,7 @@ export const CATS = [
   { k: 'crew', n: '幹員', key: 'O', tabs: [['base', '基建派駐']] },
   { k: 'skill', n: '技能', key: 'U', tabs: [['skill', '技能專精']] },
   { k: 'dex', n: '圖鑑', key: 'N', tabs: [['dex', '收藏圖鑑']] },
-  { k: 'guide', n: '指南', key: 'G', tabs: [['ranch', '畜養指引'], ['gear', '漁具']] },
+  { k: 'guide', n: '指南', key: 'G', tabs: [['nutrition','食品與加工'], ['ranch', '畜養指引'], ['gear', '漁具']] },
 ];
 const catOf = t => CATS.find(c => c.tabs.some(x => x[0] === t)) || CATS[0];
 const HUD_BTNS = [...CATS.map(c => [c.k, c.n, c.key]), ['map', '地圖', 'M'], ['help', '說明', 'H'], ['menu', '選單', 'Esc']];
@@ -124,7 +125,7 @@ export const UI = {
     const s = S(); if (!s) return;
     drawTracker(s);
     const t = Math.floor(s.time), hh = Math.floor(t / 60) % 24, mm = Math.floor(t % 60 / 10) * 10;
-    const sig = `${s.day}|${hh}|${mm}|${s.money}|${Math.round(s.sanity)}|${G.maxSan()}|${s.weather}|${G.currentBuff()?.id}|${G.sneakLocked}`;
+    const sig = `${s.day}|${hh}|${mm}|${s.money}|${Math.round(s.sanity)}|${G.maxSan()}|${s.weather}|${G.activeFoodBuffs().map(b=>b.id+':'+Math.ceil(b.until-s.time)).join(',')}|${G.sneakLocked}`;
     if (!force && sig === UI._sig) return; UI._sig = sig;
     const wk = G.WEEK?.[(s.day - 1) % 7] || ['週一', '週二', '週三', '週四', '週五', '週六', '週日'][(s.day - 1) % 7];
     $('#hud-day').textContent = `${G.SEASONS ? G.SEASONS[G.season()] + G.seasonDay() + '日 · ' : ''}第 ${s.day} 天 · ${wk} · ${{ sun: '晴', rain: '雨', storm: '雷雨', wind: '強風', snow: '雪' }[s.weather] || '晴'}`;
@@ -135,8 +136,8 @@ export const UI = {
     $('#san-fill').style.width = pct + '%';
     $('#san-fill').classList.toggle('low', pct < 25);
     $('#san-text').textContent = `${Math.round(s.sanity)}/${mx}`;
-    let status=$('#life-status'); if(!status){status=document.createElement('div');status.id='life-status';$('#hud').append(status);}
-    const buff=G.currentBuff(); status.textContent=[G.sneakLocked?'慢行 · Caps Lock':'',buff?`${G.FOOD_BUFFS[buff.id].name} · 剩餘 ${Math.ceil(buff.until-s.time)} 遊戲分鐘`:''].filter(Boolean).join(' ｜ ');
+    let status=$('#life-status'); if(!status){status=document.createElement('button');status.type='button';status.id='life-status';status.setAttribute('aria-label','查看餐點與飲品增益');status.onclick=()=>{ui.invTab='nutrition';UI.open('inv');};$('#hud').append(status);}
+    const buffs=G.activeFoodBuffs();status.textContent=[G.sneakLocked?'慢行 · Caps Lock':'',...buffs.map(b=>`${G.foodChannel(G.FOOD_BUFFS[b.id])}：${G.FOOD_BUFFS[b.id].name} · 剩餘 ${Math.ceil(b.until-s.time)} 遊戲分鐘`)].filter(Boolean).join('\n');status.title=buffs.map(b=>G.FOOD_BUFFS[b.id].text).join('；');
   },
   // 釣魚小遊戲：f＝null 時隱藏
   fishGame(f) {
@@ -412,8 +413,8 @@ function render() {
         const it = sl && G.ITEMS[sl.id];
         const held = sl && s.hold === sl.id;
         b = `<div class="inventory-layout"><section><div class="grid pocket">${s.inv.map((v, i) => `<button class="slot ${v && v.id === sl?.id ? 'sel' : ''} ${v && s.hold === v.id ? 'held' : ''}" data-act="pick" data-i="${i}" ${v ? `data-drag-item="${v.id}" title="${esc(G.ITEMS[v.id].name)}"` : ''}>${v ? icon(v.id) : ''}${v && v.n > 1 ? `<i class="n">${v.n}</i>` : ''}</button>`).join('')}</div>
-        <div class="detail">${it ? `${icon(sl.id)}<div class="grow"><b>${esc(it.name)}</b>${it.sell ? ` <span class="muted">售價 ${G.salePrice(sl.id)}</span>` : ''}${it.comfort ? ` <span class="muted">舒適度 +${it.comfort}</span>` : ''}<div>${guideHtml(G,sl.id,esc)}</div>
-          <div class="row left">${held ? '<span class="tag">手上拿著</span><button data-act="unhold">收起來</button>' : `<button class="primary" data-act="hold" data-id="${sl.id}">拿在手上</button>`}${it.type === 'food' ? `<button data-act="eat" data-id="${sl.id}">${it.food?'吃掉（理智 +'+it.food+'）':'吃掉（獲得料理增益）'}</button>` : ''}</div></div>` : '<p class="muted">點選口袋裡的東西，可以拿在手上或直接吃掉。按住 Q、移到物品上再放開即可裝備；手機點左下手持圖示。右側可拖曳配置輪盤。</p>'}</div>
+        <div class="detail">${it ? `${icon(sl.id)}<div class="grow"><b>${esc(it.name)}</b>${it.sell ? ` <span class="muted">售價 ${G.salePrice(sl.id)}</span>` : ''}${it.comfort ? ` <span class="muted">舒適度 +${it.comfort}</span>` : ''}<div>${guideHtml(G,sl.id,esc)}${foodInline(G,sl.id,esc)}</div>
+          <div class="row left">${held ? '<span class="tag">手上拿著</span><button data-act="unhold">收起來</button>' : `<button class="primary" data-act="hold" data-id="${sl.id}">拿在手上</button>`}${it.type==='food'||G.FOOD_BUFFS[sl.id]?foodButton(G,sl.id,esc):''}</div></div>` : '<p class="muted">點選口袋裡的東西，可以拿在手上或直接吃掉。按住 Q、移到物品上再放開即可裝備；手機點左下手持圖示。右側可拖曳配置輪盤。</p>'}</div>
         <div class="row left"><button data-act="sortbag">整理口袋</button><button data-act="tolifetab" data-t="storage">倉庫收納</button></div><div class="stats">信賴：${G.npcs.map(a => `<span title="${esc(a.def.name)}"><img src="assets/avatar/${a.def.char}.png" alt="">${s.npc[a.def.id].trust}%</span>`).join('')}</div></section>${configWheelHtml()}</div>`;
       } else if (tab === 'today') {
         const [lt, ld] = G.luckText(), T = s.tasks;
@@ -568,6 +569,7 @@ function render() {
       h=panel((v?.name||'流動商人')+' · 限時攤位',visitorPanel(G,openArg,icon,esc),'wide');
       break;
     }
+    case 'food': {h=panel('食用前確認',foodPanel(G,openArg,icon,esc),'narrow');break;}
     case 'expedition': {
       h=panel('郊外巡訪 · '+(G.EXPEDITIONS.find(a=>a.id===openArg)?.name||''),expeditionPanel(G,openArg,icon,esc),'wide');break;
     }
@@ -703,7 +705,9 @@ function onModalClick(e) {
     case 'pick': ui.pick = s.inv[i] ? i : null; break;
     case 'hold': G.holdItem(b.dataset.id); ui.pick = null; break;
     case 'unhold': G.holdItem(null); break;
-    case 'eat': G.eat(b.dataset.id); break;
+    case 'eat': UI.open('food',b.dataset.id);return;
+    case 'foodconfirm': if(G.eat(b.dataset.id,true))UI.close();else render();return;
+    case 'foodfilter': ui.foodCategory=b.dataset.id;break;
     case 'giftmode': ui.giftMode = true; break;
     case 'nogift': ui.giftMode = false; break;
     case 'gift': { const r = G.giftReact(openArg, i); if (r) { ui.talk = r; ui.giftMode = false; } break; }

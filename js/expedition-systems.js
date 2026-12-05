@@ -32,7 +32,7 @@ export function installExpeditions(G,UI,{scene,camera,act}){
   if(Math.hypot(G.player.x-x,G.player.z-z)>2.3)return false;
   if(e.gathered[k]===S().day){UI.toast(null,'這一處今天已採集，明天再來。');return false;}
   if(id==='tide'&&!G.lowTide()){UI.toast(null,'潮水尚高，請在 06:00～10:00 或 18:00～22:00 退潮時再來。');return false;}
-  const r=G.expeditionReward(id,i);if(!G.canReceive(r.id,r.n)){UI.toast(null,'背包放不下，資源會保留在原處。');return false;}
+  const base=G.expeditionReward(id,i),double=Math.random()<Math.min(1,G.skillLv('forage')*.05+G.perk('forage','yield')+G.foodBonus('forage')),r={...base,n:base.n*(double?2:1)};if(!G.canReceive(r.id,r.n)){UI.toast(null,'背包放不下，資源會保留在原處。');return false;}
   if(!G.canAct())return false;
   if(G.addItem(r.id,r.n)!==r.n)return false;
   e.gathered[k]=S().day;G.spendSanity(2);G.gainXp('forage',4);act('gather');G.save();visualDay='';return true;

@@ -11,6 +11,7 @@ import { createCreature, updateCreatures, updateCreaturePreviews, warmCreatures 
 import { installLifeSystems } from './life-systems.js';
 import { installVisitors } from './visitor-systems.js';
 import { installExpeditions } from './expedition-systems.js';
+import { installFood } from './food-systems.js';
 
 const SAVE_KEY = 'rhodesFarm.save.v1';
 const MIN_PER_SEC = 10 / 7;          // 遊戲分鐘／現實秒
@@ -643,7 +644,7 @@ function useTool() {
     UI.toast(it.icon, `種下了${it.name}，${TREE_DAYS} 天後長成。`);
   } else if (it.type === 'machine') {
     placeMachine(slot, it, x, z, k);
-  } else if (it.type === 'food') {
+  } else if (it.type === 'food' || G.FOOD_BUFFS[slot.id]) {
     G.eat(slot.id);
   } else if (it.type === 'place') {
     if (blocked(x, z) || s.soil[k]?.crop || !inFarm(x, z) || (Math.floor(player.x) === x && Math.floor(player.z) === z)) { UI.toast(null, '這裡不能放置（只能放在農田內的空地）。'); return; }
@@ -657,13 +658,14 @@ function useTool() {
   UI.hud(true);
 }
 
-G.eat = id => {
-  const s = S(), it = ITEMS[id];
-  if ((!it?.food && !G.FOOD_BUFFS[id]) || !G.count(id)) return;
-  if (s.sanity >= G.maxSan() && !G.FOOD_BUFFS[id]) { UI.toast(it.icon, '理智已經是滿的。'); return; }
-  G.removeItem(id, 1); s.sanity = Math.min(G.maxSan(), s.sanity + (it.food||0));
-  player.chibi?.setAction('eat');
-  G.applyFoodBuff(id); UI.toast(it.icon, `吃下${it.name}${it.food?'，理智 +'+it.food:'，料理增益已生效'}`); UI.hud(true);
+G.eat = (id,confirmed=false) => {
+  const p=G.foodPreview(id),s=S(),it=ITEMS[id];
+  if(!p.usable){UI.toast(it?.icon,p.reason);return false;}
+  if(p.replaces&&!confirmed){UI.open('food',id);return false;}
+  G.removeItem(id,1);s.sanity=Math.min(G.maxSan(),s.sanity+p.restore);
+  player.chibi?.setAction('eat');player.lock=.6;G.applyFoodBuff(id);
+  UI.toast(it.icon,`${p.def?.channel==='drink'?'飲用':'吃下'}${it.name}${p.restore?'，實際恢復 '+G.foodAmount(p.restore)+' 理智':''}${p.def?'，'+G.foodChannel(p.def)+'效果至 '+G.foodTime(p.until):''}`);
+  UI.hud(true);G.save();return true;
 };
 
 // ───────── 坐下休息（長椅） ─────────
@@ -726,7 +728,7 @@ function fishAction() {
   if (fishing.phase === 'bite') {
     if (Math.random() < .08) { G.addItem('junk', 1); G.gainXp('fish', 2); endFishing('釣到了……一個舊零件。'); return; }
     const f = pickFish(), lv = G.skillLv('fish');
-    Object.assign(fishing, { phase: 'reel', fish: f, bar: .5, vel: 0, pos: .5, fv: 0, ft: 0, prog: .3, size: Math.min(.65, .24 + lv * .018 + S().tools.rod * .05 + fishing.rig.bar + G.perk('fish','bar') + G.foodBonus('fish')) });
+    Object.assign(fishing, { phase: 'reel', fish: f, bar: .5, vel: 0, pos: .5, fv: 0, ft: 0, prog: .3, size: Math.min(.65, .24 + lv * .018 + S().tools.rod * .05 + fishing.rig.bar + G.perk('fish','bar')) });
     player.chibi.setAction('fishreel',true);
     UI.fishGame(fishing);
   }
@@ -887,7 +889,7 @@ function nearWater(x, z) {
 function harvestQuality(so, id) {
   if (!ITEMS[id + '_q1']) return id;
   const lv = G.skillLv('farm'), f = so?.fert === 'fert_q', r = Math.random();
-  const gold = .02 + lv * .012 + (f ? .12 : 0), silver = .12 + lv * .03 + (f ? .25 : 0);
+  const gold = Math.min(.8,.02 + lv * .012 + (f ? .12 : 0) + G.foodBonus('quality')), silver = Math.min(1-gold,.12 + lv * .03 + (f ? .25 : 0));
   return r < gold ? id + '_q2' : r < gold + silver ? id + '_q1' : id;
 }
 function harvest(x, z) {
@@ -1093,13 +1095,14 @@ const treeStage = k => { const a = S().mach[k]?.age || 0; return a >= TREE_DAYS 
 const procInput = id => { const b = ITEMS[id]?.base || id; return QUALITY_BASE.includes(b) ? b : null; };
 G.process = k => {
   const s = S(), id = s.placed[k], P = PROCESS[id], it = ITEMS[id];
+  if(!P)return false;
   const pr = s.mach[k]?.proc;
   if (pr) return UI.toast(it.icon, `${it.name}正在${P.verb}${ITEMS[pr.out].name}，還要 ${pr.left} 天。`);
-  const held = s.hold && procInput(s.hold) && G.count(s.hold) ? s.hold : s.inv.find(v => v && procInput(v.id))?.id;
-  if (!held) return UI.toast(it.icon, `${it.name}可以放入：${QUALITY_BASE.map(b => ITEMS[b].name).join('、')}。`);
+  const held = s.hold && procInput(s.hold) && G.count(s.hold) ? s.hold : null;
+  if (!held) return UI.toast(it.icon, `先拿著要加工的作物再互動；不會自動挑選背包材料。高品質原料不提高成品品質。可投入：${QUALITY_BASE.map(b => ITEMS[b].name).join('、')}。`);
   const out = P.pre + procInput(held);
   G.removeItem(held, 1); s.mach[k] ||= {}; s.mach[k].proc = { out, input:held, left: P.days };
-  UI.toast(ITEMS[out].icon, `放入了${ITEMS[held].name}，${P.days} 天後做成${ITEMS[out].name}。`); refreshObjects();
+  UI.toast(ITEMS[out].icon, `放入了${ITEMS[held].name}，${P.days} 天後做成${ITEMS[out].name}（基礎售價 ${ITEMS[out].sell} 龍門幣${ITEMS[held].q?'；原料品質不會傳給成品':''}）。`); refreshObjects();
 };
 // ───────── 羅德島資料室（動森博物館捐贈） ─────────
 G.museumGroups = () => [['漁獲', [...FISH, ...SEA_FISH].map(f => f.id)], ['小蟲', BUGS.map(b => b.id)], ['礦物', MUSEUM_MINERALS]];
@@ -1628,7 +1631,7 @@ G.endDay = (passout = false) => {
     else so.wet = 0;
   }
   s.day++;
-  s.buff = null; G.syncWeekly(); G.turnipSync();
+  s.buff = null; s.drinkBuff=null; G.syncWeekly(); G.turnipSync();
   // 物件重生
   for (const [k, d] of Object.entries(s.removed)) if (d <= s.day) delete s.removed[k];
   // 野外採集物
@@ -1751,6 +1754,7 @@ G.start = async (char, cont) => {
   s.relics ||= []; s.mach ||= {}; s.pens ||= {}; s.treasure ||= []; s.bundles ||= {}; s.foot ||= {};
   if(!s.staminaRebalance){s.maxSan+=25;s.sanity=Math.min(s.sanity+25,s.maxSan+Math.min(40,G.comfort()*2));s.staminaRebalance=1;}
   G.initLifeState(s);
+  G.initFood(s);
   G.initVisitors(s);
   G.initExpeditions(s);
   if ((s.v || 1) < 2) migrateItems(s);
@@ -1934,7 +1938,7 @@ function frame(now=performance.now()) {
 // 背景分頁不跑 requestAnimationFrame，改由計時器補上經過的時間。
 let lastWall = performance.now();
 function advanceClock(dt) {
-  const s = S(); if (!s || !player.chibi || G.paused || dt <= 0) return;
+  const s = S(); if (!s || !player.chibi || G.paused || UI.isOpen() || dt <= 0) return;
   s.time += dt * MIN_PER_SEC;
   if (s.time >= DAY_END) { s.time = DAY_END; G.endDay(true); }
 }
@@ -2050,6 +2054,7 @@ G.travelTo=(cx,cz,label='廣場')=>{
 G.teleportPlaza=()=>G.travelTo(32.5,18.5,'廣場');
 
 installLifeSystems(G, UI);
+installFood(G,UI);
 installVisitors(G,UI,{scene,camera,map,walkable});
 installExpeditions(G,UI,{scene,camera,act});
 UI.init(G);

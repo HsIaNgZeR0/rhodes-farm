@@ -1,5 +1,6 @@
 // 星露谷的技能專精、料理與漁具，動森的收納整理，以及兩作的收藏查閱。
 import { TYPES, RARITIES } from './item-guide.js';
+import { nutritionPanel } from './food-panels.js';
 
 export function guideHtml(G, id, esc) {
   const d = G.itemGuide(id); if (!d) return '';
@@ -8,6 +9,7 @@ export function guideHtml(G, id, esc) {
 
 export function lifePanel(tab, G, ui, icon, esc) {
   const s = G.state;
+  if(tab==='nutrition')return nutritionPanel(G,ui,icon,esc);
   const row = (id, body, buttons='') => `<div class="li">${icon(id)}<div class="grow"><b>${esc(G.ITEMS[id].name)}</b>${body}</div>${buttons}</div>`;
   const recipe = id => {
     const r=G.RECIPES.find(r=>r.out===id);
@@ -40,7 +42,7 @@ export function lifePanel(tab, G, ui, icon, esc) {
     const offers=G.weeklyOffers(),w=s.weekly,active=G.activeWeekly(),deadline=(w.week+1)*7;
     return `<h3>第 ${w.week+1} 週大型委託 · 第 ${deadline} 天結束前</h3><p class="muted">每週從三件委託選一件，可分次提交口袋與倉庫物資。交齊自動領獎；換週未完成的已交物資會退回倉庫，超過種類格上限時仍保留退件。</p><div class="list">${(active?[active]:offers).map(o=>`<section class="weekly-card"><h3>${esc(o.name)} ${w.done?'✓ 已完成':''}</h3><p>${esc(o.desc)}</p><small class="muted">報酬 ${o.money} 龍門幣 · ${esc(G.SKILLS[o.xp[0]].name)}經驗＋${o.xp[1]}${o.unlock?` · ${esc(G.ITEMS[o.unlock].name)}配方`:''}</small><div class="needs">${o.need.map(([id,n])=>`<button class="need ${(w.progress[id]||0)>=n?'ok':''}" data-act="weeklygive" data-id="${id}" ${!active||w.done||!G.craftCount(id)||(w.progress[id]||0)>=n?'disabled':''}>${icon(id,'sm')}${esc(G.ITEMS[id].name)} ${w.progress[id]||0}／${n}（可交 ${G.craftCount(id)}）</button>`).join('')}</div>${active?'':`<button data-act="weeklyaccept" data-id="${o.id}">接取本週委託</button>`}</section>`).join('')}</div><p class="muted">累計完成 ${s.weeklyHistory.length} 週委託。每週第 1 天（第 1、8、15…天）更新。</p>`;
   }
-  if(tab==='ranch')return `<h3>圈養動物：捕獲 → 入欄 → 餵食／撫摸 → 過夜收取</h3><ol class="tips"><li>製作或向梅爾購買捕獵籠，放在森林、草原、沙灘或礦區，過夜捕獲；籠子為一次性消耗。</li><li>一般獸欄住 2 隻小型動物，大型獸欄住 4 隻，且可收容大型動物。把捕獲物拿在手上對獸欄使用，或開獸欄面板放入。</li><li>每天每欄餵 1 份馴獸口糧，並逐隻撫摸增加好感；過夜依機率產出。產物標記出現後互動領取，背包滿時保留。</li><li>大角跳獸、茂密苔生獸與「鉗鉗生風」需要高級捕獵籠及大型獸欄。大型獸欄也可透過畜牧補給委託取得。</li></ol><h3>設施與口糧製作</h3><div class="list">${['m_trap','m_trap2','m_pen','m_pen2','feed'].map(id=>row(id,recipe(id))).join('')}</div><h3>可圈養的 8 種動物</h3><div class="list">${Object.keys(G.ANIMALS).map(id=>row(id,guideHtml(G,id,esc))).join('')}</div>`;
+  if(tab==='ranch')return `<h3>圈養動物：捕獲 → 入欄 → 餵食／撫摸 → 過夜收取</h3><ol class="tips"><li>製作或向梅爾購買捕獵籠，放在森林、草原、沙灘或礦區，過夜捕獲；籠子為一次性消耗。</li><li>一般獸欄住 2 隻小型動物，大型獸欄住 4 隻，且可收容大型動物。把捕獲物拿在手上對獸欄使用，或開獸欄面板放入。</li><li>每天每欄餵 1 份馴獸口糧，並逐隻撫摸增加好感；過夜依機率產出。產物標記出現後互動領取，背包滿時保留。</li><li>大角跳獸、茂密苔生獸與「鉗鉗生風」需要高級捕獵籠及大型獸欄。大型獸欄也可透過畜牧補給委託取得。</li></ol><h3>設施與口糧製作</h3><div class="list">${['m_trap','m_trap2','m_pen','m_pen2','feed'].map(id=>row(id,recipe(id))).join('')}</div><h3>可圈養的 ${Object.keys(G.ANIMALS).length} 種動物</h3><div class="list">${Object.keys(G.ANIMALS).map(id=>row(id,guideHtml(G,id,esc))).join('')}</div>`;
   return null;
 }
 

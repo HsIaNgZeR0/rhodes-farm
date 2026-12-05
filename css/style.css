@@ -469,3 +469,6 @@ button.need:disabled{cursor:default}
 .tchart .tp b, .tchart .tp small { position: relative; z-index: 1; }
 .tchart .tp i { position: absolute; left: 0; right: 0; bottom: 0; background: #f4c43080; }
 .tchart .tp.now { outline: 2px solid #f4c430; }
+
+/* 兩欄增益分行顯示，點選可查完整效果；不覆蓋整個遊戲操作區。 */
+#life-status{white-space:pre-line;text-align:left;max-width:min(480px,70vw);pointer-events:auto;cursor:pointer;border:1px solid #619ba688}

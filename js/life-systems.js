@@ -50,9 +50,6 @@ export function installLifeSystems(G, UI) {
     p.branch=branch;p.rank++;return true;
   };
   G.resetSkill=skill=>{const p=S().specializations[skill];if(!p?.rank)return false;if(S().money<500){UI.toast(null,'重置需要 500 龍門幣。');return false;}G.money(-500);p.branch=null;p.rank=0;return true;};
-  G.currentBuff=()=>{const b=S()?.buff;return b&&b.day===S().day&&S().time<b.until?b:null;};
-  G.foodBonus=key=>FOOD_BUFFS[G.currentBuff()?.id]?.[key]||0;
-  G.applyFoodBuff=id=>{const def=FOOD_BUFFS[id];if(!def)return;S().buff={id,day:S().day,until:S().time+def.minutes};UI.toast(null,`${def.name}：${def.text}（${def.minutes} 遊戲分鐘）`);};
   G.equipFishing=id=>{
     const it=ITEMS[id];if(!it||!G.count(id)||!['bait','tackle'].includes(it.type))return false;
     const gear=S().fishingGear;if(it.type==='tackle'&&gear.tackle!==id&&gear.uses){UI.toast(null,'已使用的釣具請先用完，再更換新釣具。');return false;}gear[it.type]=id;return true;
@@ -60,7 +57,8 @@ export function installLifeSystems(G, UI) {
   G.unequipFishing=kind=>{if(kind==='tackle'&&S().fishingGear.uses){UI.toast(null,'已使用的釣具會保留耐久，裝備仍可繼續使用。');return false;}S().fishingGear[kind]=null;return true;};
   G.prepareFishing=()=>{
     const gear=S().fishingGear,bait=G.count(gear.bait)?gear.bait:null,tackle=G.count(gear.tackle)?gear.tackle:null;
-    const effects={wait:bait==='bait_mix'?.75:1,rare:bait==='bait_rare'?1.5:1,bar:tackle==='tackle_float'?.06:0,loss:tackle==='tackle_hook'?.7:1};
+    // 拋竿時計算：綠框相加，等待與流失減免和魚餌／釣具相乘；稀有權重不保證出貨。
+    const effects={wait:(bait==='bait_mix'?.75:1)*Math.max(.2,1-G.foodBonus('fishwait')),rare:(bait==='bait_rare'?1.5:1)*(1+G.foodBonus('rare')),bar:(tackle==='tackle_float'?.06:0)+G.foodBonus('fish'),loss:(tackle==='tackle_hook'?.7:1)*Math.max(.2,1-G.foodBonus('fishloss'))};
     G.inventoryBatch(()=>{
       if(bait)G.removeItem(bait,1);
       if(tackle){gear.uses++;if(gear.uses>=ITEMS[tackle].durability){G.removeItem(tackle,1);gear.uses=0;gear.tackle=null;UI.toast(null,`${ITEMS[tackle].name}已耗盡耐久，請製作或準備新的釣具。`);}}
