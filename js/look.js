@@ -6,7 +6,8 @@
 import * as THREE from '../vendor/three.module.min.js';
 
 // 放寬中間色階：保留動畫明暗分區，減少模型表面像硬塑膠的強烈切面。
-const tones = new Uint8Array([128, 171, 207, 239, 255]);
+// 比照基建小人的賽璐珞上色：一階明確的影色＋亮面，邊界乾淨。
+const tones = new Uint8Array([158, 158, 222, 255, 255]);
 export const gradientMap = new THREE.DataTexture(tones, 5, 1, THREE.RedFormat);
 gradientMap.minFilter = gradientMap.magFilter = THREE.NearestFilter;
 gradientMap.needsUpdate = true;
@@ -63,14 +64,15 @@ void main(){
   float d0 = D(vec2(0.0));
   float dl = D(vec2(-px.x, 0.0)), dr = D(vec2(px.x, 0.0)), du = D(vec2(0.0, px.y)), dd = D(vec2(0.0, -px.y));
   float lap = (dl + dr + du + dd - 4.0 * d0) / max(d0, 0.001);
-  float edge = smoothstep(0.035, 0.11, lap);
-  edge *= 1.0 - smoothstep(70.0, 150.0, d0);
-  // 線條＝底色壓暗並偏冷，像動畫的色線
-  vec3 inkc = c * vec3(0.43, 0.46, 0.53);
-  c = mix(c, inkc, edge * 0.65);
-  // 調色：飽和度、暖色調、暗角
+  float edge = smoothstep(0.02, 0.07, lap);
+  edge *= 1.0 - smoothstep(90.0, 190.0, d0);
+  // 線條＝接近小人線稿的深藍褐色，保留一點底色
+  vec3 inkc = mix(vec3(0.075, 0.07, 0.10), c * 0.3, 0.35);
+  c = mix(c, inkc, edge * 0.88);
+  // 調色：拉高飽和與對比，貼近小人的鮮明配色；暖色調、暗角
   float l = dot(c, vec3(0.299, 0.587, 0.114));
-  c = mix(vec3(l), c, 0.96);
+  c = mix(vec3(l), c, 1.16);
+  c = (c - 0.5) * 1.06 + 0.5;
   c *= mix(vec3(1.025, 1.01, 0.99), vec3(0.93, 0.98, 1.07), night);
   c += vec3(0.008, 0.010, 0.014) * (1.0 - smoothstep(0.0, 0.4, l));
   vec2 q = vUv - 0.5; c *= 1.0 - dot(q, q) * 0.23;
@@ -95,7 +97,7 @@ export class Post {
   setSize(w, h, dpr) {
     this.rt.setSize(Math.round(w * dpr), Math.round(h * dpr));
     this.mat.uniforms.res.value.set(Math.round(w * dpr), Math.round(h * dpr));
-    this.mat.uniforms.thick.value = Math.max(1, dpr * .8);
+    this.mat.uniforms.thick.value = Math.max(1.2, dpr * 1.1);
   }
   render(scene, camera) {
     if (!this.enabled) { this.r.setRenderTarget(null); this.r.render(scene, camera); return; }
