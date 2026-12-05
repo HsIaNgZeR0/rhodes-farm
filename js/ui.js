@@ -269,6 +269,44 @@ function setupWheelDrag() {
   modal.addEventListener('contextmenu', e => { const slot = e.target.closest('[data-wheel-slot]'); if (slot) { e.preventDefault(); G.clearWheelSlot(+slot.dataset.wheelSlot); } });
 }
 
+// ───────── 商店／商人／製造站共用版面（二遊商店式：分類→卡片格→右側詳細與數量） ─────────
+const TYPE_CAT = { seed: '種子', crop: '食材', meat: '食材', fish: '食材', food: '料理', feed: '畜牧', animal: '畜牧', machine: '設施', place: '設施', scout: '設施', decor: '家具', gift: '家具', tool: '工具', mat: '材料' };
+const catName = id => TYPE_CAT[G.ITEMS[id]?.type] || '其他';
+const CAT_ORDER = ['收購', '種子', '料理', '食材', '畜牧', '設施', '家具', '工具', '材料', '配方', '鍛造', '其他'];
+const price0 = p => Math.round(p * (S().relics.includes('r_trade') ? .9 : 1)); // 貿易遺物打九折（與 G.buy 相同）
+// e：{ key, id, name, tag, ok, lock, cat, detail(st) }
+function storeHtml(scope, list, opts = {}) {
+  const st = (ui.store ||= {})[scope] ||= { cat: '全部', sel: null, q: 1, only: false };
+  const cats = ['全部', ...CAT_ORDER.filter(c => list.some(e => e.cat === c))];
+  if (!cats.includes(st.cat)) st.cat = '全部';
+  const shown = list.filter(e => (st.cat === '全部' || e.cat === st.cat) && (!st.only || e.ok));
+  const sel = shown.find(e => e.key === st.sel) || shown[0];
+  if (sel && sel.key !== st.sel) { st.sel = sel.key; st.q = 1; }
+  return `<div class="store"><nav class="scats">${cats.map(c => `<button class="${c === st.cat ? 'on' : ''}" data-act="scat" data-s="${scope}" data-t="${c}">${c}<i>${c === '全部' ? list.length : list.filter(e => e.cat === c).length}</i></button>`).join('')}${opts.only ? `<span class="grow"></span><button class="only ${st.only ? 'on' : ''}" data-act="sonly" data-s="${scope}">${st.only ? '☑' : '☐'} ${opts.only}</button>` : ''}</nav>
+    <div class="smain"><div class="sgrid">${shown.map(e => `<button class="card ${e === sel ? 'sel' : ''} ${e.lock ? 'lock' : e.ok ? 'ok' : 'no'}" data-act="ssel" data-s="${scope}" data-k="${e.key}" title="${esc(e.name)}">${icon(e.id)}<b>${esc(e.name)}</b><small>${e.tag}</small></button>`).join('') || '<p class="muted">這一類目前沒有東西。</p>'}</div>
+    <aside class="sdetail">${sel ? sel.detail(st) : '<p class="muted">選擇左邊的項目。</p>'}</aside></div></div>`;
+}
+const dHead = (id, sub) => { const it = G.ITEMS[id]; return `<div class="dhead">${icon(id, 'lg')}<div><b>${esc(it.name)}</b><small>${sub}</small></div></div>${it.desc ? `<p class="desc">${esc(it.desc)}</p>` : ''}`; };
+const qtyHtml = (scope, st, max) => { st.q = Math.max(1, Math.min(st.q, Math.max(1, max))); return `<div class="qty"><button data-act="sq" data-s="${scope}" data-n="-1" ${st.q <= 1 ? 'disabled' : ''}>－</button><b>${st.q}</b><button data-act="sq" data-s="${scope}" data-n="1" ${st.q >= max ? 'disabled' : ''}>＋</button><button data-act="sq" data-s="${scope}" data-n="5" ${st.q >= max ? 'disabled' : ''}>＋5</button><button data-act="sq" data-s="${scope}" data-n="max" ${st.q >= max ? 'disabled' : ''}>最多</button></div>`; };
+// 一般購買項目（雜貨店、商人共用）
+function buyEntry(scope, id, unit, act, extra = {}) {
+  const it = G.ITEMS[id], one = ['tool', 'decor', 'place'].includes(it.type), p = price0(unit), owned = G.count(id);
+  const lock = extra.lock || (it.type === 'tool' && owned ? '已持有' : '');
+  return { key: id, id, name: it.name, cat: catName(id), lock, ok: !lock && S().money >= p, tag: lock || `<span class="lmd sm"><img src="assets/item/GOLD.png" alt="">${p}</span>`,
+    detail: st => { const max = lock ? 1 : one ? 1 : Math.max(1, Math.min(99, Math.floor(S().money / p))), q = one ? 1 : Math.min(st.q, max);
+      return dHead(id, `${catName(id)}・持有 ${owned}${it.comfort ? `・舒適度 +${it.comfort}` : ''}`)
+        + `<div class="dprice"><span>單價</span>${gold(p)}</div>${lock ? `<p class="muted">${esc(extra.lockText || lock)}</p>` : `${one ? '' : qtyHtml(scope, st, max)}<div class="dprice total"><span>合計</span>${gold(p * (one ? 1 : st.q))}</div>
+        <button class="primary wide" data-act="${act}" data-id="${id}" data-p="${unit}" data-n="${one ? 1 : st.q}" ${S().money >= p * q ? '' : 'disabled'}>${S().money >= p * q ? '購買' : '龍門幣不足'}</button>`}`; } };
+}
+// 出售：口袋裡能賣的東西做成卡片，右側選數量
+function sellHtml(scope, priceOf, act, note) {
+  const list = S().inv.map((sl, i) => [sl, i]).filter(([sl]) => sl && priceOf(sl) > 0).map(([sl, i]) => {
+    const p = priceOf(sl);
+    return { key: 'i' + i + sl.id, id: sl.id, name: G.ITEMS[sl.id].name, cat: catName(sl.id), ok: true, tag: `<span class="lmd sm"><img src="assets/item/GOLD.png" alt="">${p}</span> ×${sl.n}`,
+      detail: st => dHead(sl.id, `${catName(sl.id)}・持有 ${sl.n}`) + `<div class="dprice"><span>收購價</span>${gold(p)}</div>${qtyHtml(scope, st, sl.n)}<div class="dprice total"><span>可得</span>${gold(p * st.q)}</div><button class="primary wide" data-act="${act}" data-i="${i}" data-n="${st.q}">出售</button>` };
+  });
+  return storeHtml(scope, list) + (note ? `<p class="muted">${note}</p>` : '');
+}
 const reqHtml = s => `<div class="list">${s.requests.filter(q => !q.done).map(q => { const n = G.NPCS.find(x => x.id === q.npc); return `<div class="li"><img class="av" src="assets/avatar/${n.char}.png" alt=""><div class="grow"><b>${esc(n.name)}</b>：需要 ${icon(q.item, 'sm')}${esc(G.ITEMS[q.item].name)} ×${q.n} <span class="muted">（持有 ${G.count(q.item)}）</span><small class="muted">報酬 ${q.reward} 龍門幣・信賴 +6%・期限到第 ${q.until} 天</small></div></div>`; }).join('') || '<p class="muted">目前沒有委託。明天再來看看吧。</p>'}</div><p class="muted">備齊物品後，直接找委託人交談即可交付。</p>`;
 function panel(title, body, cls = '') {
   return `<div class="panel ${cls}"><header><h2>${title}</h2><button class="x" data-act="close" aria-label="關閉">✕</button></header><div class="body">${body}</div></div>`;
@@ -365,15 +403,23 @@ function render() {
       h = panel('醫療部', `<p>凱爾希從文件中抬起頭。「理智不足？付費治療，一天一次。」</p><p class="muted">花費 100 龍門幣，回復 50 理智。</p>${ui.clinicMsg ? `<p class="say">${esc(ui.clinicMsg)}</p>` : ''}<div class="row"><button class="primary" data-act="heal">接受治療</button><button data-act="close">離開</button></div>`, 'narrow');
       break;
     case 'craft':
-      h = panel('製造站', `<p class="muted">材料數量包含口袋與倉庫，製作時自動取料。成品放入口袋。</p><div class="list">${s.craftOut?.length ? `<div class="li out"><div class="grow"><b>派駐幹員的產物</b><div class="needs">${s.craftOut.map(([id, n]) => `<span class="need ok">${icon(id, 'sm')}${esc(G.ITEMS[id].name)} ×${n}</span>`).join('')}</div></div><button class="primary" data-act="collect">領取</button></div>` : ''}${G.RECIPES.map((r, i) => { const lk = r.lock && !s.unlocked.includes(r.lock); if (lk) return `<div class="li dim">${icon(r.out)}<div class="grow"><b>${esc(G.ITEMS[r.out].name)}</b> <span class="tag lock">未學會</span><small class="muted">配方由${esc(G.NPCS.find(n => n.id === G.UNLOCKS[r.lock][1]).name)}販售（${G.UNLOCKS[r.lock][0]} 龍門幣）</small></div></div>`; return `<div class="li">${icon(r.out)}<div class="grow"><b>${esc(G.ITEMS[r.out].name)}</b>${r.n > 1 ? ' ×' + r.n : ''}<div class="needs">${needHtml(r.need)}</div><small class="muted">${esc(G.ITEMS[r.out].desc || '')}</small></div><button ${G.canCraft(r) ? '' : 'disabled'} data-act="craft" data-i="${i}">製造</button></div>`; }).join('')}</div>`, 'wide');
+      h = panel('製造站', `<p class="muted">材料數量包含口袋與倉庫，製作時自動取料。成品放入口袋。</p><div class="list">${s.craftOut?.length ? `<div class="li out"><div class="grow"><b>派駐幹員的產物</b><div class="needs">${s.craftOut.map(([id, n]) => `<span class="need ok">${icon(id, 'sm')}${esc(G.ITEMS[id].name)} ×${n}</span>`).join('')}</div></div><button class="primary" data-act="collect">領取</button></div>` : ''}</div>${storeHtml('craft', G.RECIPES.map((r, i) => {
+        const it = G.ITEMS[r.out], lk = r.lock && !s.unlocked.includes(r.lock), max = lk ? 0 : Math.min(99, ...r.need.map(([id, n]) => Math.floor(G.craftCount(id) / n)));
+        const seller = lk ? G.NPCS.find(n => n.id === G.UNLOCKS[r.lock][1]) : null;
+        return { key: 'r' + i, id: r.out, name: it.name, cat: catName(r.out), lock: lk ? '未學會' : '', ok: max > 0, tag: lk ? '未學會' : max ? `可做 ${max}` : '材料不足',
+          detail: st => dHead(r.out, `${catName(r.out)}・持有 ${G.count(r.out)}${r.n > 1 ? `・每次產出 ${r.n} 個` : ''}`) + `<p class="dlabel">所需材料${lk ? '' : `（×${Math.min(st.q, Math.max(1, max))}）`}</p><div class="needs">${needHtml(r.need)}</div>`
+            + (lk ? `<p class="muted">配方由${esc(seller.name)}販售（${G.UNLOCKS[r.lock][0]} 龍門幣）。</p>` : `${max > 1 ? qtyHtml('craft', st, max) : ''}<button class="primary wide" data-act="craftn" data-i="${i}" data-n="${max > 1 ? st.q : 1}" ${max ? '' : 'disabled'}>${max ? '製造' : '材料不足'}</button>`) };
+      }), { only: '可製造' })}`, 'wide');
       break;
     case 'shop': {
-      const tabs = `<nav class="tabs">${[['buy', '購買'], ['furn', '家具'], ['sell', '出售']].map(([k, n]) => `<button class="${ui.tab === k ? 'on' : ''}" data-act="tab" data-t="${k}">${n}</button>`).join('')}<span class="grow"></span>${gold(s.money)}</nav>`;
+      if (ui.tab !== 'sell') ui.tab = 'buy';
+      const tabs = `<nav class="tabs">${[['buy', '購買'], ['sell', '出售']].map(([k, n]) => `<button class="${ui.tab === k ? 'on' : ''}" data-act="tab" data-t="${k}">${n}</button>`).join('')}<span class="grow"></span>${gold(s.money)}</nav>`;
       let b = '';
-      if (ui.tab === 'buy') b = `<div class="list">${G.SHOP.map(e => { const it = G.ITEMS[e.id], lock = s.day < e.unlock; return `<div class="li ${lock ? 'dim' : ''}">${icon(e.id)}<div class="grow"><b>${esc(it.name)}</b> <span class="muted">${it.price} 龍門幣</span><small class="muted">${lock ? `第 ${e.unlock} 天開始販售` : esc(it.desc)}</small></div>${lock ? '' : `<button data-act="buy" data-id="${e.id}" data-n="1">×1</button><button data-act="buy" data-id="${e.id}" data-n="5">×5</button>`}</div>`; }).join('')}</div>`;
-      else if (ui.tab === 'furn') b = `<p class="muted">家具可以擺在任何空地上，提高舒適度（理智上限）。長椅可以坐下回復理智；用十字鎬可以收回。目前舒適度 ${G.comfort()}</p><div class="list">${G.FURNITURE.map(id => { const it = G.ITEMS[id]; return `<div class="li">${icon(id)}<div class="grow"><b>${esc(it.name)}</b> <span class="muted">${it.price} 龍門幣${it.comfort ? '・舒適度 +' + it.comfort : ''}</span><small class="muted">${esc(it.desc)}</small></div><button data-act="buy" data-id="${id}" data-n="1">購買</button></div>`; }).join('')}</div>`;
-      else if (ui.tab === 'sell') b = `<p class="muted">點選物品賣出 1 個；也可以放進出貨箱等隔天結算（價格相同）。</p>${invGrid(sl => G.ITEMS[sl.id].sell, 'sellone')}`;
-      if (ui.tab === 'buy') b += '<p class="muted">工具升級請到東邊市集的「年的鍛造鋪」；更多種子在「調香師的花圃」。</p>';
+      if (ui.tab === 'buy') {
+        const list = [...G.SHOP.map(e => buyEntry('shop', e.id, G.priceOf(e.id), 'buy', s.day < e.unlock ? { lock: `第 ${e.unlock} 天`, lockText: `第 ${e.unlock} 天開始販售。` } : {})),
+          ...G.FURNITURE.filter(id => !G.SHOP.some(e => e.id === id)).map(id => buyEntry('shop', id, G.priceOf(id), 'buy'))];
+        b = storeHtml('shop', list, { only: '買得起' }) + `<p class="muted">家具擺在空地上可以提高舒適度（目前 ${G.comfort()}），用十字鎬收回。工具升級請到市集「年的鍛造鋪」，更多種子在「調香師的花圃」。</p>`;
+      } else b = sellHtml('shopsell', sl => G.ITEMS[sl.id].sell ? G.salePrice(sl.id) : 0, 'sellone', '也可以放進出貨箱，隔天結算（價格相同）。');
       h = panel('雜貨店 · 傑西卡代管', tabs + b, 'wide');
       break;
     }
@@ -439,27 +485,29 @@ function render() {
       const canSell = m.kind === 'buyer' || !!m.buys;
       const tabs = `<nav class="tabs">${[['buy', m.kind === 'buyer' ? '收購清單' : m.kind === 'upgrade' ? '鍛造' : '商品'], ...(canSell && m.kind !== 'buyer' ? [['sell', '出售']] : [])].map(([k, n]) => `<button class="${tab === k ? 'on' : ''}" data-act="mtab" data-t="${k}">${n}</button>`).join('')}<span class="grow"></span>${gold(s.money)}</nav>`;
       let b = '';
+      const sc = 'm_' + d.id;
       if (tab === 'sell') {
-        b = `<p class="muted">${esc(d.name)}收購：${m.buys.types ? m.buys.types.map(x => ({ crop: '食材', meat: '肉類', fish: '漁獲', mat: '礦物與材料' }[x] || x)).join('、') : ''}${m.buys.ids ? m.buys.ids.map(x => G.ITEMS[x].name).join('、') : ''}，價格 ×${m.buys.mult}。點物品賣出一個，Shift＋點擊賣出整疊。</p>${invGrid(sl => G.buyMult(d, sl.id) > 0, 'msell')}`;
+        b = sellHtml(sc + 's', sl => { const k = G.buyMult(d, sl.id); return k > 0 ? Math.round(G.salePrice(sl.id) * k) : 0; }, 'msell', `${esc(d.name)}收購：${m.buys.types ? m.buys.types.map(x => ({ crop: '食材', meat: '肉類', fish: '漁獲', mat: '礦物與材料' }[x] || x)).join('、') : ''}${m.buys.ids ? m.buys.ids.map(x => G.ITEMS[x].name).join('、') : ''}，價格 ×${m.buys.mult}。`);
       } else {
-        const rows = [];
-        if (m.kind === 'buyer') {
-          rows.push(`<p class="muted">今天商行收購以下貨品，價格是平常的 <b>${m.mult} 倍</b>：</p>`);
-          for (const id of G.wanted(d)) { const n = G.count(id), v = Math.round(G.salePrice(id) * m.mult); rows.push(`<div class="li">${icon(id)}<div class="grow"><b>${esc(G.ITEMS[id].name)}</b> <span class="muted">每個 ${v} 龍門幣・持有 ${n}</span></div><button ${n ? '' : 'disabled'} data-act="msellid" data-id="${id}">全部賣出</button></div>`); }
+        const list = [];
+        if (m.kind === 'buyer') for (const id of G.wanted(d)) {
+          const n = G.count(id), v = Math.round(G.salePrice(id) * m.mult);
+          list.push({ key: 'w' + id, id, name: G.ITEMS[id].name, cat: '收購', ok: n > 0, tag: `${gold(v)} ×${n}`,
+            detail: () => dHead(id, `今日收購・持有 ${n}`) + `<div class="dprice"><span>收購價（×${m.mult}）</span>${gold(v)}</div><div class="dprice total"><span>全部賣出可得</span>${gold(v * n)}</div><button class="primary wide" data-act="msellid" data-id="${id}" ${n ? '' : 'disabled'}>${n ? '全部賣出' : '身上沒有'}</button>` });
         }
-        for (const e of G.merchantStock(d)) {
-          const it = G.ITEMS[e.id], one = it.type === 'tool' || it.type === 'decor' || it.type === 'place';
-          rows.push(`<div class="li">${icon(e.id)}<div class="grow"><b>${esc(it.name)}</b> <span class="muted">${e.price} 龍門幣${it.comfort ? `・舒適度 +${it.comfort}` : ''}</span><small class="muted">${esc(it.desc || '')}</small></div><button data-act="mbuy" data-id="${e.id}" data-p="${e.price}" data-n="1">${one ? '購買' : '×1'}</button>${one ? '' : `<button data-act="mbuy" data-id="${e.id}" data-p="${e.price}" data-n="5">×5</button>`}</div>`);
-        }
+        for (const e of G.merchantStock(d)) list.push(buyEntry(sc, e.id, e.price, 'mbuy'));
         for (const u of m.unlocks || []) {
-          const [price] = G.UNLOCKS[u], got = s.unlocked.includes(u);
-          rows.push(`<div class="li ${got ? 'dim' : ''}">${icon(u)}<div class="grow"><b>${d.id === 'skadi' ? '漁具配方' : m.kind === 'shop' && d.id === 'mayer' ? '設計圖' : '食譜卡'}：${esc(G.ITEMS[u].name)}</b> <span class="muted">${price} 龍門幣</span><div class="needs">${needHtml(G.RECIPES.find(r => r.lock === u).need)}</div></div>${got ? '<span class="tag">已學會</span>' : `<button data-act="unlock" data-id="${u}">購買</button>`}</div>`);
+          const [price] = G.UNLOCKS[u], got = s.unlocked.includes(u), kind = d.id === 'skadi' ? '漁具配方' : m.kind === 'shop' && d.id === 'mayer' ? '設計圖' : '食譜卡', p = price;
+          list.push({ key: 'u' + u, id: u, name: G.ITEMS[u].name, cat: '配方', lock: got ? '已學會' : '', ok: !got && s.money >= p, tag: got ? '已學會' : gold(p),
+            detail: () => dHead(u, `${kind}・學會後可在製造站製作`) + `<p class="dlabel">所需材料</p><div class="needs">${needHtml(G.RECIPES.find(r => r.lock === u).need)}</div><div class="dprice"><span>價格</span>${gold(p)}</div>${got ? '<p class="muted">已經學會了。</p>' : `<button class="primary wide" data-act="unlock" data-id="${u}" ${s.money >= p ? '' : 'disabled'}>${s.money >= p ? '購買' : '龍門幣不足'}</button>`}` });
         }
         for (const tl of m.upgrades || []) {
-          const lv = s.tools[tl] || 0, up = G.UPGRADES[tl][lv];
-          rows.push(`<div class="li">${icon(tl)}<div class="grow"><b>${esc(G.ITEMS[tl].name)}</b> <span class="muted">目前 ${lv} 階</span>${up ? ` → ${esc(up.name)}<small class="muted">${esc(up.desc)}</small><div class="needs"><span class="need ${s.money >= up.cost ? 'ok' : 'no'}">${up.cost} 龍門幣</span>${needHtml(up.mats)}</div>` : ' <span class="muted">已升到最高</span>'}</div>${up ? `<button data-act="up" data-t="${tl}" ${G.count(tl) ? '' : 'disabled'}>升級</button>` : ''}</div>`);
+          const lv = s.tools[tl] || 0, up = G.UPGRADES[tl][lv], has = G.count(tl) > 0;
+          const can = up && has && s.money >= up.cost && up.mats.every(([id, n]) => G.count(id) >= n);
+          list.push({ key: 't' + tl, id: tl, name: G.ITEMS[tl].name, cat: '鍛造', lock: up ? '' : '最高階', ok: can, tag: up ? `${lv} 階 → ${lv + 1}` : '最高階',
+            detail: () => dHead(tl, `目前 ${lv} 階`) + (up ? `<p class="dlabel">升級為 ${esc(up.name)}</p><p class="desc">${esc(up.desc)}</p><div class="needs">${needHtml(up.mats)}</div><div class="dprice"><span>工錢</span>${gold(up.cost)}</div><button class="primary wide" data-act="up" data-t="${tl}" ${can ? '' : 'disabled'}>${!has ? '身上沒有這個工具' : can ? '升級' : '材料或龍門幣不足'}</button>` : '<p class="muted">已經升到最高階了。</p>') });
         }
-        b = `${ui.msg ? `<p class="say">${esc(ui.msg)}</p>` : ''}<div class="list">${rows.join('') || '<p class="muted">今天沒有商品。</p>'}</div>`;
+        b = `${ui.msg ? `<p class="say">${esc(ui.msg)}</p>` : ''}${list.length ? storeHtml(sc, list, m.kind === 'buyer' ? {} : { only: '買得起' }) : '<p class="muted">今天沒有商品。</p>'}`;
       }
       h = `<div class="panel wide merchant"><header><img class="av" src="assets/avatar/${d.char}.png" alt=""><h2>${esc(m.title)}<small>${esc(d.name)}・${esc(G.scheduleText(d))}</small></h2><button class="x" data-act="close" aria-label="關閉">✕</button></header><div class="body">${tabs}${b}</div></div>`;
       break;
@@ -525,7 +573,12 @@ function onModalClick(e) {
     case 'mtab': ui.mtab = b.dataset.t; ui.msg = ''; break;
     case 'tomerchant': { const a = openArg; UI.close(); ui.mtab = 'buy'; UI.open('merchant', a); return; }
     case 'mbuy': G.buy(b.dataset.id, +b.dataset.n, +b.dataset.p); break;
-    case 'msell': G.sellTo(openArg.def, i, e.shiftKey ? 999 : 1); break;
+    case 'msell': G.sellTo(openArg.def, i, +b.dataset.n || 1); break;
+    case 'scat': { const st = ui.store[b.dataset.s]; st.cat = b.dataset.t; st.sel = null; break; }
+    case 'sonly': { const st = ui.store[b.dataset.s]; st.only = !st.only; st.sel = null; break; }
+    case 'ssel': { const st = ui.store[b.dataset.s]; if (st.sel !== b.dataset.k) { st.sel = b.dataset.k; st.q = 1; } break; }
+    case 'sq': { const st = ui.store[b.dataset.s], n = b.dataset.n; st.q = n === 'max' ? 999 : Math.max(1, st.q + +n); break; }
+    case 'craftn': { const r = G.RECIPES[i]; let k = 0; while (k < +b.dataset.n && G.craft(r)) k++; if (k) UI.toast(G.ITEMS[r.out].icon, `製造了 ${G.ITEMS[r.out].name} ×${k * (r.n || 1)}`); break; }
     case 'msellid': { const id = b.dataset.id; let k; while ((k = s.inv.findIndex(v => v && v.id === id)) >= 0) G.sellTo(openArg.def, k, 999); break; }
     case 'unlock': G.unlock(b.dataset.id); break;
     case 'penpet': G.penPet(openArg, i); break;

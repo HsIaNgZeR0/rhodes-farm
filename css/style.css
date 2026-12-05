@@ -369,3 +369,36 @@ button.need:disabled{cursor:default}
 #life-status{position:absolute;top:145px;left:18px;max-width:70vw;color:#fff;background:#24373cdd;border-radius:4px;font-size:12px;padding:4px 8px;pointer-events:none}
 #life-status:empty{display:none}
 @media(max-width:700px){.storage-columns{grid-template-columns:1fr}.skill-branches{gap:8px}.skill-tree{padding:10px}#life-status{top:125px}}
+/* 商店／商人／製造站共用版面 */
+.store{display:flex;flex-direction:column;gap:8px}
+.scats{display:flex;flex-wrap:wrap;gap:4px;align-items:center}
+.scats button{padding:4px 10px;background:#20242b;border:1px solid #3a3f48}
+.scats button.on{border-color:var(--acc);color:var(--acc)}
+.scats button i{font-style:normal;font-size:11px;color:var(--mut);margin-left:4px}
+.scats .grow{flex:1}
+.smain{display:grid;grid-template-columns:1fr 280px;gap:10px;min-height:320px}
+.sgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:6px;align-content:start;max-height:58vh;overflow:auto;padding-right:2px}
+.sgrid .card{display:flex;flex-direction:column;align-items:center;gap:3px;padding:8px 4px;background:#20242b;border:1px solid #2f343c;border-bottom:3px solid #3a3f48;text-align:center}
+.sgrid .card b{font-size:13px;line-height:1.2;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%}
+.sgrid .card small{font-size:12px;color:var(--mut)}
+.sgrid .card.ok{border-bottom-color:var(--ok)}
+.sgrid .card.no small{color:#ff8a7a}
+.sgrid .card.lock{opacity:.5}
+.sgrid .card.sel{border-color:var(--acc);background:#2a2516}
+.lmd.sm img{width:16px;height:16px}
+.sdetail{background:#181b21;border:1px solid #2f343c;padding:12px;display:flex;flex-direction:column;gap:6px;align-self:start;position:sticky;top:0}
+.dhead{display:flex;gap:10px;align-items:center}
+.dhead .ic{width:64px;height:64px}
+.dhead b{font-size:17px;display:block}
+.dhead small{color:var(--mut);font-size:12px}
+.sdetail .desc{font-size:13px;color:#c9ced4;margin:0}
+.sdetail .dlabel{margin:4px 0 0;font-size:12px;color:var(--mut)}
+.sdetail .needs{display:flex;flex-wrap:wrap;gap:4px}
+.dprice{display:flex;justify-content:space-between;align-items:center;font-size:13px;color:var(--mut)}
+.dprice.total{border-top:1px solid #2f343c;padding-top:6px;color:var(--fg)}
+.qty{display:flex;gap:4px;align-items:center}
+.qty b{min-width:36px;text-align:center;font-size:16px}
+.qty button{padding:3px 8px}
+@media (max-width:700px){.smain{grid-template-columns:1fr}.sdetail{position:static}}
+.qty button{white-space:nowrap;flex:1}
+.sgrid{grid-auto-rows:max-content}.sgrid .card{min-height:98px;flex-shrink:0}.sdetail button.primary:disabled{background:#3a3f48!important;border-color:#3a3f48!important;color:var(--mut);cursor:default}
