@@ -4,7 +4,8 @@ import * as THREE from '../vendor/three.module.min.js';
 import { ROCKS, CROPS, MERCHANTS, ITEMS, FRUITS } from './data.js';
 import { toon, gradientMap, Batch } from './look.js';
 
-export const W = 80, H = 64;
+export const W = 96, H = 64;
+const MAP_SIZE = { w: W, h: H };
 export const T = { GRASS: 0, PATH: 1, SAND: 2, WATER: 3, FLOOR: 4 };
 export const FARM = { x0: 5, z0: 9, x1: 24, z1: 21 };
 
@@ -40,8 +41,10 @@ export function regionOf(x, z) {
 }
 
 export function generate(seed = 20261205) {
+  // 保留舊區域的亂數順序，避免擴建後樹木、礦石與舊存檔錯位。
+  const W = 80, H = 64;
   const R = rng(seed);
-  const tiles = Array.from({ length: H }, () => new Uint8Array(W));
+  const tiles = Array.from({ length: MAP_SIZE.h }, () => new Uint8Array(MAP_SIZE.w));
   const objs = new Map();         // 可破壞或固定物件
   const blockStatic = new Set();  // 建築等永久阻擋
   const set = (x, z, t) => { if (x >= 0 && z >= 0 && x < W && z < H) tiles[z][x] = t; };
@@ -200,6 +203,17 @@ export function generate(seed = 20261205) {
     if (!free(x, z)) continue;
     objs.set(key(x, z), { type: 'rock', kind: 'pebble', x, z, rot: R() * 6.28 }); n++;
   }
+  // 東側拓展區沿市集道路延伸，保留空間容納新增區域與玩家設施。
+  for (let z=0;z<MAP_SIZE.h;z++) for(let x=80;x<MAP_SIZE.w;x++) {
+    tiles[z][x]=z>=53?T.WATER:z>=46?T.SAND:T.GRASS;
+    if(z<2 || x===MAP_SIZE.w-1 && z<46) objs.set(key(x,z),{type:'tree',x,z,fixed:true,s:1,rot:0});
+  }
+  for(let z=6;z<=7;z++) for(let x=78;x<=94;x++) {
+    tiles[z][x]=T.PATH;objs.delete(key(x,z));blockStatic.delete(key(x,z));
+  }
+  for(let z=8;z<=38;z++) for(let x=82;x<=83;x++)tiles[z][x]=T.PATH;
+  for(let z=10;z<=36;z++) for(let x=84;x<=93;x++)tiles[z][x]=T.FLOOR;
+  lamps.push([81,10],[81,22],[81,35]);
   return { tiles, objs, blockStatic, lamps, benches, decos, poles, lilies, buoys };
 }
 
@@ -480,6 +494,7 @@ export function buildScene(scene, map) {
   root.add(makeBoard(SPOTS.board.x, SPOTS.board.z));
   root.add(makeMuseum(SPOTS.museum.x, SPOTS.museum.z));
   root.add(makeFountain(37.5, 14.5));
+  root.add(makeReturnBeacon(85.5,8.5));
   for (const [x, z] of map.lamps) { const l = makeLamp(x + .5, z + .5); root.add(l); lampLights.push(l.userData.bulb); }
   for (const [x, z] of map.benches) root.add(makeBench(x + .5, z + .5));
   root.add(makeLandship());
@@ -714,6 +729,19 @@ function makeFountain(x, z) {
   const bowl = new THREE.Mesh(new THREE.CylinderGeometry(.6, .4, .2, 16), MAT.stone); bowl.position.set(x, .95, z); g.add(bowl);
   const pillar = new THREE.Mesh(new THREE.CylinderGeometry(.18, .25, 1.1, 8), MAT.stone); pillar.position.set(x, .7, z); pillar.castShadow = true; g.add(pillar);
   const top = new THREE.Mesh(new THREE.OctahedronGeometry(.3, 0), glowMat(0x2ec4d6)); top.position.set(x, 1.45, z); g.add(top);
+  return g;
+}
+// 自繪返回終端：青色落地環與指示牌，區別純裝飾物。
+function makeReturnBeacon(x,z){
+  const g=new THREE.Group();g.position.set(x,0,z);
+  const base=new THREE.Mesh(new THREE.CylinderGeometry(.65,.72,.12,16),M(0x344754));base.position.y=.06;g.add(base);
+  const ring=new THREE.Mesh(new THREE.TorusGeometry(.55,.055,5,20),M(0x55e6ef));ring.rotation.x=-Math.PI/2;ring.position.y=.15;g.add(ring);
+  const cv=document.createElement('canvas');cv.width=256;cv.height=128;const c=cv.getContext('2d');
+  c.fillStyle='#253e4a';c.fillRect(0,0,256,128);c.strokeStyle='#55e6ef';c.lineWidth=8;c.strokeRect(4,4,248,120);
+  c.fillStyle='#e8ffff';c.font='bold 32px sans-serif';c.textAlign='center';c.fillText('↑ 返回廣場',128,76);
+  const tex=new THREE.CanvasTexture(cv);tex.colorSpace=THREE.SRGBColorSpace;
+  const sign=new THREE.Mesh(new THREE.PlaneGeometry(1.8,.9),new THREE.MeshBasicMaterial({map:tex,side:THREE.DoubleSide}));sign.position.set(0,1.35,0);g.add(sign);
+  const pole=new THREE.Mesh(new THREE.BoxGeometry(.1,1.2,.1),MAT.dark);pole.position.y=.6;g.add(pole);
   return g;
 }
 function makeLamp(x, z) {

@@ -564,7 +564,7 @@ function render() {
     case 'map': {
       const fac = {}; for (const [, id, ready] of myFacilities()) { const f = fac[id] ||= { n: 0, ready: 0 }; f.n++; if (ready) f.ready++; }
       const facHtml = Object.keys(fac).length ? `<b class="leghead">我的設施</b>${Object.entries(fac).map(([id, f]) => `<span class="${f.ready ? 'ok' : ''}">${icon(id, 'sm')}${esc(G.ITEMS[id].name)} ×${f.n}${f.ready ? ` <small>${f.ready} 個可收取</small>` : ''}</span>`).join('')}<b class="leghead">商人</b>` : '';
-      h = panel('羅德島試驗田 · 地圖', `<div class="mapbox"><div class="mapwrap"><canvas id="mapcv"></canvas></div><div class="maplegend">${facHtml}${G.MERCHANTS.map(d => { const op = G.merchantOpen(d); const days = d.m.days.length === 7 ? '每天' : '週' + d.m.days.map(x => '一二三四五六日'[x]).join(''); return `<span class="${op ? 'ok' : 'no'}"><img src="assets/avatar/${d.char}.png" alt="">${esc(d.name)} <small>${op ? '營業中' : days}</small></span>`; }).join('')}</div></div>`, 'wide');
+      h = panel('羅德島試驗田 · 地圖', `<p class="muted">沿市集道路往東即可前往拓展區。隨時可免費返回廣場。</p><button class="primary" data-act="returnplaza">返回廣場（免費）</button><div class="mapbox"><div class="mapwrap"><canvas id="mapcv"></canvas></div><div class="maplegend">${facHtml}${G.MERCHANTS.map(d => { const op = G.merchantOpen(d); const days = d.m.days.length === 7 ? '每天' : '週' + d.m.days.map(x => '一二三四五六日'[x]).join(''); return `<span class="${op ? 'ok' : 'no'}"><img src="assets/avatar/${d.char}.png" alt="">${esc(d.name)} <small>${op ? '營業中' : days}</small></span>`; }).join('')}</div></div>`, 'wide');
       break;
     }
     case 'museum': {
@@ -608,7 +608,7 @@ function drawMap() {
     const [x, z] = d.m.stall, op = G.merchantOpen(d);
     g.fillStyle = op ? '#' + d.m.color.toString(16).padStart(6, '0') : '#777'; g.fillRect(x * k, z * k, 3 * k, 2 * k);
   }
-  const area = [['市集', 63, 13], ['東部礦區', 66, 26], ['舊礦場', 37, 30], ['海岸', 46, 49], ['南方森林', 12, 49], ['池塘', 11, 31], ['試驗田', 15, 15], ['廣場', 37, 10], ['棧橋', 61, 61]];
+  const area = [['東側拓展區',88,23], ['返回廣場',85.5,8.5], ['市集', 63, 13], ['東部礦區', 66, 26], ['舊礦場', 37, 30], ['海岸', 46, 49], ['南方森林', 12, 49], ['池塘', 11, 31], ['試驗田', 15, 15], ['廣場', 37, 10], ['棧橋', 61, 61]];
   for (const [n, x, z] of area) label(n, x * k, z * k, 'rgba(36,40,47,.7)');
   // 玩家擺放的功能性設施（不含裝飾家具）：圖示＋可收取時的綠框
   for (const [kk, id, ready] of myFacilities()) {
@@ -634,6 +634,7 @@ function onModalClick(e) {
   switch (act) {
     case 'wassign': { ui.wheelSelected = +b.dataset.wheelSlot; const item = s.inv[ui.pick]?.id; if (item) G.setWheelSlot(item, ui.wheelSelected); break; }
     case 'wclear': if (ui.wheelSelected != null) G.clearWheelSlot(ui.wheelSelected); else UI.toast(null, '請先點選要移除的輪盤格。'); break;
+    case 'returnplaza': G.teleportPlaza(); return;
     case 'close': UI.close(); return;
     case 'open': UI.close(); UI.open(b.dataset.n); return;
     case 'save': G.save(); UI.toast(null, '已存檔。'); return;

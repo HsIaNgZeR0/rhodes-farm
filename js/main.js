@@ -911,6 +911,7 @@ function harvest(x, z) {
 // ───────── 互動 ─────────
 function interactables() {
   const list = [];
+  list.push({x:85.5,z:8.5,label:'返回廣場（免費）',run:()=>G.teleportPlaza()});
   for (const a of G.npcs) if (a.chibi.group.visible) list.push({ x: a.x, z: a.z, label: `與 ${a.def.name} 交談`, run: () => UI.open('talk', a), npc: a });
   for (const b of BUILDINGS) list.push({ x: b.door[0], z: b.door[1], label: b.prompt, run: () => UI.open(b.id) });
   list.push({ x: SPOTS.bin.x + .5, z: SPOTS.bin.z + 1, label: SPOTS.bin.prompt, run: () => UI.open('bin') });
@@ -1855,13 +1856,18 @@ function updatePlayer(dt) {
     mx /= Math.max(1, len); mz /= Math.max(1, len);
     const tired = S().sanity <= 0 ? .55 : 1;
     const sp = 4.2 * dt * tired * (1 + G.perk('forage','speed') + G.foodBonus('speed')) * (sneak ? .45 : run ? 1.6 : 1);
+    const ox=player.x, oz=player.z;
     const nx = player.x + mx * sp, nz = player.z + mz * sp;
     if (walkable(nx, player.z)) player.x = nx;
     if (walkable(player.x, nz)) player.z = nz;
     if (Math.abs(mx) > Math.abs(mz)) { player.fx = Math.sign(mx); player.fz = 0; } else { player.fx = 0; player.fz = Math.sign(mz); }
     const sx = mx * cy - mz * sy; if (Math.abs(sx) > .1) player.chibi.face(sx > 0 ? 1 : -1);
-    player.chibi.setAnim('Move', true, tired < 1 || sneak ? .55 : run ? 1.45 : 1);
-  } else if (player.lock <= 0) player.chibi.setAnim('Relax');
+    // 每輪腳步約 2.8 格；依實際位移同步加速、慢走與滑牆時的步頻。
+    const moved=Math.hypot(player.x-ox,player.z-oz),speed=moved/Math.max(dt,.0001);
+    player.moveSpeed=speed;
+    if(moved>.0001)player.chibi.setAnim('Move',true,Math.min(5,speed*(player.chibi.duration('Move')||1)/2.8));
+    else {player.gait='still';player.chibi.setAnim('Relax');}
+  } else {player.moveSpeed=0;if(player.lock<=0)player.chibi.setAnim('Relax');}
   player.chibi.group.position.set(player.x, groundY(player.x, player.z), player.z);
 }
 
@@ -2012,6 +2018,25 @@ function tick(dt) {
   UI.hud();
   post.render(scene, camera);
 }
+
+// ───────── 廣場傳送（擴大地圖的往返便利功能） ─────────
+G.teleportPlaza=()=>{
+  if(!S()||!player.chibi)return false;
+  // 先找安全落點，避免傳進玩家擺設、水面或建築。
+  let landing=null;
+  for(let r=0;r<=8&&!landing;r++)for(let dz=-r;dz<=r&&!landing;dz++)for(let dx=-r;dx<=r;dx++){
+    if(Math.max(Math.abs(dx),Math.abs(dz))!==r)continue;
+    const x=32.5+dx,z=18.5+dz;
+    if(walkable(x,z)){landing={x,z};break;}
+  }
+  if(!landing){UI.toast(null,'廣場附近沒有安全落點，請先移開部分擺設。');return false;}
+  if(fishing)endFishing();standUp();UI.close();keys.clear();joy.x=joy.z=0;G.hold=false;
+  player.x=landing.x;player.z=landing.z;player.lock=.35;player.gait='still';player.moveSpeed=0;
+  player.chibi.slot.motion=null;player.chibi.setAnim('Relax');
+  player.chibi.group.position.set(player.x,groundY(player.x,player.z),player.z);
+  camTarget.set(player.x,0,player.z);renderer.shadowMap.needsUpdate=true;
+  save();UI.toast(null,'已返回廣場。');return true;
+};
 
 installLifeSystems(G, UI);
 UI.init(G);
