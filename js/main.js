@@ -442,10 +442,24 @@ canvas.addEventListener('pointermove', e => {
     }
   }
   if (!pointerMouse) return;
-  ndc.set(e.clientX / innerWidth * 2 - 1, -(e.clientY / innerHeight) * 2 + 1);
-  ray.setFromCamera(ndc, camera);
-  hoverTile = ray.ray.intersectPlane(plane, hit) ? [Math.floor(hit.x), Math.floor(hit.z)] : null;
+  mousePos = [e.clientX, e.clientY]; pickHover();
 });
+// 滑鼠→地格：記住滑鼠位置，每格畫面都用目前的鏡頭重算（角色走動、鏡頭平滑時才不會停在舊格子）；
+// 先打 y=0 平面，再依該格實際高度（水面、步道、地板）修正一次。
+let mousePos = null;
+function pickHover() {
+  if (!mousePos) { hoverTile = null; return; }
+  const r = canvas.getBoundingClientRect();
+  ndc.set((mousePos[0] - r.left) / r.width * 2 - 1, -((mousePos[1] - r.top) / r.height) * 2 + 1);
+  camera.updateMatrixWorld(); ray.setFromCamera(ndc, camera);
+  plane.constant = 0; if (!ray.ray.intersectPlane(plane, hit)) { hoverTile = null; return; }
+  for (let k = 0; k < 2; k++) {
+    const h = tileTop(tileAt(Math.floor(hit.x), Math.floor(hit.z)));
+    if (Math.abs(h + plane.constant) < 1e-3) break;
+    plane.constant = -h; if (!ray.ray.intersectPlane(plane, hit)) break;
+  }
+  hoverTile = [Math.floor(hit.x), Math.floor(hit.z)];
+}
 const ptrEnd = e => {
   G.hold = false;
   if (e.pointerId === touchJoy.id) { joyReset(); return; }
@@ -456,7 +470,7 @@ const ptrEnd = e => {
 };
 canvas.addEventListener('pointerup', ptrEnd);
 canvas.addEventListener('pointercancel', ptrEnd);
-canvas.addEventListener('pointerleave', () => { hoverTile = null; });
+canvas.addEventListener('pointerleave', () => { hoverTile = null; mousePos = null; });
 canvas.addEventListener('contextmenu', e => e.preventDefault());
 canvas.addEventListener('wheel', e => {
   if (G.paused || UI.isOpen()) return;
@@ -1763,6 +1777,7 @@ function tick(dt) {
   shadowElapsed += dt;
   if (shadowElapsed >= .2) { renderer.shadowMap.needsUpdate = true; shadowElapsed = 0; }
   // 游標
+  if (pointerMouse) pickHover();
   const [tx, tz] = targetTile();
   cursor.position.set(tx + .5, Math.max(.02, tileTop(tileAt(tx, tz))) + .03, tz + .5);
   cursor.visible = live;
