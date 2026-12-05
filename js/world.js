@@ -227,8 +227,9 @@ const glowMat = c => new THREE.MeshToonMaterial({ color: c, emissive: c, emissiv
 
 // 地面配色
 const PAL = {
-  grass: [0.49, 0.64, 0.43], grassFarm: [0.55, 0.67, 0.45], grassForest: [0.39, 0.56, 0.42],
-  path: [0.80, 0.74, 0.62], sand: [0.85, 0.79, 0.67], quarry: [0.70, 0.65, 0.57], floor: [0.78, 0.81, 0.80], shore: [0.59, 0.67, 0.60],
+  // 比照基建／生息演算的平塗地面：明亮乾淨的草綠、暖米色道路
+  grass: [0.50, 0.70, 0.40], grassFarm: [0.58, 0.73, 0.42], grassForest: [0.38, 0.60, 0.40],
+  path: [0.86, 0.77, 0.60], sand: [0.90, 0.82, 0.64], quarry: [0.74, 0.67, 0.56], floor: [0.80, 0.82, 0.81], shore: [0.56, 0.70, 0.60],
 };
 export const tileTop = t => t === T.WATER ? -.45 : t === T.PATH ? -.02 : t === T.FLOOR ? .04 : 0;
 
@@ -258,22 +259,23 @@ function paintGround(map) {
   }
   // 草葉筆觸
   g.lineCap = 'round';
-  for (let i = 0; i < 18000; i++) {
+  // 筆觸減量：小人是平塗上色，地面細節太密會顯得像寫實貼圖
+  for (let i = 0; i < 7000; i++) {
     const x = R() * W, z = R() * H, t = map.tiles[Math.floor(z)][Math.floor(x)];
     if (t !== T.GRASS) continue;
-    g.strokeStyle = R() < .5 ? 'rgba(67,105,81,.28)' : 'rgba(210,224,164,.28)'; g.lineWidth = 1.2;
+    g.strokeStyle = R() < .5 ? 'rgba(60,112,70,.32)' : 'rgba(214,236,160,.3)'; g.lineWidth = 1.4;
     const px = x * S, pz = z * S, a = -1.2 + R() * .5;
     g.beginPath(); g.moveTo(px, pz); g.lineTo(px + Math.cos(a) * 3.5, pz + Math.sin(a) * 4); g.stroke();
   }
   // 沙地、道路的碎石點
-  for (let i = 0; i < 9000; i++) {
+  for (let i = 0; i < 4500; i++) {
     const x = R() * W, z = R() * H, t = map.tiles[Math.floor(z)][Math.floor(x)];
     if (t !== T.SAND && t !== T.PATH) continue;
     g.fillStyle = R() < .5 ? 'rgba(120,95,70,.35)' : 'rgba(255,245,220,.4)';
     g.beginPath(); g.arc(x * S, z * S, .6 + R() * 1.4, 0, 6.3); g.fill();
   }
   // 道路邊緣的深色描線（只畫在與草地相鄰的邊）
-  g.strokeStyle = 'rgba(110,85,55,.35)'; g.lineWidth = 2;
+  g.strokeStyle = 'rgba(70,55,45,.55)'; g.lineWidth = 2;
   for (let z = 0; z < H; z++) for (let x = 0; x < W; x++) {
     if (map.tiles[z][x] !== T.PATH) continue;
     for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
@@ -390,12 +392,12 @@ export function buildScene(scene, map) {
     for (const o of trees) {
       const { crown, top, side, pine } = o.chunk, n = o.li, v = o.v;
       if (o.pine) {
-        for (let k = 0; k < 3; k++) pine.setColorAt(n * 3 + k, season === 3 && k === 2 ? cc.setHSL(.6,.2,.92) : cc.setHSL(.36+v*.04,season===3?.25:.42,.3+k*.05+v*.04));
+        for (let k = 0; k < 3; k++) pine.setColorAt(n * 3 + k, season === 3 && k === 2 ? cc.setHSL(.6,.2,.92) : cc.setHSL(.38+v*.04,season===3?.28:.5,.34+k*.06+v*.04));
       } else {
         if (season === 2) { crown.setColorAt(n,cc.setHSL(.02+v*.1,.7,.45+v*.06)); top.setColorAt(n,cc.setHSL(.05+v*.08,.75,.55)); }
         else if (season === 3) { crown.setColorAt(n,cc.setHSL(.3,.12,.62+v*.05)); top.setColorAt(n,cc.setHSL(.6,.25,.92)); }
         else if (season === 0 && v > .72) { crown.setColorAt(n,cc.setHSL(.95,.32,.75)); top.setColorAt(n,cc.setHSL(.96,.36,.82)); }
-        else { crown.setColorAt(n,cc.setHSL(.29+v*.04-(season===0?.02:0),.32,.40+v*.06+(season===0?.05:0))); top.setColorAt(n,cc.setHSL(.27+v*.04,.36,.49+v*.05)); }
+        else { crown.setColorAt(n,cc.setHSL(.29+v*.04-(season===0?.02:0),.46,.42+v*.06+(season===0?.05:0))); top.setColorAt(n,cc.setHSL(.26+v*.04,.5,.53+v*.05)); }
         crown.getColorAt(n,cc); side.setColorAt(n,cc.multiplyScalar(.94));
       }
     }

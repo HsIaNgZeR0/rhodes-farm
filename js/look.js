@@ -12,9 +12,23 @@ export const gradientMap = new THREE.DataTexture(tones, 5, 1, THREE.RedFormat);
 gradientMap.minFilter = gradientMap.magFilter = THREE.NearestFilter;
 gradientMap.needsUpdate = true;
 
+// 模型色盤統一：基建小人的配色乾淨、偏亮、彩度適中。
+// 灰濁的中間色提高彩度與明度；近黑、近白與高彩度色（標誌、警示黃）維持原樣。
+const _c = new THREE.Color(), _hsl = {};
+export function artColor(color) {
+  _c.set(color).getHSL(_hsl);
+  let { h, s, l } = _hsl;
+  if (l > .08 && l < .95) {
+    s = Math.min(1, s + (1 - s) * .12 * (1 - s));
+    l = l + (1 - l) * .07 * (l > .2 ? 1 : l / .2);
+  }
+  return _c.setHSL(h, s, l).getHex();
+}
+
 const toonCache = new Map();
 // 卡通材質；同色同參數共用一個材質
 export function toon(color, o = {}) {
+  color = artColor(color);
   const { flatShading, ...rest } = o;
   const k = color + JSON.stringify(rest, (key, v) => (v && v.isTexture ? v.uuid : v));
   if (!Object.keys(rest).some(x => x === 'map' || x === 'transparent' || x === 'emissive') && toonCache.has(k)) return toonCache.get(k);
@@ -42,7 +56,7 @@ export class Batch {
       const bg = new THREE.BufferGeometry();
       bg.setAttribute('position', new THREE.BufferAttribute(pos, 3)); bg.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
       bg.computeBoundingSphere();
-      const mat = opts.emissive ? new THREE.MeshToonMaterial({ color, gradientMap, emissive: opts.emissive, emissiveIntensity: opts.ei ?? .6 }) : toon(color);
+      const mat = opts.emissive ? new THREE.MeshToonMaterial({ color: artColor(color), gradientMap, emissive: opts.emissive, emissiveIntensity: opts.ei ?? .6 }) : toon(color);
       const mesh = new THREE.Mesh(bg, mat); mesh.castShadow = castShadow; mesh.receiveShadow = receiveShadow;
       parent.add(mesh); out.push(mesh);
     }
