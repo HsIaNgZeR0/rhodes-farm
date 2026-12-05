@@ -9,10 +9,12 @@
 - 道具圖示：ArknightsGameResource 官方道具圖（`assets/item/`）；頭像 `assets/avatar/`。
 
 ## 檔案
-- `js/data.js`：道具、作物、礦岩、配方、商店、工具升級、幹員與台詞
-- `js/world.js`：地圖配置（48×40）與 3D 建構
+詳細結構、規則、測試方法與待辦見 [AGENTS.md](AGENTS.md)。
+- `js/data.js`：道具、作物、礦岩、配方、商店、幹員與台詞、蟲魚、節慶
+- `js/world.js`：地圖配置（80×64）與 3D 建構、季節配色
+- `js/look.js`：卡通著色、描邊後製、天空
 - `js/chibi.js`：Spine 小人圖集渲染
-- `js/main.js`：玩家、幹員 AI、農務、時間、過夜結算、存檔
+- `js/main.js`：玩家、幹員 AI、農務、設施、季節與每日事件、過夜結算、存檔
 - `js/ui.js`、`css/style.css`：介面
 
 ## 本機測試
