@@ -143,6 +143,14 @@ export const ITEMS = {
   d_pot:      { name: '清幽盆栽', type: 'decor', icon: 'trap_611_xb2oppt', comfort: 2, price: 250, sell: 80, desc: '舒適度 +2。' },
   d_planter:  { name: '便攜式種植槽', type: 'decor', icon: 'trap_400_xbfarm', comfort: 3, price: 420, sell: 140, desc: '種滿花草的種植槽。舒適度 +3。' },
   d_pylon:    { name: '能源增幅裝置', type: 'decor', icon: 'trap_609_xb2opwr', comfort: 4, price: 850, sell: 280, desc: '晚上會發光。舒適度 +4。' },
+  // 宿舍家具（試作）：圖取自 PRTS「家具_○○.png」，去背後在場景裡以朝向鏡頭的看板顯示；sprite＝看板寬度（格）
+  fu_bench:     { name: '共享長椅', type: 'decor', icon: 'furn_bench', sprite: 1.9, comfort: 3, price: 900, sell: 300, desc: '基建宿舍的家具。舒適度 +3。（試作：官方家具圖做成看板）' },
+  fu_grill:     { name: '戶外明火燒烤架', type: 'decor', icon: 'furn_grill', sprite: 1.4, comfort: 4, price: 1200, sell: 400, desc: '基建宿舍的家具。舒適度 +4。（試作：官方家具圖做成看板）' },
+  fu_sunflower: { name: '向日葵花盆', type: 'decor', icon: 'furn_sunflower', sprite: .7, comfort: 1, price: 400, sell: 130, desc: '基建宿舍的家具。舒適度 +1。（試作：官方家具圖做成看板）' },
+  fu_plant:     { name: '厚葉盆栽', type: 'decor', icon: 'furn_plant', sprite: .75, comfort: 1, price: 450, sell: 150, desc: '基建宿舍的家具。舒適度 +1。（試作：官方家具圖做成看板）' },
+  fu_brazier:   { name: '蘭賽拉爾火盆', type: 'decor', icon: 'furn_brazier', sprite: 1.3, comfort: 3, price: 1000, sell: 330, desc: '基建宿舍的家具。舒適度 +3。（試作：官方家具圖做成看板）' },
+  fu_table:     { name: '原木餐桌', type: 'decor', icon: 'furn_table', sprite: 1.9, comfort: 3, price: 1100, sell: 360, desc: '基建宿舍的家具。舒適度 +3。（試作：官方家具圖做成看板）' },
+  fu_planter:   { name: '「常青培育員」', type: 'decor', icon: 'furn_planter', sprite: 1.8, comfort: 4, price: 1300, sell: 430, desc: '基建宿舍的家具，長椅兼花台。舒適度 +4。（試作：官方家具圖做成看板）' },
   d_bbq:      { name: '食品加工廠', type: 'decor', icon: 'trap_562_xb2bbq', comfort: 5, price: 1300, sell: 420, desc: '戶外烤爐，站在旁邊也能製作料理。舒適度 +5。' },
   d_fountain: { name: '澄澈清泉', type: 'decor', icon: 'trap_610_xb2ofnt', comfort: 8, price: 3200, sell: 1000, desc: '小型噴泉，也能替澆水壺裝水。舒適度 +8。' },
   d_lamp:     { name: '無主的礦燈', type: 'decor', icon: 'main16_minelamp', comfort: 3, price: 680, sell: 220, desc: '不知道是誰留在礦坑裡的舊礦燈，入夜後會亮起暖光。舒適度 +3。' },
@@ -679,8 +687,8 @@ export const MERCHANTS = [
     gift: { love: '……謝謝。我很喜歡。', like: '嗯，好。', neutral: '……收下了。', dislike: '太甜了。' } }),
 ];
 // 傑西卡雜貨店的家具、可頌型錄的家具池、夕的畫作、暗索的貨源
-export const BASIC_FURNITURE = ['d_pot', 'd_bench', 'd_planter', 'd_greenbox', 'd_woodpile', 's_pot'];
-export const CATALOG = ['d_pylon', 'd_bbq', 'd_fountain', 'd_lamp', 'd_flowerbed', 'd_foliage', 'd_trophy', 'd_vending', 's_fountain', 's_bench', 's_pot', 'glow'];
+export const BASIC_FURNITURE = ['d_pot', 'd_bench', 'd_planter', 'd_greenbox', 'd_woodpile', 's_pot', 'fu_sunflower', 'fu_plant', 'fu_bench', 'fu_table'];
+export const CATALOG = ['d_pylon', 'd_bbq', 'd_fountain', 'd_lamp', 'd_flowerbed', 'd_foliage', 'd_trophy', 'd_vending', 's_fountain', 's_bench', 's_pot', 'glow', 'fu_grill', 'fu_brazier', 'fu_planter'];
 export const PAINTINGS = ['d_paint_scroll', 'd_paint_poem', 'd_paint_photo', 'd_paint_draft', 'inker'];
 export const BLACK = [['box', 1], ['box', 1], ['m_trap2', .8], ['finder', .8], ['horn', .9], ['supermeat', .9], ['shard', 1.1], ['sprinkler2', .75], ['d_trophy', .7], ['d_vending', .7], ['f_feast', .8], ['m_lure', .7], ['mn2', 1]];
 // 拜松的收購清單池

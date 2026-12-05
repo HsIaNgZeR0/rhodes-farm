@@ -967,9 +967,28 @@ export function makeRock(o) {
   return g;
 }
 
+// 官方宿舍家具（試作）：PRTS 家具圖去背後做成看板，和幹員小人一樣朝向鏡頭（main.js 每幀對齊）
+const furnTex = new Map(), furnLoader = new THREE.TextureLoader();
+function makeFurnitureSprite(id, x, z) {
+  const it = ITEMS[id], g = new THREE.Group();
+  let tex = furnTex.get(id);
+  if (!tex) { tex = furnLoader.load(`assets/item/${it.icon}.png`); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4; furnTex.set(id, tex); }
+  const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, alphaTest: .25, depthWrite: true });
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).translate(0, .5, 0), mat);
+  const fit = () => { const im = tex.image; if (im?.width) mesh.scale.set(it.sprite, it.sprite * im.height / im.width, 1); };
+  fit(); if (!tex.image?.width) { const t0 = tex; const iv = setInterval(() => { if (t0.image?.width) { clearInterval(iv); fit(); } }, 100); }
+  mesh.userData.billboard = true; g.userData.billboard = mesh;
+  // 地面陰影
+  const sh = new THREE.Mesh(new THREE.CircleGeometry(.5, 20).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0, transparent: true, opacity: .18, depthWrite: false }));
+  sh.scale.set(it.sprite * .9, 1, .55); sh.position.y = .02;
+  g.add(sh, mesh); g.position.set(x + .5, 0, z + .5);
+  return g;
+}
+
 // 可放置物：灌溉裝置、家具、生息演算設施。glow＝夜間發光材質（交給主程式調亮度）
 export function makePlaced(id, x, z, stage = 0) {
   if (id === 'sprinkler') return makeSprinkler(x, z);
+  if (ITEMS[id]?.sprite) return makeFurnitureSprite(id, x, z);
   const g = new THREE.Group(), add = (geo, mat, px, py, pz, sx = 1, sy = 1, sz = 1) => { const m = new THREE.Mesh(geo, mat); m.position.set(px, py, pz); m.scale.set(sx, sy, sz); m.castShadow = true; m.receiveShadow = true; g.add(m); return m; };
   const B = GEO.box, C = GEO.cyl, S = GEO.ball;
   const planterBox = (px, pz, w, rice) => {
