@@ -1,7 +1,7 @@
 // 羅德島田園記：主程式（場景、玩家、幹員、農務、時間與存檔）
 import * as THREE from '../vendor/three.module.min.js';
 import { ITEMS, CROPS, ROCKS, RECIPES, SHOP, UPGRADES, NPCS, PLAYABLE, ICON, WEEK, FISH, SEA_FISH, SKILLS, SKILL_XP, DEX_REWARDS, STATIONS, ASSIGN_MIN_TRUST, BASIC_FURNITURE, CATALOG, PAINTINGS, BLACK, WANTED, MERCHANTS, UNLOCKS, MBOX, BUGS, LURE_BUGS, MIGRATE, REFUND, CROP_MIGRATE, TREASURE, BUNDLES, BUNDLE_FINAL, ANIMALS, TRAP_TABLE, FESTIVALS } from './data.js';
-import { W, H, T, FARM, BUILDINGS, SPOTS, generate, buildScene, key, inFarm, rng, makeCrop, makeRock, makePlaced, makeBug, makeAnimal, makeDigSpot, makeFestBooth, windowMat, tileTop, regionOf, isSea } from './world.js';
+import { W, H, T, FARM, BUILDINGS, SPOTS, generate, buildScene, key, inFarm, rng, makeCrop, makeRock, makePlaced, makeBug, makeAnimal, makeDigSpot, makeFestBooth, makeMailbox, makeBottle, windowMat, tileTop, regionOf, isSea } from './world.js';
 import { ChibiAtlas } from './chibi.js';
 import { Post, makeSky } from './look.js';
 import { UI } from './ui.js';
@@ -195,7 +195,7 @@ function refreshObjects() {
     const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: iconTex(ITEMS[id].icon), alphaTest: .3 }));
     sp.scale.setScalar(.55); sp.position.set(x + .5, sizeOf(s.placed[k]) > 1 ? 2.2 : 1.6, z + .5); sp.userData.ph = Math.random() * 6; scene.add(sp); outMarks.set(k, sp);
   }
-  refreshPens(); refreshTreasure(); refreshBooth();
+  refreshPens(); refreshTreasure(); refreshBooth(); refreshBottle();
 }
 const outMarks = new Map();
 function cropStage(c) { const d = CROPS[c.id].days; return c.age >= d ? 3 : c.age === 0 ? 0 : c.age < d * .5 ? 1 : 2; }
@@ -496,7 +496,7 @@ function useTool() {
         s.removed[k] = s.day + 5; o.removed = true; world.hideTree(o); burst(x + .5, .5, z + .5, 0x7a5236, 16);
         const n = 3 + Math.floor(Math.random() * 3) + Math.floor(G.skillLv('forage') / 2);
         G.addItem('wood', s.relics.includes('map_wood') && regionOf(x, z) === 'forest' ? n * 2 : n);
-        G.gainXp('forage', 6);
+        G.gainXp('forage', 6); G.task('chop');
       }
     } else if (o?.type === 'tree') UI.toast(null, '這是外圍的防風林，不能砍。');
   } else if (slot.id === 'pick') {
@@ -506,6 +506,14 @@ function useTool() {
     if (o?.type === 'rock' && ROCKS[o.kind].permit && !s.relics.includes(ROCKS[o.kind].permit)) {
       const r = ROCKS[o.kind]; burst(x + .5, .4, z + .5, r.body, 4);
       UI.toast(ITEMS[r.permit].icon, `${r.name}要有「${ITEMS[r.permit].name}」才能開採（艾雅法拉有賣）。`);
+    } else if (o?.type === 'rock' && k === s.mrock && (s.mrockHits || 0) < 8) {
+      // 動森：金錢石——每天有一顆石頭敲了會掉錢，連敲 8 下
+      s.mrockHits = (s.mrockHits || 0) + 1;
+      const v = Math.round(s.mrockHits * 15 * (1 + G.luck() * .3) / 10) * 10;
+      G.money(v); s.stats.earned += v; burst(x + .5, .6, z + .5, 0xf4c430, 14, 3);
+      const m = rockMeshes.get(k); if (m) m.userData.shake = .25;
+      UI.toast('GOLD', s.mrockHits === 8 ? `金錢石敲完了！最後一下 +${v} 龍門幣` : `敲出了 ${v} 龍門幣！（${s.mrockHits}/8）`);
+      if (s.mrockHits === 1) G.task('mrock');
     } else if (o?.type === 'rock') {
       const r = ROCKS[o.kind];
       o.hp -= 1 + s.tools.pick; burst(x + .5, .4, z + .5, r.crystal, 8);
@@ -514,7 +522,7 @@ function useTool() {
         s.removed[k] = o.kind === 'pebble' ? 9999 : s.day + 3; o.removed = true; m.visible = false; burst(x + .5, .3, z + .5, r.body, 18);
         const lv = G.skillLv('mine');
         r.drops.forEach(([id, a, b, p], i) => { if (Math.random() < p) G.addItem(id, a + Math.floor(Math.random() * (b - a + 1)) + (i === 0 && chance(lv * .05) ? 1 : 0) + (i === 0 && s.relics.includes('r_mine') && chance(.25) ? 1 : 0)); });
-        G.gainXp('mine', r.hp * 3);
+        G.gainXp('mine', r.hp * 3); G.task('mine');
       }
     } else if (G.placedKeyAt(k)) {
       const pk = G.placedKeyAt(k), id = s.placed[pk];
@@ -663,7 +671,7 @@ function updateFishing(dt) {
     if (f.prog >= 1) {
       const it = ITEMS[f.fish.id];
       G.addItem(f.fish.id, 1); G.gainXp('fish', Math.round(d * 8));
-      S().stats.fish = (S().stats.fish || 0) + 1;
+      S().stats.fish = (S().stats.fish || 0) + 1; G.task('fish');
       if (f.fish.id === 'fish_chest') { G.addItem('gold', 3, true); G.money(1000); UI.toast('GOLD', '寶箱恐魚吐出了 1000 龍門幣和粗製赤金 ×3！'); }
       G.festScore('fishfest', it.sell);
       burst(f.x, .2, f.z, 0x7fc8ec, 16);
@@ -764,7 +772,7 @@ function swingNet() {
   if (best.def.id === 'sea_chest') { G.addItem('gold', 2, true); G.money(2000); UI.toast('GOLD', '寄居磐蟹背上的寶箱裡有 2000 龍門幣和粗製赤金 ×2！'); }
   burst(best.x, .4, best.z, best.def.col[1], 14);
   G.gainXp('bug', Math.max(3, Math.round(it.sell / 12)));
-  s.stats.bugs = (s.stats.bugs || 0) + 1;
+  s.stats.bugs = (s.stats.bugs || 0) + 1; G.task('bug');
   removeBug(best);
 }
 G.bugs = bugs;
@@ -781,12 +789,12 @@ function harvest(x, z) {
   const s = S(), k = key(x, z), so = s.soil[k];
   if (s.forage[k]) {
     const id = s.forage[k]; delete s.forage[k]; G.addItem(id, chance(G.skillLv('forage') * .05) ? 2 : 1); act(); refreshObjects(); burst(x + .5, .4, z + .5, 0xffffff, 6);
-    G.gainXp('forage', 4); return true;
+    G.gainXp('forage', 4); G.task('forage'); return true;
   }
   if (so?.crop && cropStage(so.crop) === 3) {
     const c = CROPS[so.crop.id]; const n = 1 + (Math.random() < .2 + G.skillLv('farm') * .04 ? 1 : 0) + (s.relics.includes('r_more') && chance(.2) ? 1 : 0);
     if (G.addItem(c.item, n) === 0) return true;
-    s.stats.harvested += n; G.gainXp('farm', 3 + c.days);
+    s.stats.harvested += n; G.gainXp('farm', 3 + c.days); G.task('harvest', n);
     if (c.regrow) so.crop.age = c.days - c.regrow; else { so.crop = null; so.fert = null; }
     act(); refreshSoil(); burst(x + .5, .4, z + .5, c.fruit, 12); return true;
   }
@@ -800,6 +808,7 @@ function interactables() {
   for (const b of BUILDINGS) list.push({ x: b.door[0], z: b.door[1], label: b.prompt, run: () => UI.open(b.id) });
   list.push({ x: SPOTS.bin.x + .5, z: SPOTS.bin.z + 1, label: SPOTS.bin.prompt, run: () => UI.open('bin') });
   list.push({ x: SPOTS.board.x + .5, z: SPOTS.board.z + 1, label: SPOTS.board.prompt, run: () => UI.open('board') });
+  list.push({ x: 9.6, z: 7, label: G.mailUnread() ? `查看信箱（${G.mailUnread()} 封新信）` : '查看信箱', run: () => UI.open('mail') });
   if (!player.sitting) for (const [x, z] of map.benches) list.push({ x: x + .5, z: z + .5, label: '坐下休息', run: () => sitAt(x + .5, z + .72) });
   for (const def of MERCHANTS) {
     const [sx, sz] = def.m.stall, fz = def.m.face === 'n' ? sz - .3 : sz + 2.3, open = G.merchantOpen(def);
@@ -829,7 +838,11 @@ function interact() {
   if (G.paused || UI.isOpen()) return;
   const [x, z] = targetTile();
   if (harvest(x, z)) return;
+  if (pickBottle(x, z)) return;
+  if (G.starNow && wishStar()) return;
   const n = nearest();
+  const o = objAt(x, z);
+  if (o?.type === 'tree' && !n?.npc) { faceTo(x, z); shakeForDrops(o, x, z); return; }
   if (n) { if (n.npc) { n.npc.talking = true; player.chibi.face(screenSign(n.npc.x - player.x, n.npc.z - player.z)); } n.run(); }
 }
 G.endTalk = () => { for (const a of G.npcs) a.talking = false; };
@@ -993,6 +1006,167 @@ G.festRegister = i => {
   const pts = ITEMS[sl.id].sell * sl.n; G.removeItem(sl.id, sl.n); G.festScore('bugfest', pts);
 };
 
+// ───────── 動森／星露谷的招牌玩法 ─────────
+// 季節（星露谷：一季 28 天，作物分當季；動森：景色隨季節變化）
+const SEASONS = ['春', '夏', '秋', '冬'], SEASON_LEN = 28;
+G.SEASONS = SEASONS;
+G.season = () => Math.floor((S().day - 1) / SEASON_LEN) % 4;
+G.seasonDay = () => (S().day - 1) % SEASON_LEN + 1;
+G.cropInSeason = id => !CROPS[id].seasons || CROPS[id].seasons.includes(G.season());
+let seasonShown = -1;
+function applySeason() { const se = G.season(); if (se !== seasonShown) { seasonShown = se; world.setSeason(se); } }
+
+// 每日運勢（星露谷的電視占卜）：影響金錢石、搖樹、漂流瓶
+G.luck = () => S().luck || 0;
+G.luckText = () => {
+  const l = G.luck();
+  return l > .6 ? ['大吉', '今天做什麼都會很順利！金錢石、搖樹和漂流瓶都特別大方。'] : l > .2 ? ['吉', '運氣不錯，是適合出門的一天。'] : l > -.2 ? ['平', '普普通通的一天。'] : l > -.6 ? ['小凶', '今天可能有點不順，別太勉強。'] : ['凶', '運氣很差……搖樹大概什麼也掉不下來。'];
+};
+
+// 每日目標（動森的 Nook 里程任務）
+const TASKS = [
+  { id: 'fish', text: '釣到 {n} 條魚', n: [2, 4], r: 150 }, { id: 'bug', text: '抓到 {n} 隻蟲', n: [2, 4], r: 150 },
+  { id: 'harvest', text: '收成 {n} 個作物', n: [4, 8], r: 150 }, { id: 'forage', text: '採集 {n} 次野外食材', n: [2, 3], r: 120 },
+  { id: 'chop', text: '砍倒 {n} 棵樹', n: [1, 2], r: 120 }, { id: 'mine', text: '敲碎 {n} 顆石頭', n: [3, 5], r: 150 },
+  { id: 'talk', text: '和 {n} 位幹員聊天', n: [3, 5], r: 120 }, { id: 'gift', text: '送禮物給 {n} 位幹員', n: [1, 2], r: 150 },
+  { id: 'shake', text: '搖 {n} 棵樹', n: [3, 5], r: 100 }, { id: 'mrock', text: '找到今天的金錢石', n: [1, 1], r: 200 },
+  { id: 'bottle', text: '撿到海邊的漂流瓶', n: [1, 1], r: 200 },
+];
+function makeTasks(R) {
+  const s = S(), pool = TASKS.filter(t => t.id !== 'bottle' || s.bottle);
+  s.tasks = { day: s.day, bonus: 0, list: pickN(pool, 3, R).map(t => { const n = t.n[0] + Math.floor(R() * (t.n[1] - t.n[0] + 1)); return { id: t.id, text: t.text.replace('{n}', n), n, got: 0, r: t.r }; }) };
+}
+G.task = (id, n = 1) => {
+  const s = S(), T = s.tasks; if (!T || T.day !== s.day) return;
+  for (const t of T.list) if (t.id === id && t.got < t.n) {
+    t.got = Math.min(t.n, t.got + n);
+    if (t.got >= t.n) { G.money(t.r); s.stats.earned += t.r; UI.toast('GOLD', `每日目標達成：${t.text}（+${t.r} 龍門幣）`); }
+  }
+  if (!T.bonus && T.list.every(t => t.got >= t.n)) { T.bonus = 1; G.addItem('box', 1, true); UI.toast(ITEMS.box.icon, `今天的每日目標全部達成！獲得 ${ITEMS.box.name} ×1`); }
+};
+
+// 搖樹（動森）：每棵樹每天一次，可能掉樹枝、錢袋、羽獸蛋，偶爾掉出家具
+function shakeForDrops(o, x, z) {
+  const s = S(), k = key(x, z); s.shook ||= [];
+  shakeTree(o); act('Interact');
+  burst(x + .5, 1.6, z + .5, [0x9ad86a, 0x7cc66a, 0xf09040, 0xffffff][G.season()], 10, 1);
+  if (s.shook.includes(k)) { UI.toast(null, '樹搖了搖……什麼也沒掉下來。'); return; }
+  s.shook.push(k); G.task('shake');
+  const r = Math.random() - G.luck() * .1;
+  if (r < .1) { const v = Math.round((100 + Math.max(0, G.luck()) * 300) / 10) * 10; G.money(v); s.stats.earned += v; UI.toast('GOLD', `樹上掉下了一個錢袋！+${v} 龍門幣`); }
+  else if (r < .18 && G.season() !== 3) { G.addItem('egg', 1, true); UI.toast(ITEMS.egg.icon, '樹上的羽獸巢晃了一下，掉下一顆羽獸蛋。'); }
+  else if (r < .22) { const id = CATALOG[Math.floor(Math.random() * CATALOG.length)]; G.addItem(id, 1, true); UI.toast(ITEMS[id].icon, `樹上掉下了${ITEMS[id].name}！？不知道是誰放上去的。`); }
+  else if (r < .62) { G.addItem('wood', 1, true); UI.toast(ITEMS.wood.icon, '掉下了一根樹枝。（木材 ×1）'); }
+  else UI.toast(null, '樹搖了搖……什麼也沒掉下來。');
+}
+
+// 漂流瓶（動森）：海灘偶爾會漂來瓶子，裡面有紙條、食譜或小禮物
+const BOTTLE_NOTES = [
+  '給撿到這個瓶子的人：我們的移動城市明天就要出發了。希望你那裡風平浪靜。',
+  '今天又在甲板上看了一整天的雲。如果你也看著同一片天空，那我們就算見過面了。',
+  '這是我第一次自己做料理。做法寫在背面，送給你。',
+  '聽說羅德島的人會幫助感染者。如果你是羅德島的人……謝謝你們。',
+  '瓶子會漂到哪裡呢？就漂到一個會有人笑著打開它的地方吧。',
+  '我在荒野裡撿到很多漂亮的石頭，分你一點。不要告訴隊長。',
+];
+let bottleMesh = null;
+function refreshBottle() {
+  if (bottleMesh) { scene.remove(bottleMesh); bottleMesh = null; }
+  const b = S().bottle; if (!b) return;
+  bottleMesh = makeBottle(); bottleMesh.position.set(b.x + .5, groundY(b.x + .5, b.z + .5), b.z + .5); scene.add(bottleMesh);
+}
+function placeBottle(R) {
+  const s = S(); s.bottle = null;
+  if (R() > .45 + G.luck() * .2) return;
+  for (let i = 0; i < 300; i++) {
+    const x = 28 + Math.floor(R() * 50), z = 47 + Math.floor(R() * 7);
+    if (tileAt(x, z) !== T.SAND || blocked(x, z) || s.forage[key(x, z)] || ![[0, 1], [1, 0], [-1, 0], [0, 2]].some(([dx, dz]) => tileAt(x + dx, z + dz) === T.WATER)) continue;
+    s.bottle = { x, z, n: Math.floor(R() * BOTTLE_NOTES.length) }; return;
+  }
+}
+function pickBottle(x, z) {
+  const s = S(), b = s.bottle; if (!b || b.x !== x || b.z !== z) return false;
+  s.bottle = null; refreshBottle(); act(); faceTo(x, z); burst(x + .5, .3, z + .5, 0x9fe0d0, 10);
+  const locked = Object.keys(UNLOCKS).filter(u => !s.unlocked.includes(u));
+  let extra, note = BOTTLE_NOTES.filter((_, i) => i !== 2)[b.n % (BOTTLE_NOTES.length - 1)];
+  if (locked.length && Math.random() < .5) { note = BOTTLE_NOTES[2]; const u = locked[Math.floor(Math.random() * locked.length)]; s.unlocked.push(u); extra = { id: u, text: `紙條背面寫著「${ITEMS[u].name}」的做法！（已學會，到製造站就能製作）` }; }
+  else {
+    const g = [['shard', 2], ['seed_pepper', 3], ['seed_mush', 3], ['biscuit', 2], ['glow', 1], ['gold', 1]][Math.floor(Math.random() * 6)];
+    G.addItem(g[0], g[1], true); extra = { id: g[0], text: `瓶子裡還塞著 ${ITEMS[g[0]].name} ×${g[1]}。` };
+  }
+  G.task('bottle');
+  UI.open('note', { title: '漂流瓶裡的紙條', text: note, extra });
+  return true;
+}
+
+// 流星許願（動森）：晴朗的夜晚偶爾會有流星雨，許的願隔天會變成海灘上的星之碎片
+let starT = 0, nextStar = 4, starWished = false;
+G.starNow = false;
+function spawnStar() {
+  const el = document.createElement('div'); el.className = 'shooting-star';
+  el.style.left = (10 + Math.random() * 55) + '%'; el.style.top = (4 + Math.random() * 18) + '%';
+  document.body.appendChild(el); setTimeout(() => el.remove(), 1700);
+  G.starNow = true; starWished = false; starT = 1.6;
+}
+function wishStar() {
+  const s = S(); if (starWished) return false;
+  starWished = true; act('Interact');
+  if ((s.wishes || 0) >= 10) { UI.toast(null, '今晚已經許了很多願了。'); return true; }
+  s.wishes = (s.wishes || 0) + 1;
+  UI.toast(null, `向流星許了願……（今晚第 ${s.wishes} 個）`);
+  return true;
+}
+// 信箱（星露谷／動森）：幹員寄來的信、後勤部的通知
+let mailbox = null;
+const MAIL_GIFTS = [['biscuit', 2], ['ap_tea', 1], ['f_ration', 2], ['seed_pepper', 4], ['seed_mush', 4], ['feed', 2], ['glow', 1], ['ap_bun', 1]];
+G.mailUnread = () => (S().mail || []).filter(m => !m.read).length;
+G.readMail = i => { const m = S().mail[i]; if (!m) return; m.read = 1; };
+G.takeMail = i => { const m = S().mail[i]; if (!m?.item || m.got) return; if (G.addItem(m.item[0], m.item[1], true)) { m.got = 1; UI.toast(ITEMS[m.item[0]].icon, `收下了 ${ITEMS[m.item[0]].name} ×${m.item[1]}`); } };
+function sendMail(from, text, item) { const s = S(); s.mail ||= []; s.mail.unshift({ day: s.day, from, text, item: item || null, read: 0, got: 0 }); s.mail = s.mail.slice(0, 30); }
+function seasonLetter() {
+  const se = G.season(), crops = Object.values(CROPS).filter(c => c.seasons?.includes(se)).map(c => c.name).join('、');
+  sendMail('羅德島後勤部', `${SEASONS[se]}季開始了。這一季適合種植：${crops}。不在季節裡的作物也能種，但生長速度只有一半。\n${['春天的花開了，記得多出門走走。', '夏天日照充足，別忘了補充水分。', '秋天是收穫的季節，樹葉也變成橘紅色了。', '冬天天氣冷，荒地上的植物都休息了。'][se]}`, [['seed_rice', 'seed_pepper', 'seed_mush', 'seed_licorice'][se], 5]);
+}
+function updateSeasonFx(dt, live) {
+  applySeason();
+  const s = S(), t = s.time;
+  if (mailbox) mailbox.userData.flag.rotation.z = G.mailUnread() ? 0 : -Math.PI / 2;
+  if (bottleMesh) bottleMesh.children[0].position.y = .06 + Math.sin(clock.elapsedTime * 2) * .02;
+  if (G.starNow) { starT -= dt; if (starT <= 0) G.starNow = false; }
+  else if (live && s.starNight && s.weather === 'sun' && (t >= 1200 || t < 180)) { nextStar -= dt; if (nextStar <= 0) { nextStar = 5 + Math.random() * 12; spawnStar(); } }
+}
+// 每天早上的新事件
+function newDayEvents(R, sum) {
+  const s = S();
+  // 流星許的願 → 海灘上的晶瑩碎片
+  if (s.wishes) {
+    let n = 0;
+    for (let i = 0; i < 400 && n < s.wishes; i++) { const x = 28 + Math.floor(R() * 50), z = 44 + Math.floor(R() * 10); if (tileAt(x, z) !== T.SAND || blocked(x, z) || s.forage[key(x, z)]) continue; s.forage[key(x, z)] = 'shard'; n++; }
+    if (n) sum.lines.push(`昨晚許的願實現了……海灘上散落著 ${n} 個晶瑩碎片。`);
+  }
+  s.wishes = 0; G.starNow = false; document.querySelectorAll('.shooting-star').forEach(e => e.remove());
+  s.starNight = s.weather === 'sun' && R() < .25;
+  s.luck = Math.round((R() * 2 - 1) * 100) / 100;
+  s.shook = [];
+  const rocks = [...map.objs.values()].filter(o => o.type === 'rock' && s.removed[key(o.x, o.z)] == null && !ROCKS[o.kind].permit);
+  s.mrock = null;
+  if (rocks.length) { const o = rocks[Math.floor(R() * rocks.length)]; s.mrock = key(o.x, o.z); }
+  s.mrockHits = 0;
+  placeBottle(R);
+  makeTasks(R);
+  // 信
+  if (G.seasonDay() === 1) seasonLetter();
+  const friends = NPCS.filter(n => n.id !== s.char && s.npc[n.id].trust >= 30);
+  if (friends.length && R() < .35) {
+    const d = friends[Math.floor(R() * friends.length)];
+    sendMail(d.name, fmt(d.close[0], G.playerName()) + '\n——隨信附上一點小東西。', MAIL_GIFTS[Math.floor(R() * MAIL_GIFTS.length)]);
+  }
+  const [lt] = G.luckText();
+  sum.lines.push(`明天：${SEASONS[G.season()]}季第 ${G.seasonDay()} 天・今日運勢「${lt}」${s.starNight ? '・晴朗的夜空，可能會有流星' : ''}`);
+  if (s.bottle) sum.lines.push('海邊好像漂來了什麼東西。');
+  if (G.mailUnread()) sum.lines.push('信箱裡有新的信。');
+}
+
 // ───────── 基建派駐 ─────────
 G.stationCount = st => Object.values(S().assign).filter(v => v === st).length;
 G.assignTo = (id, st) => {
@@ -1027,6 +1201,7 @@ G.talkLine = a => {
   let first = false;
   if (r.talk !== s.day) { r.talk = s.day; first = true; }
   const msgs = first ? G.trustAdd(a.def.id, 3) : [];
+  if (first) G.task('talk');
   let line;
   if (r.trust >= 100 && Math.random() < .4) line = a.def.close[1];
   else if (r.trust >= 50 && Math.random() < .4) line = a.def.close[0];
@@ -1039,7 +1214,7 @@ G.giftReact = (a, slotIdx) => {
   if (r.gift === s.day) return { text: '今天已經送過禮物了。', msgs: [] };
   const id = slot.id, d = a.def;
   const kind = d.love.includes(id) ? 'love' : d.like.includes(id) ? 'like' : d.dislike.includes(id) ? 'dislike' : 'neutral';
-  G.removeItem(id, 1); r.gift = s.day;
+  G.removeItem(id, 1); r.gift = s.day; G.task('gift');
   const msgs = G.trustAdd(d.id, { love: 10, like: 5, neutral: 2, dislike: -3 }[kind]);
   return { text: fmt(d.gift[kind], G.playerName()), kind, msgs };
 };
@@ -1143,7 +1318,7 @@ G.endDay = (passout = false) => {
   if (passout) { const lost = Math.min(1000, Math.floor(s.money * .1)); s.money -= lost; sum.lines.push(`你在外面昏倒了，被巡邏的幹員送回宿舍。醫療費 ${lost} 龍門幣。`); }
   // 作物生長
   for (const [k, so] of Object.entries(s.soil)) {
-    if (so.crop && so.wet) so.crop.age++;
+    if (so.crop && so.wet && (G.cropInSeason(so.crop.id) || s.day % 2 === 0)) so.crop.age++;
     if (!so.crop && !so.wet && Math.random() < .12) delete s.soil[k];
     else so.wet = 0;
   }
@@ -1210,6 +1385,7 @@ G.endDay = (passout = false) => {
     for (const [dx, dz] of around) { const so = s.soil[key(x + dx, z + dz)]; if (so) so.wet = 1; }
   }
   if (s.weather === 'rain') sum.lines.push('明天會下雨，作物會自動澆到水。');
+  newDayEvents(R, sum);
   // 基建派駐
   const PROD = [['ori', 3], ['wood', 4], ['sugar', 2], ['ori2', 1], ['rock', 3], ['junk', 1]];
   for (const [id, st] of Object.entries(s.assign)) {
@@ -1265,6 +1441,8 @@ G.start = async (char, cont) => {
   if (!st) { makeRequests(); s.forage = {}; G.state.time = DAY_START; }
   player.x = s.px; player.z = s.pz;
   if (st && !s.treasure.length) placeTreasure(rng(s.day * 131 + 1));
+  if (!s.tasks) { newDayEvents(rng(s.day * 53 + 9), { lines: [] }); if (G.seasonDay() !== 1) seasonLetter(); }
+  if (!mailbox) { mailbox = makeMailbox(); mailbox.position.set(9.6, 0, 6.5); scene.add(mailbox); }
   refreshObjects();
   UI.loading(true);
   try { await spawnActors(); } catch (e) { console.error(e); UI.toast(null, '小人載入失敗：' + e.message); }
@@ -1450,7 +1628,8 @@ function tick(dt) {
   // 提示
   const n = live ? nearest() : null;
   const so = s.soil[key(tx, tz)];
-  const p = fishing ? (fishing.phase === 'wait' ? '等待魚上鉤……（按使用收竿）' : fishing.phase === 'bite' ? '！ 上鉤了！按使用' : '') : player.sitting ? '休息中・理智回復' : so?.crop && cropStage(so.crop) === 3 ? `收成 ${CROPS[so.crop.id].name}` : s.forage[key(tx, tz)] ? `採集 ${ITEMS[s.forage[key(tx, tz)]].name}` : s.treasure?.some(t => t.x === tx && t.z === tz && treasureMeshes.get(key(tx, tz))?.visible) ? '用鋤頭挖開埋沒金屬箱' : n ? n.label : '';
+  const p = fishing ? (fishing.phase === 'wait' ? '等待魚上鉤……（按使用收竿）' : fishing.phase === 'bite' ? '！ 上鉤了！按使用' : '') : player.sitting ? '休息中・理智回復' : so?.crop && cropStage(so.crop) === 3 ? `收成 ${CROPS[so.crop.id].name}` : s.forage[key(tx, tz)] ? `採集 ${ITEMS[s.forage[key(tx, tz)]].name}` : s.treasure?.some(t => t.x === tx && t.z === tz && treasureMeshes.get(key(tx, tz))?.visible) ? '用鋤頭挖開埋沒金屬箱' : s.bottle && s.bottle.x === tx && s.bottle.z === tz ? '撿起漂流瓶' : G.starNow ? '★ 流星！按「互動」許願' : n?.npc ? n.label : (live && objAt(tx, tz)?.type === 'tree' && !s.shook?.includes(key(tx, tz))) ? '搖一搖樹' : n ? n.label : '';
+  updateSeasonFx(dt, live);
   if (p !== promptText) { promptText = p; UI.prompt(p); }
   // 搖晃與漂浮
   for (const m of rockMeshes.values()) if (m.userData.shake > 0) { m.userData.shake -= dt; m.position.x = Math.floor(m.position.x) + .5 + Math.sin(m.userData.shake * 80) * .05; }

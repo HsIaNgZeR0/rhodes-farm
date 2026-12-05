@@ -343,7 +343,7 @@ export function buildScene(scene, map) {
   // 遠處地面（北半）與大海（南半）
   const farMat = M(0x78b456);
   const far = new THREE.Mesh(new THREE.PlaneGeometry(700, 360), farMat);
-  far.rotation.x = -Math.PI / 2; far.position.set(W / 2, -.03, 50 - 180); far.receiveShadow = true; root.add(far);
+  far.rotation.x = -Math.PI / 2; far.position.set(W / 2, -.03, -180); far.receiveShadow = true; root.add(far);
   const farL = new THREE.Mesh(new THREE.PlaneGeometry(300, 30), farMat);
   farL.rotation.x = -Math.PI / 2; farL.position.set(-150, -.03, 65); root.add(farL);
   for (const [x, w] of [[-150, 300], [W + 150, 300]]) { const s = new THREE.Mesh(new THREE.PlaneGeometry(w, 70), farMat); s.rotation.x = -Math.PI / 2; s.position.set(x, -.03, 32); root.add(s); }
@@ -369,11 +369,21 @@ export function buildScene(scene, map) {
   for (const im of [tTrunk, tCrown, tCrown2, tPine]) { im.castShadow = true; im.receiveShadow = true; root.add(im); }
   const cc = new THREE.Color();
   trees.forEach((o, n) => {
-    o.ti = n; const v = R();
-    tCrown.setColorAt(n, cc.setHSL(.26 + v * .06, .5, .42 + v * .06));
-    tCrown2.setColorAt(n, cc.setHSL(.24 + v * .06, .55, .5 + v * .05));
-    for (let k = 0; k < 3; k++) tPine.setColorAt(n * 3 + k, cc.setHSL(.36 + v * .04, .42, .3 + k * .05 + v * .04));
+    o.ti = n; o.v = R();
   });
+  // 季節配色：0 春（嫩綠夾粉白花樹）1 夏 2 秋（橙紅）3 冬（覆雪）
+  const paintTrees = season => {
+    trees.forEach((o, n) => {
+      const v = o.v;
+      if (season === 2) { tCrown.setColorAt(n, cc.setHSL(.02 + v * .1, .7, .45 + v * .06)); tCrown2.setColorAt(n, cc.setHSL(.05 + v * .08, .75, .55)); }
+      else if (season === 3) { tCrown.setColorAt(n, cc.setHSL(.3, .12, .62 + v * .05)); tCrown2.setColorAt(n, cc.setHSL(.6, .25, .92)); }
+      else if (season === 0 && v > .72) { tCrown.setColorAt(n, cc.setHSL(.95, .55, .78)); tCrown2.setColorAt(n, cc.setHSL(.96, .6, .86)); }
+      else { tCrown.setColorAt(n, cc.setHSL(.26 + v * .06 - (season === 0 ? .02 : 0), .5, .42 + v * .06 + (season === 0 ? .05 : 0))); tCrown2.setColorAt(n, cc.setHSL(.24 + v * .06, .55, .5 + v * .05)); }
+      for (let k = 0; k < 3; k++) tPine.setColorAt(n * 3 + k, season === 3 && k === 2 ? cc.setHSL(.6, .2, .92) : cc.setHSL(.36 + v * .04, season === 3 ? .25 : .42, .3 + k * .05 + v * .04));
+    });
+    for (const im of [tCrown, tCrown2, tPine]) if (im.instanceColor) im.instanceColor.needsUpdate = true;
+  };
+  paintTrees(1);
   const zero = new THREE.Matrix4().makeScale(0, 0, 0);
   const up = new THREE.Vector3(0, 1, 0);
   const treeMatrix = (o, visible, shake = 0) => {
@@ -424,9 +434,22 @@ export function buildScene(scene, map) {
     list.forEach(([x, z, s], i) => { q.setFromAxisAngle(up, (x * 13 + z * 7) % 6.28); m4.compose(new THREE.Vector3(x, 0, z), q, new THREE.Vector3(s, s, s)); im.setMatrixAt(i, m4); if (colorFn) im.setColorAt(i, colorFn(c, i)); });
     im.receiveShadow = true; root.add(im); return im;
   };
-  inst(crossGeo(.55, .38), new THREE.MeshToonMaterial({ map: tuftTex('grass'), alphaTest: .5, side: THREE.DoubleSide, gradientMap }), tufts, (c, i) => c.setHSL(.25 + (i % 7) * .006, .45, .62 + (i % 5) * .03));
+  const tuftIm = inst(crossGeo(.55, .38), new THREE.MeshToonMaterial({ map: tuftTex('grass'), alphaTest: .5, side: THREE.DoubleSide, gradientMap }), tufts, (c, i) => c.setHSL(.25 + (i % 7) * .006, .45, .62 + (i % 5) * .03));
   const flowerCols = [0xff9ac0, 0xffffff, 0xffe066, 0x9ab8ff, 0xffb46a, 0xd8a0ff];
-  inst(crossGeo(.5, .42), new THREE.MeshToonMaterial({ map: tuftTex('flower'), alphaTest: .5, side: THREE.DoubleSide, gradientMap }), flowers, (c, i) => c.setHex(flowerCols[i % flowerCols.length]));
+  const flowerIm = inst(crossGeo(.5, .42), new THREE.MeshToonMaterial({ map: tuftTex('flower'), alphaTest: .5, side: THREE.DoubleSide, gradientMap }), flowers, (c, i) => c.setHex(flowerCols[i % flowerCols.length]));
+  // 季節：地面與草叢整體調色（貼圖顏色 × 材質顏色）
+  const SEASON_TINT = [
+    { ground: 0xf4fff0, far: 0x82c060, tuft: 0xf0fff0, flowers: true },
+    { ground: 0xffffff, far: 0x78b456, tuft: 0xffffff, flowers: true },
+    { ground: 0xffe2b0, far: 0xb8a050, tuft: 0xffc880, flowers: false },
+    { ground: 0xb8c4d0, far: 0xdce6ee, tuft: 0xb0bcc8, flowers: false, snow: 0x8a929c },
+  ];
+  const setSeason = i => {
+    const t = SEASON_TINT[i];
+    ground.material.color.setHex(t.ground); farMat.color.setHex(t.far); tuftIm.material.color.setHex(t.tuft);
+    ground.material.emissive.setHex(t.snow || 0); tuftIm.material.emissive.setHex(t.snow || 0);
+    flowerIm.visible = t.flowers; paintTrees(i);
+  };
 
   // 建築
   const buildings = [];
@@ -480,7 +503,7 @@ export function buildScene(scene, map) {
   }
 
   return {
-    root, ground, soil, water, sea, stalls, lampLights, buildings, trees, fires,
+    root, ground, soil, water, sea, stalls, lampLights, buildings, trees, fires, setSeason,
     hideTree: o => treeMatrix(o, false), showTree: o => treeMatrix(o, true), shakeTree: (o, s) => treeMatrix(o, true, s),
     setSoil(list) {
       const c = new THREE.Color();
@@ -1108,6 +1131,30 @@ export function makeFestBooth(kind) {
   return g;
 }
 
+// 信箱：羅德島配色的金屬信箱，有信時旗子立起來
+export function makeMailbox() {
+  const g = new THREE.Group();
+  const add = (geo, c, x, y, z, sx, sy, sz) => { const m = new THREE.Mesh(geo, typeof c === 'number' ? M(c) : c); m.position.set(x, y, z); m.scale.set(sx, sy, sz); m.castShadow = true; g.add(m); return m; };
+  add(GEO.box, 0x3a3f4a, 0, .45, 0, .08, .9, .08);
+  add(GEO.box, 0xe8e4dc, 0, .98, 0, .34, .26, .5); add(GEO.box, 0x2ec4d6, 0, .98, .26, .3, .04, .02);
+  add(GEO.box, 0x24282f, 0, 1.12, 0, .36, .04, .52);
+  const flag = new THREE.Group(); flag.position.set(.2, .98, -.1); g.add(flag);
+  const pole = new THREE.Mesh(GEO.box, M(0x3a3f4a)); pole.scale.set(.03, .3, .03); pole.position.y = .15; flag.add(pole);
+  const cloth = new THREE.Mesh(GEO.box, M(0xe0474c)); cloth.scale.set(.03, .1, .14); cloth.position.set(0, .26, .07); flag.add(cloth);
+  g.userData.flag = flag;
+  return g;
+}
+// 漂流瓶：沙灘上斜插的瓶子，裡面捲著紙條
+export function makeBottle() {
+  const g = new THREE.Group(), inner = new THREE.Group(); g.add(inner);
+  const glass = new THREE.MeshToonMaterial({ color: 0x9fe0d0, gradientMap, transparent: true, opacity: .75 });
+  const b = new THREE.Mesh(new THREE.CylinderGeometry(.09, .09, .3, 10), glass); b.position.y = .15; inner.add(b);
+  const n = new THREE.Mesh(new THREE.CylinderGeometry(.04, .06, .1, 8), glass); n.position.y = .35; inner.add(n);
+  const c = new THREE.Mesh(new THREE.CylinderGeometry(.045, .045, .05, 8), M(0x8a5a3a)); c.position.y = .42; inner.add(c);
+  const p = new THREE.Mesh(new THREE.CylinderGeometry(.04, .04, .2, 8), M(0xf4ecd8)); p.position.y = .15; inner.add(p);
+  inner.rotation.z = .9; inner.position.y = .06;
+  return g;
+}
 // 埋沒金屬箱的位置：地面的十字裂痕
 export function makeDigSpot() {
   const g = new THREE.Group(), m = M(0x4a3020), light = M(0x8a6a4a);

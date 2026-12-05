@@ -23,10 +23,10 @@ export const ITEMS = {
   net:   { name: '捕蟲網', type: 'tool', price: 300, desc: '對著前方的小蟲使用來捕捉。慢慢靠近（按住 Shift 或輕推搖桿）比較不會嚇跑牠們。' },
 
   // 種子（圖示用作物本身的官方圖，介面加上「種」字角標）
-  seed_rice:     { name: '稻穀種苗', type: 'seed', crop: 'rice', icon: 'sandbox_1_wheat', price: 25, desc: '4 天成熟。稻穀是生息演算裡最常見的食材，幾乎每道料理都用得到。' },
-  seed_licorice: { name: '魔甘草根', type: 'seed', crop: 'licorice', icon: 'sandbox_1_sugar', price: 30, desc: '3 天成熟。原本要在灌木叢裡採集，調香師把它馴化成可以種的品種。' },
-  seed_mush:     { name: '木屑菌菌種', type: 'seed', crop: 'mush', icon: 'sandbox_1_mushroom', price: 40, desc: '5 天成熟，之後每 3 天可再採收。' },
-  seed_pepper:   { name: '野紅角幼苗', type: 'seed', crop: 'pepper', icon: 'sandbox_1_peper', price: 60, desc: '6 天成熟，之後每 2 天可再採收。辣得很。' },
+  seed_rice:     { name: '稻穀種苗', type: 'seed', crop: 'rice', icon: 'sandbox_1_wheat', price: 25, desc: '當季：春、夏。4 天成熟。稻穀是生息演算裡最常見的食材，幾乎每道料理都用得到。' },
+  seed_licorice: { name: '魔甘草根', type: 'seed', crop: 'licorice', icon: 'sandbox_1_sugar', price: 30, desc: '當季：春、秋、冬。3 天成熟。原本要在灌木叢裡採集，調香師把它馴化成可以種的品種。' },
+  seed_mush:     { name: '木屑菌菌種', type: 'seed', crop: 'mush', icon: 'sandbox_1_mushroom', price: 40, desc: '當季：秋、冬。5 天成熟，之後每 3 天可再採收。' },
+  seed_pepper:   { name: '野紅角幼苗', type: 'seed', crop: 'pepper', icon: 'sandbox_1_peper', price: 60, desc: '當季：夏、秋。6 天成熟，之後每 2 天可再採收。辣得很。' },
 
   // 食材（官方：採集灌木叢／種植獲得）
   rice:     { name: '稻穀', type: 'crop', icon: 'sandbox_1_wheat', sell: 40, desc: '常見的食材。' },
@@ -311,10 +311,10 @@ export const STATIONS = {
 export const ASSIGN_MIN_TRUST = 20;
 
 export const CROPS = {
-  rice:     { name: '稻穀', item: 'rice', days: 4, fruit: 0xe8c860, leaf: 0x9ab85a, shape: 'grain' },
-  licorice: { name: '魔甘草', item: 'licorice', days: 3, fruit: 0xc8a070, leaf: 0x7cc66a, shape: 'root' },
-  mush:     { name: '木屑菌', item: 'mushroom', days: 5, regrow: 3, fruit: 0xd8b088, leaf: 0x8a6a4a, shape: 'mush' },
-  pepper:   { name: '野紅角', item: 'pepper', days: 6, regrow: 2, fruit: 0xe5552f, leaf: 0x4f9a4a, shape: 'bush' },
+  rice:     { name: '稻穀', item: 'rice', days: 4, seasons: [0, 1], fruit: 0xe8c860, leaf: 0x9ab85a, shape: 'grain' },
+  licorice: { name: '魔甘草', item: 'licorice', days: 3, seasons: [0, 2, 3], fruit: 0xc8a070, leaf: 0x7cc66a, shape: 'root' },
+  mush:     { name: '木屑菌', item: 'mushroom', days: 5, regrow: 3, seasons: [2, 3], fruit: 0xd8b088, leaf: 0x8a6a4a, shape: 'mush' },
+  pepper:   { name: '野紅角', item: 'pepper', days: 6, regrow: 2, seasons: [1, 2], fruit: 0xe5552f, leaf: 0x4f9a4a, shape: 'bush' },
 };
 
 // 礦岩：hp＝需要敲幾下，drops＝[道具, 最少, 最多, 機率]，permit＝需要的分佈圖

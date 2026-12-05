@@ -56,7 +56,7 @@ export const UI = {
     const sig = `${s.day}|${hh}|${mm}|${s.money}|${Math.round(s.sanity)}|${G.maxSan()}|${s.weather}`;
     if (!force && sig === UI._sig) return; UI._sig = sig;
     const wk = G.WEEK?.[(s.day - 1) % 7] || ['週一', '週二', '週三', '週四', '週五', '週六', '週日'][(s.day - 1) % 7];
-    $('#hud-day').textContent = `第 ${s.day} 天 · ${wk} · ${s.weather === 'rain' ? '雨' : '晴'}`;
+    $('#hud-day').textContent = `${G.SEASONS ? G.SEASONS[G.season()] + G.seasonDay() + '日 · ' : ''}第 ${s.day} 天 · ${wk} · ${s.weather === 'rain' ? '雨' : '晴'}`;
     $('#hud-time').textContent = `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`;
     $('#hud-time').classList.toggle('late', t >= 1440);
     $('#hud-money').innerHTML = gold(s.money);
@@ -108,6 +108,7 @@ export const UI = {
     G.joyReset?.();
     openName = name; openArg = arg; ui.giftMode = false; ui.assignMsg = ''; ui.swap = null; ui.pick = null; ui.msg = ''; ui.tab = ui.tab || 'buy';
     if (name === 'talk') ui.talk = G.talkLine(arg);
+    if (name === 'mail') ui.mail = null;
     render(); $('#modal').hidden = false;
   },
   close() {
@@ -181,6 +182,7 @@ function render() {
         <h3>捕蟲與海釣</h3><ul class="tips"><li>拿捕蟲網對著前方的小蟲使用。跑太快靠近會把牠們嚇跑，按住 Shift 慢慢走</li><li>草地、農田、森林、礦區、海灘各有不同的蟲，雨天和夜晚還有限定種類</li><li>在南邊海岸或棧橋拋竿可以釣到海洋生物；池塘只有岩殼蟹、反殼龜這類淡水生物，海嗣都在海裡</li></ul>
         <h3>生息演算設施</h3><ul class="tips"><li><b>獸欄</b>：用捕獵籠（放在森林／草原／沙灘／礦區過夜）抓到狩獵物，對著獸欄使用放進去。每天摸摸、餵馴獸口糧，會產出圓圓肉片、帶骨腿肉、蟹鉗、羽獸蛋等食材</li><li><b>蟹蟹抽水泵</b>放在水邊每天採 3 份清水；<b>冶鑄台</b>用清水＋鐵礦石／石材／木材隔夜熔成粗製赤金；種植箱、全自動站每天自動產出。設施頭上浮著圖示就是可以收取了</li><li><b>礦脈分佈圖</b>：巨大岩石、奇異礦脈、澄亮礦脈要先向艾雅法拉買分佈圖才能開採</li></ul>
         <h3>挖寶、委託與節慶</h3><ul class="tips"><li>每天地圖上會埋 3 個<b>埋沒金屬箱</b>，走近時地面會出現裂痕，用鋤頭挖開；熒光棒標出附近 10 格、尋寶儀標出全部</li><li>委託板的<b>補給委託</b>可以分次交東西，交齊一組換設施或遺物；遺物會永久生效（終端的「遺物」分頁）</li><li>每個<b>週日</b> 9:00～16:00 輪流舉辦<b>環廊源石蟲慶典</b>（到廣場噴泉西側登記源石蟲）和<b>海岸釣魚大會</b>（大會時間釣魚自動計分）</li></ul>
+        <h3>季節與每天的小驚喜</h3><ul class="tips"><li><b>季節</b>（星露谷）：春夏秋冬各 28 天，景色會跟著變。每種作物有當季，非當季種植長得慢一倍；換季時後勤部會寄信說明</li><li><b>每日目標</b>（動森里程任務）：終端「今日」分頁有 3 個小目標，達成拿龍門幣，全部完成再送駄獸盲盒</li><li><b>今日運勢</b>（星露谷占卜）：運氣好時搖樹、金錢石、漂流瓶都更大方</li><li><b>搖樹</b>（動森）：面向樹按互動，每棵樹每天一次，可能掉樹枝、錢袋、羽獸蛋甚至家具</li><li><b>金錢石</b>（動森）：每天有一顆石頭用十字鎬敲會掉龍門幣，最多 8 下</li><li><b>漂流瓶</b>（動森）：海邊偶爾漂來瓶子，裡面有紙條、料理做法或小禮物</li><li><b>流星</b>（動森）：晴朗的夜晚可能有流星雨，看到流星時按互動許願，隔天海灘會出現晶瑩碎片</li><li><b>信箱</b>（兩者）：宿舍旁的信箱，旗子立起來就是有新信；信賴高的幹員會寄信和小禮物</li></ul>
         <h3>家具與休息</h3><ul class="tips"><li>雜貨店、可頌的型錄、夕的畫攤都能買家具，擺在任何空地；舒適度越高，理智上限越高</li><li>坐在廣場或自己擺的長椅上，理智會慢慢回復；戶外烤爐可以直接製作料理</li></ul>
         <h3>技能與圖鑑</h3><ul class="tips"><li>農耕、採礦、採集、釣魚各有等級，升級會提高產量並讓理智上限 +2</li><li>取得新物品會登錄圖鑑，收集達 ${G.DEX_REWARDS.map(r => r.n).join('／')} 種有獎勵</li></ul>`, 'narrow');
       break;
@@ -190,7 +192,7 @@ function render() {
       break;
     case 'inv': {
       const tab = ui.invTab || 'bag';
-      const tabs = `<nav class="tabs">${[['bag', '口袋'], ['skill', '技能'], ['dex', '圖鑑'], ['relic', '遺物'], ['base', '基建派駐']].map(([k, n]) => `<button class="${tab === k ? 'on' : ''}" data-act="invtab" data-t="${k}">${n}</button>`).join('')}</nav>`;
+      const tabs = `<nav class="tabs">${[['bag', '口袋'], ['skill', '技能'], ['dex', '圖鑑'], ['today', '今日'], ['relic', '遺物'], ['base', '基建派駐']].map(([k, n]) => `<button class="${tab === k ? 'on' : ''}" data-act="invtab" data-t="${k}">${n}</button>`).join('')}</nav>`;
       let b = '';
       if (tab === 'bag') {
         const sl = ui.pick != null ? s.inv[ui.pick] : G.selected();
@@ -214,8 +216,14 @@ function render() {
         b = `<h3>已收集 ${n}／${ids.length} 種</h3><div class="miles">${G.DEX_REWARDS.map(r => `<span class="${s.dexGot.includes(r.n) ? 'ok' : n >= r.n ? '' : 'no'}">${r.n} 種：${esc(r.text)}${s.dexGot.includes(r.n) ? ' ✓' : ''}</span>`).join('')}</div>
         <div class="grid dex">${ids.map(id => { const it = G.ITEMS[id], seen = s.seen[id]; return `<button class="slot ${seen ? '' : 'unk'}" data-act="dexinfo" data-id="${id}" title="${seen ? esc(it.name) : '？？？'}">${icon(id)}</button>`; }).join('')}</div>
         <div class="detail">${ui.dex && s.seen[ui.dex] ? `${icon(ui.dex)}<div><b>${esc(G.ITEMS[ui.dex].name)}</b> <span class="muted">第 ${s.seen[ui.dex]} 天首次取得</span><p>${esc(G.ITEMS[ui.dex].desc || '')}</p></div>` : '<p class="muted">收成、採礦、採集、釣魚、製造取得的物品都會登錄進圖鑑。點已登錄的物品看說明。</p>'}</div>`;
-      } else if (tab === 'relic') {
-        const all = Object.keys(G.ITEMS).filter(id => G.ITEMS[id].type === 'relic' || G.ITEMS[id].type === 'permit');
+      } else if (tab === 'today') {
+        const [lt, ld] = G.luckText(), T = s.tasks;
+        b = `<div class="li"><div class="grow"><b>${G.SEASONS[G.season()]}季・第 ${G.seasonDay()} 天</b> <span class="muted">一季 28 天</span><small class="muted">當季作物：${Object.values(G.CROPS).filter(c => c.seasons?.includes(G.season())).map(c => esc(c.name)).join('、')}（非當季也能種，但長得慢一倍）</small></div></div>
+        <div class="li"><div class="grow"><b>今日運勢：${lt}</b><small class="muted">${esc(ld)}</small></div></div>
+        <h3>每日目標 ${T ? T.list.filter(t => t.got >= t.n).length : 0}/3 <span class="muted">全部達成可得 ${esc(G.ITEMS.box.name)}</span></h3>
+        <div class="list">${(T?.list || []).map(t => `<div class="li ${t.got >= t.n ? 'dim' : ''}"><div class="grow"><b>${esc(t.text)}</b> <span class="muted">${t.got}/${t.n}・獎勵 ${t.r} 龍門幣</span><div class="xp"><i style="width:${t.got / t.n * 100}%"></i></div></div>${t.got >= t.n ? '<span class="tag">完成</span>' : ''}</div>`).join('')}</div>
+        <p class="muted">每天還有這些小驚喜：一顆敲了會掉龍門幣的「金錢石」、每棵樹每天可以搖一次、海邊偶爾漂來漂流瓶、晴朗的夜晚可能有流星（看到時按互動許願）、宿舍旁的信箱會收到幹員的信。</p>`;
+      } else if (tab === 'relic') {        const all = Object.keys(G.ITEMS).filter(id => G.ITEMS[id].type === 'relic' || G.ITEMS[id].type === 'permit');
         b = `<p class="muted">遺物與分佈圖拿到就會一直生效，不佔口袋。遺物可以從埋沒金屬箱、補給委託取得；分佈圖向艾雅法拉購買。</p><div class="list">${all.map(id => { const it = G.ITEMS[id], got = s.relics.includes(id); return `<div class="li ${got ? '' : 'dim'}">${got ? icon(id) : '<span class="ic unk"></span>'}<div class="grow"><b>${got ? esc(it.name) : '？？？'}</b> <span class="muted">${it.type === 'relic' ? '遺物' : '分佈圖'}</span><small class="muted">${got || it.type === 'permit' ? esc(it.desc) : '尚未取得'}</small></div>${got ? '<span class="tag">生效中</span>' : ''}</div>`; }).join('')}</div>`;
       } else {
         b = assignHtml(null);
@@ -263,8 +271,19 @@ function render() {
       h = panel('委託板', tabs + b, bt === 'bundle' ? 'wide' : 'narrow');
       break;
     }
-    case 'pen': {
-      const k = openArg, pid = s.placed[k], def = G.ITEMS[pid], pen = s.pens[k] || [], out = G.machOut(k);
+    case 'note': {
+      const n = openArg;
+      h = panel(esc(n.title), `<p class="letter">${esc(n.text).replace(/\n/g, '<br>')}</p>${n.extra ? `<div class="li out">${icon(n.extra.id)}<div class="grow">${esc(n.extra.text)}</div></div>` : ''}<div class="row"><button class="primary" data-act="close">收好</button></div>`, 'narrow');
+      break;
+    }
+    case 'mail': {
+      const list = s.mail || [], sel = ui.mail ?? (list.findIndex(m => !m.read) >= 0 ? list.findIndex(m => !m.read) : 0), m0 = list[sel];
+      if (m0 && !m0.read) G.readMail(sel);
+      h = panel('信箱', list.length ? `<div class="mailbox"><div class="list mails">${list.map((m, i) => `<button class="li ${i === sel ? 'sel' : ''} ${m.read || i === sel ? '' : 'unread'}" data-act="mailsel" data-i="${i}"><div class="grow"><b>${esc(m.from)}</b><small class="muted">第 ${m.day} 天${m.item && !m.got ? '・附有禮物' : ''}</small></div></button>`).join('')}</div>
+        <div class="letterbox">${m0 ? `<b>${esc(m0.from)} 的信</b><p class="letter">${esc(m0.text).replace(/\n/g, '<br>')}</p>${m0.item ? `<div class="li out">${icon(m0.item[0])}<div class="grow">${esc(G.ITEMS[m0.item[0]].name)} ×${m0.item[1]}</div>${m0.got ? '<span class="tag">已收下</span>' : `<button class="primary" data-act="mailtake" data-i="${sel}">收下</button>`}</div>` : ''}` : ''}</div></div>` : '<p class="muted">信箱是空的。和幹員的信賴變高後，他們偶爾會寄信來。</p>', 'wide');
+      break;
+    }
+    case 'pen': {      const k = openArg, pid = s.placed[k], def = G.ITEMS[pid], pen = s.pens[k] || [], out = G.machOut(k);
       const animals = s.inv.map((v, i) => [v, i]).filter(([v]) => v && G.ITEMS[v.id].type === 'animal');
       h = panel(esc(def.name), `<p class="muted">${esc(def.desc)} 每天摸摸牠們、餵馴獸口糧，好感越高越容易產出食材。</p>
         ${out ? `<div class="li out"><div class="grow"><b>今天的產物</b><div class="needs">${Object.entries(out).map(([id, n]) => `<span class="need ok">${icon(id, 'sm')}${esc(G.ITEMS[id].name)} ×${n}</span>`).join('')}</div></div><button class="primary" data-act="pencol">收取</button></div>` : ''}
@@ -386,6 +405,8 @@ function onModalClick(e) {
     case 'festreg': G.festRegister(i); break;
     case 'btab': ui.btab = b.dataset.t; break;
     case 'bgive': G.bundleGive(b.dataset.id, i); break;
+    case 'mailsel': ui.mail = i; break;
+    case 'mailtake': G.takeMail(i); break;
     case 'invtab': ui.invTab = b.dataset.t; ui.swap = null; break;
     case 'dexinfo': ui.dex = b.dataset.id; break;
     case 'collect': G.collectCraft(); break;

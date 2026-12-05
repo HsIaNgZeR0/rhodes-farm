@@ -292,3 +292,19 @@ button.need:disabled{cursor:default}
   .logo h1{font-size:30px}
   .corner button{padding:6px 10px}
 }
+
+/* 流星（動森）：畫面上方劃過的光 */
+.shooting-star { position: fixed; z-index: 5; width: 180px; height: 3px; pointer-events: none; border-radius: 3px;
+  background: linear-gradient(90deg, rgba(255,246,200,0), rgba(255,246,200,.9)); transform: rotate(18deg); transform-origin: right center;
+  box-shadow: 0 0 10px 2px rgba(255,240,180,.6); animation: shoot 1.6s ease-out forwards; }
+.shooting-star::after { content: ''; position: absolute; right: -3px; top: -3px; width: 9px; height: 9px; border-radius: 50%; background: #fffbe0; box-shadow: 0 0 14px 5px #fff3b0; }
+@keyframes shoot { 0% { opacity: 0; translate: 0 0; } 10% { opacity: 1; } 80% { opacity: 1; } 100% { opacity: 0; translate: 340px 110px; } }
+/* 信箱、紙條 */
+.letter { background: #f6f0e2; color: #3a3226; padding: 14px 16px; border-radius: 4px; line-height: 1.8; border-left: 4px solid #2ec4d6; white-space: normal; }
+.mailbox { display: grid; grid-template-columns: minmax(150px, 34%) 1fr; gap: 12px; }
+.mailbox .mails { max-height: 52vh; overflow: auto; }
+.mailbox .mails .li { width: 100%; text-align: left; cursor: pointer; }
+.mailbox .mails .li.sel { outline: 2px solid #2ec4d6; }
+.mailbox .mails .li.unread b::after { content: ' ●'; color: #e0474c; }
+.letterbox .letter { margin-top: 8px; }
+@media (max-width: 640px) { .mailbox { grid-template-columns: 1fr; } }
