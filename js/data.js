@@ -172,6 +172,25 @@ export const ITEMS = {
   an_crab2:   { name: '被獵獲的結晶岩殼蟹', type: 'animal', icon: 'sandbox_1_animal_6', sell: 360, desc: '被畜養時，有機率產出蟹鉗，殼上偶爾掉下晶瑩碎片。' },
   an_crab3:   { name: '被獵獲的「鉗鉗生風」', type: 'animal', icon: 'sandbox_1_animal_7', sell: 600, big: true, desc: '要住大型獸欄。被畜養時，有機率產出大量蟹鉗。' },
   an_bird:    { name: '被獵獲的熒羽獸', type: 'animal', icon: 'sandbox_1_animal_8', sell: 260, desc: '被畜養時，有機率產出羽獸蛋或羽獸翅肉。' },
+  // 第二批狩獵物（生息演算《沙洲遺聞》等；圖示取自 PRTS「生息演算 動物」官方圖）
+  an_fluff:   { name: '絨絨獸', type: 'animal', icon: 'sandbox_2_animal_10', sell: 320, desc: '毛茸茸的小獸。被畜養時，有機率產出毛線，偶爾掉下一整片皮毛。' },
+  an_spirit:  { name: '靈絨獸', type: 'animal', icon: 'sandbox_2_animal_12', sell: 680, big: true, desc: '要住大型獸欄。被畜養時，有機率產出較多毛線與皮毛。' },
+  an_peck:    { name: '啄奔羽獸', type: 'animal', icon: 'sandbox_2_animal_9', sell: 300, desc: '跑得飛快的羽獸。被畜養時，有機率產出羽獸蛋或鮮羽末。' },
+  an_herb:    { name: '被獵獲的香草翼獸', type: 'animal', icon: 'sandbox_1_animal_21', sell: 280, desc: '背上長著香草的翼獸。被畜養時，有機率產出香草莖葉。' },
+  an_sand:    { name: '被獵獲的遊砂獸', type: 'animal', icon: 'sandbox_1_animal_22', sell: 340, desc: '在沙地裡游動的野獸。被畜養時，有機率產出遊砂尾，偶爾掉下遊砂獸角質。' },
+  an_flower:  { name: '被獵獲的擬南獸', type: 'animal', icon: 'sandbox_1_animal_24', sell: 300, desc: '身上開著花的野獸。被畜養時，有機率產出擬南捲。' },
+  // 新產物與紡織材料（圖示：PRTS「生息演算 資源」官方圖）
+  fur:      { name: '皮毛', type: 'mat', icon: 'sandbox_2_fur', sell: 130, desc: '絨絨獸、靈絨獸的產物。兩張皮毛加清水可以鞣成防水革。' },
+  wool:     { name: '毛線', type: 'mat', icon: 'sandbox_2_wool', sell: 95, desc: '絨絨獸身上取下的毛線。' },
+  wings:    { name: '鮮羽末', type: 'mat', icon: 'sandbox_1_wings', sell: 70, desc: '啄奔羽獸換下的細羽。' },
+  shell:    { name: '遊砂獸角質', type: 'mat', icon: 'sandbox_1_shell', sell: 280, desc: '遊砂獸偶爾脫落的堅硬角質，很少見。' },
+  snake:    { name: '遊砂尾', type: 'meat', icon: 'sandbox_1_snake', sell: 110, desc: '遊砂獸的產物，可以入菜。' },
+  dragon:   { name: '香草莖葉', type: 'crop', icon: 'sandbox_1_dragon', sell: 90, desc: '香草翼獸背上長出的香草，香氣很重。' },
+  flower:   { name: '擬南捲', type: 'crop', icon: 'sandbox_1_flower', sell: 85, desc: '擬南獸身上的花捲，曬乾後像肉桂。' },
+  flax:     { name: '乾亞麻', type: 'crop', icon: 'sandbox_2_flax', sell: 50, desc: '收成後曬乾的亞麻，三份可以在製造站織成布匹。' },
+  fabric:   { name: '布匹', type: 'mat', icon: 'sandbox_2_fabric', sell: 210, desc: '用乾亞麻織成的布。' },
+  leather:  { name: '防水革', type: 'mat', icon: 'sandbox_2_leather', sell: 360, desc: '用皮毛和清水鞣成的皮革。' },
+  seed_flax: { name: '亞麻種子', type: 'seed', crop: 'flax', icon: 'sandbox_2_flax', price: 45, desc: '當季：春、夏。5 天成熟，之後每 3 天可再收成。' },
 
   // 漁獲（圖示：官方敵人圖鑑）
   fish_crab:  { name: '岩殼蟹', type: 'fish', icon: 'enemy_7006_xbcrab', sell: 60, desc: '背著石頭殼的螃蟹，池塘裡最常見。' },
@@ -251,7 +270,7 @@ export const QUALITY_BASE = ['rice', 'licorice', 'mushroom', 'pepper', ...Object
 const BASE_COL = { rice: 'e8c860', licorice: 'c8a070', mushroom: 'd8b088', pepper: 'e5552f' };
 for (const id of QUALITY_BASE) {
   const b = ITEMS[id], col = BASE_COL[id] || FRUITS[id].col, fruit = !!FRUITS[id];
-  for (const [q, tag, k] of [[1, '銀星', 1.25], [2, '金星', 1.5]]) ITEMS[`${id}_q${q}`] = { ...b, name: `${b.name}（${tag}）`, q, base: id, sell: Math.round(b.sell * k), desc: `${tag}品質的${b.name}，售價 ×${k}。料理與委託請用一般品質。` };
+  for (const [q, tag, k] of [[1, '銀星', 1.25], [2, '金星', 1.5]]) ITEMS[`${id}_q${q}`] = { ...b, name: `${b.name}（${tag}）`, q, base: id, sell: Math.round(b.sell * k), desc: `${tag}品質的${b.name}，售價 ×${k}。也能拿去做料理、交委託。` };
   ITEMS['drink_' + id] = { name: `${b.name}發酵飲`, type: 'artisan', icon: `svg:drink:${col}`, sell: Math.round(b.sell * 2.25), from: id, desc: `用發酵槽把${b.name}發酵 3 天做成的飲品。（自繪圖示）` };
   ITEMS['jam_' + id] = { name: fruit ? `${b.name}果醬` : `醃${b.name}`, type: 'artisan', icon: `svg:preserve:${col}`, sell: b.sell * 2 + 50, from: id, desc: `用保存罐把${b.name}放 2 天做成的${fruit ? '果醬' : '醃漬品'}。（自繪圖示）` };
 }
@@ -325,6 +344,7 @@ export const ENEMY_MODEL = {
   sea_diaman: ['enemy_1016_diaman', .8], sea_chest: ['enemy_7068_xbchst', 1.2],
   an_hopper: ['enemy_7036_xbdeerb', 1.05], an_hopper2: ['enemy_7036_xbdeerb_2', 1.45], an_moss: ['enemy_7037_xbbullb', 1.1], an_moss2: ['enemy_7037_xbbullb_2', 1.5],
   an_crab: ['enemy_7038_xbcrabb', 1], an_crab2: ['enemy_7038_xbcrabb_2', 1.1], an_crab3: ['enemy_7040_xbcrab2b', 1.5], an_bird: ['enemy_7042_xbmothb', 1],
+  an_fluff: ['enemy_7063_xbchpy', 1], an_spirit: ['enemy_7071_xbfiry', 1.35], an_peck: ['enemy_7064_xbostrch', 1.05], an_herb: ['enemy_7054_xbsmi', 1.05], an_sand: ['enemy_7057_xbrok', 1.05], an_flower: ['enemy_7051_xbcas', 1.05],
   fish_crab: ['enemy_7006_xbcrab', .8], fish_turtle: ['enemy_10133_pycrol', .8], sea_scorp: ['enemy_1178_dscorp', .9],
   fish_ray: ['enemy_2025_syufo', .8], fish_jelly: ['enemy_1150_dsjely', .9], fish_slide: ['enemy_1148_dssbr', .8],
   fish_bone: ['enemy_2021_syfish', .9], fish_box: ['enemy_2035_sybox', 1], fish_chest: ['enemy_10008_trbbox', 1],
@@ -392,6 +412,7 @@ export const CROPS = {
   licorice: { name: '魔甘草', item: 'licorice', days: 3, seasons: [0, 2, 3], fruit: 0xc8a070, leaf: 0x7cc66a, shape: 'root' },
   mush:     { name: '木屑菌', item: 'mushroom', days: 5, regrow: 3, seasons: [2, 3], fruit: 0xd8b088, leaf: 0x8a6a4a, shape: 'mush' },
   pepper:   { name: '野紅角', item: 'pepper', days: 6, regrow: 2, seasons: [1, 2], fruit: 0xe5552f, leaf: 0x4f9a4a, shape: 'bush' },
+  flax:     { name: '亞麻', item: 'flax', days: 5, regrow: 3, seasons: [0, 1], fruit: 0x7a9ae8, leaf: 0x8ab860, shape: 'grain' },
 };
 
 // 礦岩：hp＝需要敲幾下，drops＝[道具, 最少, 最多, 機率]，permit＝需要的分佈圖
@@ -434,6 +455,9 @@ export const RECIPES = [
   { out: 'm_lure', n: 1, need: [['ori2', 1], ['licorice', 2]] },
   { out: 'd_pot', n: 1, need: [['wood', 6], ['rock', 2]] },
   { out: 'd_bench', n: 1, need: [['wood', 10], ['iron', 2]] },
+  // 紡織（生息演算《沙洲遺聞》干亞麻加工台、皮毛加工台）
+  { out: 'fabric', n: 1, need: [['flax', 3]] },
+  { out: 'leather', n: 1, need: [['fur', 2], ['water', 2]] },
   // 第一梯隊：肥料與加工設施（星露谷）
   { out: 'fert_q', n: 2, need: [['ori', 2], ['licorice', 1]] },
   { out: 'fert_s', n: 2, need: [['ori2', 1], ['sugar', 1]] },
@@ -501,13 +525,19 @@ export const ANIMALS = {
   an_crab2:   { name: '結晶岩殼蟹', out: [['crab', 1]], p: .45, rare: ['shard', .15], body: 0x6a7a8a, belly: 0xb8c8d8, horn: 0x9ff0ff, shape: 'crab', s: .8 },
   an_crab3:   { name: '「鉗鉗生風」', out: [['crab', 3]], p: .5, body: 0xb05a3a, belly: 0xe8b090, horn: 0xd87a5a, shape: 'crab', s: 1.1 },
   an_bird:    { name: '熒羽獸', out: [['egg', 1], ['poultry', 1]], p: .5, body: 0x7ad0c8, belly: 0xe8f8f0, horn: 0xf4c430, shape: 'bird', s: .7 },
+  an_fluff:   { name: '絨絨獸', out: [['wool', 1]], p: .5, rare: ['fur', .2], body: 0xf2e6c8, belly: 0xfff8e8, horn: 0xe8d8b0, shape: 'hopper', s: .7 },
+  an_spirit:  { name: '靈絨獸', out: [['wool', 2], ['fur', 1]], p: .5, rare: ['shard', .05], body: 0xe8d2a0, belly: 0xfff4dc, horn: 0xf0e0b8, shape: 'hopper', s: 1.05 },
+  an_peck:    { name: '啄奔羽獸', out: [['egg', 1], ['wings', 1]], p: .5, body: 0x3a3a40, belly: 0xe8e8e8, horn: 0xd8402a, shape: 'bird', s: .8 },
+  an_herb:    { name: '香草翼獸', out: [['dragon', 1]], p: .45, body: 0x3a4a30, belly: 0x9ad050, horn: 0xc8f080, shape: 'bird', s: .85 },
+  an_sand:    { name: '遊砂獸', out: [['snake', 1]], p: .45, rare: ['shell', .2], body: 0x8a7a50, belly: 0xd8c890, horn: 0x5a4a30, shape: 'moss', s: .85 },
+  an_flower:  { name: '擬南獸', out: [['flower', 1]], p: .45, body: 0x4a8a50, belly: 0xa8d890, horn: 0xf4f4f4, shape: 'moss', s: .85 },
 };
 // 捕獵籠：地區 → [[狩獵物, 權重]]
 export const TRAP_TABLE = {
-  forest: [['an_hopper', 30], ['an_moss', 25], ['an_bird', 18], ['an_hopper2', 6], ['an_moss2', 4]],
-  grass: [['an_hopper', 30], ['an_bird', 12], ['an_hopper2', 3]],
+  forest: [['an_hopper', 30], ['an_moss', 25], ['an_bird', 18], ['an_herb', 12], ['an_fluff', 10], ['an_hopper2', 6], ['an_moss2', 4], ['an_spirit', 3]],
+  grass: [['an_hopper', 30], ['an_bird', 12], ['an_flower', 12], ['an_peck', 10], ['an_fluff', 6], ['an_hopper2', 3]],
   beach: [['an_crab', 30], ['an_crab2', 10], ['an_crab3', 3]],
-  sand: [['an_crab', 15], ['an_crab2', 10], ['an_moss', 8]],
+  sand: [['an_crab', 15], ['an_crab2', 10], ['an_sand', 12], ['an_moss', 8]],
 };
 
 export const PLAYABLE = ['amiya'];
@@ -583,7 +613,7 @@ const M = (o) => ({ zone: [o.m.stall[0], o.m.stall[1] + (o.m.face === 'n' ? -1 :
 export const MERCHANTS = [
   M({ id: 'perfumer', char: 'char_181_flower', name: '調香師', gifts: { 50: ['d_foliage', 1], 100: ['ap_tea', 1] },
     m: { title: '調香師的花圃', kind: 'shop', color: 0xf27cc8, days: [0, 1, 3, 4, 5, 6], open: 420, close: 1140, stall: [50, 3], face: 's',
-      sells: ['seed_mush', 'seed_pepper', 'd_foliage', 'd_flowerbed', 's_pot'], buys: { types: ['crop'], mult: 1.25 } },
+      sells: ['seed_mush', 'seed_pepper', 'seed_flax', 'd_foliage', 'd_flowerbed', 's_pot'], buys: { types: ['crop'], mult: 1.25 } },
     love: ['horn', 'licorice'], like: ['mushroom', 'egg', 'pepper'], dislike: ['ori', 'junk'],
     lines: ['歡迎來到我的花圃，{p}。今天的花香是薰衣草調喔。', '魔甘草原本只長在灌木叢裡，我花了好久才讓它在田裡也長得好。', '觀賞植物是我培育的室外品種，放在家門口很好看。', '週三我會去採集香料，花圃休息一天。', '你身上的泥土味，我很喜歡。'],
     close: ['{p}，要不要試試我新調的香水？我把你田裡的花香也加進去了。', '有你在，羅德島的花才開得這麼好。'],
@@ -654,7 +684,7 @@ export const CATALOG = ['d_pylon', 'd_bbq', 'd_fountain', 'd_lamp', 'd_flowerbed
 export const PAINTINGS = ['d_paint_scroll', 'd_paint_poem', 'd_paint_photo', 'd_paint_draft', 'inker'];
 export const BLACK = [['box', 1], ['box', 1], ['m_trap2', .8], ['finder', .8], ['horn', .9], ['supermeat', .9], ['shard', 1.1], ['sprinkler2', .75], ['d_trophy', .7], ['d_vending', .7], ['f_feast', .8], ['m_lure', .7], ['mn2', 1]];
 // 拜松的收購清單池
-export const WANTED = ['rice', 'licorice', 'mushroom', 'pepper', 'egg', 'venison', 'beef', 'crab', 'poultry', 'wood', 'rock', 'iron', 'ori2', 'gold', 'water', 'sugar2', 'f_ration', 'f_hunter', 'f_wrap', 'fish_crab', 'fish_jelly', 'sea_hond', 'bug_jaw', 'bug_acid', 'bug_shell'];
+export const WANTED = ['rice', 'licorice', 'mushroom', 'pepper', 'egg', 'venison', 'beef', 'crab', 'poultry', 'wood', 'rock', 'iron', 'ori2', 'gold', 'water', 'sugar2', 'f_ration', 'f_hunter', 'f_wrap', 'fish_crab', 'fish_jelly', 'sea_hond', 'bug_jaw', 'bug_acid', 'bug_shell', 'flax', 'fabric', 'wool', 'fur', 'leather', 'dragon', 'flower', 'snake'];
 NPCS.push(...MERCHANTS);
 
 // 節慶：週日輪流舉辦（第幾週的週日 % 2）
