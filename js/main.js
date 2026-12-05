@@ -15,6 +15,7 @@ import { installFood } from './food-systems.js';
 import { TOWN } from './town-data.js';
 import { installFrontier } from './frontier-systems.js';
 import { installTown } from './town-systems.js';
+import { installFurniture } from './furniture-systems.js';
 
 const SAVE_KEY = 'rhodesFarm.save.v1';
 const MIN_PER_SEC = 10 / 14;         // 遊戲分鐘／現實秒；完整一天約 28 分鐘
@@ -918,7 +919,7 @@ function harvest(x, z) {
 
 // ───────── 互動 ─────────
 function interactables() {
-  const list = [...G.visitorInteractions(),...G.expeditionInteractions(),...G.townInteractions(),...G.frontierInteractions()];
+  const list = [...G.visitorInteractions(),...G.expeditionInteractions(),...G.townInteractions(),...G.frontierInteractions(),...G.furniInteractions()];
   for (const a of G.npcs) if (a.chibi.group.visible) list.push({ x: a.x, z: a.z, label: `與 ${a.def.name} 交談`, run: () => UI.open('talk', a), npc: a });
   for (const b of BUILDINGS) list.push({ x: b.door[0], z: b.door[1], label: b.prompt, run: () => UI.open(b.id) });
   list.push({ x: SPOTS.bin.x + .5, z: SPOTS.bin.z + 1, label: SPOTS.bin.prompt, run: () => UI.open('bin') });
@@ -2067,5 +2068,6 @@ installVisitors(G,UI,{scene,camera,map,walkable});
 installExpeditions(G,UI,{scene,camera,act});
 installTown(G,UI,{scene,camera,map,walkable});
 installFrontier(G,UI,{scene,camera,act});
+installFurniture(G,UI,{scene,iconTex,sitAt});
 UI.init(G);
 requestAnimationFrame(frame);

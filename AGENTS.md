@@ -94,3 +94,7 @@
 - `s.frontier` 預設 `{greenhouse:false,timber:{},spaDay:0}`，在 `G.start` 補上。溫室 24 格使用既有 `s.soil`，全年正常生長、不吃雨水；可放灑水器，種植床不能種果樹。不要改動未接入的 settlement 草稿。
 - 傳送僅限地圖上的廣場標記，點擊先開 `plazatravel` 確認。已移除所有返回按鈕、實體傳送告示牌、宿舍傳送與郊外傳送；巡訪補給箱保留每週登錄。不要重加其他傳送入口。
 - 時間流速 `10/14` 遊戲分鐘／秒，一天約 28 分鐘。新存檔基礎理智 175；舊存檔 `relaxedPace` 一次補上 50 點上限與當前理智，保留升級，不要重複補值。
+
+## 官方家具系列（2026-12-06，Claude）
+- `js/furniture-data.js`（自動產生）登錄 200 件 `fx_*` 家具，18 個官方宿舍主題；模型 `assets/furni/fx_*/model.obj`（已依 prefab 變換合併），同系列貼圖共用 `assets/furni/_tex/`。圖示 `assets/item/fx/`：29 張 PRTS 官方圖，其餘由官方模型渲染。
+- 互動在 `furniture-systems.js`：`furni.act` = sit／bed／table（擺料理，`s.furniFood`）／cook（開製造）；其餘純擺設。型錄在雜貨店「家具型錄」分頁（`furniture-panels.js`）。

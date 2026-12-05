@@ -1010,7 +1010,7 @@ export function makeRock(o) {
 
 // 官方宿舍家具：遊戲資源包拆出的 3D 網格（OBJ）＋貼圖，放在 assets/furni/<道具 id>/
 // 來源：lizhiqi233-rgb/Arknights-CN-Unpacker（官方 building/diy/prefabs/furnitures 資源包）
-const furniCache = new Map(), texLoader = new THREE.TextureLoader();
+const furniCache = new Map(), furniMats = new Map(), texLoader = new THREE.TextureLoader();
 function parseObj(text, maxGroups = Infinity) {
   const v = [], vt = [], vn = [], pos = [], uv = [], nor = [];
   let groups = 0;
@@ -1040,8 +1040,10 @@ function parseObj(text, maxGroups = Infinity) {
 function loadFurni(id) {
   if (furniCache.has(id)) return furniCache.get(id);
   const it = ITEMS[id], base = `assets/furni/${id}/`;
-  const tex = texLoader.load(base + it.model.tex); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
-  const mat = new THREE.MeshToonMaterial({ map: tex, gradientMap, side: THREE.DoubleSide, alphaTest: .4 });
+  // 同系列家具共用一張貼圖與材質（assets/furni/_tex/）
+  const url = new URL(base + it.model.tex, location.href).href;
+  let mat = furniMats.get(url);
+  if (!mat) { const tex = texLoader.load(url); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4; mat = new THREE.MeshToonMaterial({ map: tex, gradientMap, side: THREE.DoubleSide, alphaTest: .4 }); furniMats.set(url, mat); }
   const p = fetch(base + 'model.obj').then(r => r.text()).then(t => {
     const g = parseObj(t, it.model.groups), b = g.boundingBox, w = Math.max(b.max.x - b.min.x, b.max.z - b.min.z) || 1, s = it.model.size / w;
     g.translate(-(b.min.x + b.max.x) / 2, -b.min.y, -(b.min.z + b.max.z) / 2); g.scale(s, s, s);
@@ -1052,7 +1054,7 @@ function loadFurni(id) {
 function makeFurniModel(id, x, z) {
   const g = new THREE.Group(), rec = loadFurni(id);
   rec.geo.then(geo => { const m = new THREE.Mesh(geo, rec.mat); m.castShadow = true; m.receiveShadow = true; m.rotation.y = ITEMS[id].model.rot || 0; g.add(m); });
-  g.position.set(x + .5, 0, z + .5);
+  g.position.set(x + .5, .03, z + .5); // 稍微抬高，地毯類薄模型才不會和地面互相閃爍
   return g;
 }
 // 可放置物：灌溉裝置、家具、生息演算設施。glow＝夜間發光材質（交給主程式調亮度）

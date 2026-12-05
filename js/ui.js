@@ -5,6 +5,7 @@ import { expeditionPanel,expeditionLegend } from './expedition-panels.js';
 import { foodPanel,foodButton,foodInline } from './food-panels.js';
 import { frontierPanel,frontierLegend } from './frontier-panels.js';
 import { homePanel } from './town-panels.js';
+import { furniCatalogHtml } from './furniture-panels.js';
 import { hasCreature, creatureIdForIcon } from './creatures.js';
 let G;
 const $ = s => document.querySelector(s);
@@ -452,13 +453,15 @@ function render() {
       }), { only: '可製造' })}`, 'wide');
       break;
     case 'shop': {
-      if (ui.tab !== 'sell' && ui.tab !== 'future') ui.tab = 'buy';
-      const tabs = `<nav class="tabs">${[['buy', '購買'], ['sell', '出售'], ['future', '期貨']].map(([k, n]) => `<button class="${ui.tab === k ? 'on' : ''}" data-act="tab" data-t="${k}">${n}</button>`).join('')}<span class="grow"></span>${gold(s.money)}</nav>`;
+      if (ui.tab !== 'sell' && ui.tab !== 'future' && ui.tab !== 'furni') ui.tab = 'buy';
+      const tabs = `<nav class="tabs">${[['buy', '購買'], ['furni', '家具型錄'], ['sell', '出售'], ['future', '期貨']].map(([k, n]) => `<button class="${ui.tab === k ? 'on' : ''}" data-act="tab" data-t="${k}">${n}</button>`).join('')}<span class="grow"></span>${gold(s.money)}</nav>`;
       let b = '';
       if (ui.tab === 'buy') {
         const list = [...G.SHOP.map(e => buyEntry('shop', e.id, G.priceOf(e.id), 'buy', s.day < e.unlock ? { lock: `第 ${e.unlock} 天`, lockText: `第 ${e.unlock} 天開始販售。` } : {})),
           ...G.FURNITURE.filter(id => !G.SHOP.some(e => e.id === id)).map(id => buyEntry('shop', id, G.priceOf(id), 'buy'))];
         b = storeHtml('shop', list, { only: '買得起' }) + `<p class="muted">家具擺在空地上可以提高舒適度（目前 ${G.comfort()}），用十字鎬收回。工具升級請到市集「年的鍛造鋪」，更多種子在「調香師的花圃」。</p>`;
+      } else if (ui.tab === 'furni') {
+        b = furniCatalogHtml(G, ui, { buyEntry, storeHtml, esc });
       } else if (ui.tab === 'future') {
         // 動森大頭菜：週日上午買進，週一～週六看行情賣出
         const t = G.turnipSync(), slot = G.turnipSlot(), now = G.turnipPrice(), have = G.count('ori_future');
@@ -677,6 +680,7 @@ function onModalClick(e) {
     case 'heal': ui.clinicMsg = G.clinic(); break;
     case 'craft': if (G.craft(G.RECIPES[i])) UI.toast(G.ITEMS[G.RECIPES[i].out].icon, `製造了 ${G.ITEMS[G.RECIPES[i].out].name}`); break;
     case 'tab': ui.tab = b.dataset.t; break;
+    case 'fxset': ui.fxset = b.dataset.id; if (ui.store?.fx) ui.store.fx.sel = null; break;
     case 'mtab': ui.mtab = b.dataset.t; ui.msg = ''; break;
     case 'tomerchant': { const a = openArg; UI.close(); ui.mtab = 'buy'; UI.open('merchant', a); return; }
     case 'mbuy': G.buy(b.dataset.id, +b.dataset.n, +b.dataset.p); break;
