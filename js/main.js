@@ -299,8 +299,8 @@ async function spawnActors() {
   if(player.chibi){scene.remove(player.chibi.group);player.chibi.dispose();}
   for(const a of G.npcs){scene.remove(a.chibi.group);a.chibi.dispose();}
   atlas?.dispose();playerAtlas?.dispose();
-  atlas = G.atlas = new ChibiAtlas({ size: 640, cell: 128, fps:12 });
-  playerAtlas = G.playerAtlas = new ChibiAtlas({size:128,cell:128,fps:24});
+  atlas = G.atlas = new ChibiAtlas({ size: 960, cell: 192, fps:12 });
+  playerAtlas = G.playerAtlas = new ChibiAtlas({size:256,cell:256,fps:24});
   const me = NPCS.find(n => n.id === S().char);
   player.chibi = await playerAtlas.create(me.char);
   scene.add(player.chibi.group);

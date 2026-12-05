@@ -34,7 +34,7 @@ export class ChibiAtlas {
     // 原圖已有線稿與明暗；保留少量底光，再接收場景光和建築陰影。
     this.material = new THREE.MeshLambertMaterial({ map: this.texture, color: 0xbfc3c8,
       emissive: 0xffffff, emissiveMap: this.texture, emissiveIntensity: .12,
-      alphaTest: .18, side: THREE.DoubleSide, fog: true });
+      alphaTest: .18, alphaToCoverage: true, side: THREE.DoubleSide, fog: true });
     this.material.onBeforeCompile = shader => {
       // 看板會轉向鏡頭，受光法線固定朝上，避免旋轉視角就突然變黑或變亮。
       shader.vertexShader = shader.vertexShader.replace('#include <defaultnormal_vertex>',
