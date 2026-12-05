@@ -199,7 +199,15 @@ export function buildScene(scene, map) {
   for (const im of [fPost, fRail]) { im.castShadow = true; root.add(im); }
 
   // 建築
-  for (const b of BUILDINGS) root.add(makeBuilding(b));
+  const buildings = [];
+  for (const b of BUILDINGS) {
+    const g = makeBuilding(b);
+    // 每棟建築用自己的材質，被淡化時不影響其他建築
+    g.traverse(m => { if (m.isMesh) { m.material = m.material.clone(); m.userData.op = m.material.opacity; } });
+    g.userData.box = new THREE.Box3().setFromObject(g);
+    g.userData.fade = 1;
+    root.add(g); buildings.push(g);
+  }
   root.add(makeBin(SPOTS.bin.x, SPOTS.bin.z));
   root.add(makeBoard(SPOTS.board.x, SPOTS.board.z));
   root.add(makeFountain(37.5, 14.5));
@@ -216,7 +224,7 @@ export function buildScene(scene, map) {
   }
 
   return {
-    root, ground, soil, water, lampLights,
+    root, ground, soil, water, lampLights, buildings, trees,
     hideTree: o => treeMatrix(o, false), showTree: o => treeMatrix(o, true), shakeTree: (o, s) => treeMatrix(o, true, s),
     setSoil(list) {
       const c = new THREE.Color();

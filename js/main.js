@@ -22,8 +22,10 @@ const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x9fd8f0);
 scene.fog = new THREE.Fog(0x9fd8f0, 40, 150);
 const camera = new THREE.PerspectiveCamera(32, 1, .5, 400);
-const CAM_OFF = new THREE.Vector3(0, 13.5, 14);
-let camZoom = 1;
+// 自由視角：yaw＝水平旋轉（0＝從南方看）、pitch＝俯角、dist＝距離
+const cam = { yaw: 0, pitch: .77, dist: 19.5, tYaw: 0, tPitch: .77, tDist: 19.5 };
+const CAM_LIMIT = { pMin: .28, pMax: 1.35, dMin: 7, dMax: 30 };
+const screenSign = (dx, dz) => Math.sign(dx * Math.cos(cam.yaw) - dz * Math.sin(cam.yaw)) || 1;
 const hemi = new THREE.HemisphereLight(0xdff4ff, 0x6f8a52, 1.1); scene.add(hemi);
 const sun = new THREE.DirectionalLight(0xfff3dd, 2.2);
 sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
@@ -106,7 +108,7 @@ function refreshObjects() {
     if (o.type === 'fence') continue;
     const k = key(o.x, o.z), gone = s.removed[k] != null;
     o.removed = gone;
-    if (o.type === 'tree') { gone ? world.hideTree(o) : world.showTree(o); o.hp = 3; }
+    if (o.type === 'tree') { gone ? world.hideTree(o) : world.showTree(o); o.hp = 3; o.faded = false; }
     if (o.type === 'rock') {
       o.hp = ROCKS[o.kind].hp;
       let m = rockMeshes.get(k);
@@ -204,14 +206,14 @@ function updateNpcs(dt) {
     const here = npcPresent(a);
     a.chibi.show(here);
     if (!here) { continue; }
-    if (a.talking) { a.chibi.setAnim('Relax'); a.chibi.face(player.x > a.x ? 1 : -1); }
+    if (a.talking) { a.chibi.setAnim('Relax'); a.chibi.face(screenSign(player.x - a.x, player.z - a.z)); }
     else if (a.mode === 'walk') {
       const dx = a.tx - a.x, dz = a.tz - a.z, d = Math.hypot(dx, dz);
       if (d < .08) { a.mode = 'idle'; a.timer = 2 + Math.random() * 5; }
       else {
         const sp = 1.5 * dt, nx = a.x + dx / d * Math.min(sp, d), nz = a.z + dz / d * Math.min(sp, d);
         if (walkable(nx, nz, .2)) { a.x = nx; a.z = nz; } else { a.mode = 'idle'; a.timer = 1.5; }
-        a.chibi.setAnim('Move'); if (Math.abs(dx) > .05) a.chibi.face(dx > 0 ? 1 : -1);
+        a.chibi.setAnim('Move'); a.chibi.face(screenSign(dx, dz));
       }
     } else {
       a.timer -= dt;
@@ -246,26 +248,59 @@ addEventListener('keydown', e => {
   else if (k === 'escape') UI.open('menu');
   else if (/^[0-9]$/.test(k)) { S().sel = (Number(k) + 9) % 10; UI.hotbar(); }
   else if (k === 'q') { S().sel = (S().sel + 1) % 10; UI.hotbar(); }
-  else if (k === '-' || k === 'z') camZoom = Math.min(1.5, camZoom + .1);
-  else if (k === '=' || k === 'x') camZoom = Math.max(.6, camZoom - .1);
+  else if (k === 'z') cam.tYaw += Math.PI / 4;
+  else if (k === 'c') cam.tYaw -= Math.PI / 4;
+  else if (k === 'x') { cam.tYaw = Math.round(cam.tYaw / (Math.PI * 2)) * Math.PI * 2; cam.tPitch = .77; cam.tDist = 19.5; }
+  else if (k === '-') cam.tDist = Math.min(CAM_LIMIT.dMax, cam.tDist + 2);
+  else if (k === '=' || k === '+') cam.tDist = Math.max(CAM_LIMIT.dMin, cam.tDist - 2);
 });
 addEventListener('keyup', e => keys.delete(e.key.toLowerCase()));
 addEventListener('blur', () => keys.clear());
 const ray = new THREE.Raycaster(), plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), ndc = new THREE.Vector2(), hit = new THREE.Vector3();
+// 拖曳轉動鏡頭；沒拖動的點擊才算使用工具／互動。觸控：單指拖曳轉向、雙指縮放。
+const ptrs = new Map();
+let pinch0 = 0, dist0 = 0;
+canvas.addEventListener('pointerdown', e => {
+  if (G.paused || UI.isOpen()) return;
+  canvas.setPointerCapture(e.pointerId);
+  ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, moved: 0, btn: e.button, type: e.pointerType });
+  if (ptrs.size === 2) { const [a, b] = [...ptrs.values()]; pinch0 = Math.hypot(a.x - b.x, a.y - b.y); dist0 = cam.tDist; }
+});
 canvas.addEventListener('pointermove', e => {
   pointerMouse = e.pointerType === 'mouse';
+  const p = ptrs.get(e.pointerId);
+  if (p) {
+    const dx = e.clientX - p.x, dy = e.clientY - p.y;
+    p.x = e.clientX; p.y = e.clientY; p.moved = Math.max(p.moved, Math.hypot(p.x - p.sx, p.y - p.sy));
+    if (ptrs.size === 2) {
+      const [a, b] = [...ptrs.values()], d = Math.hypot(a.x - b.x, a.y - b.y);
+      if (pinch0 > 0) cam.tDist = Math.max(CAM_LIMIT.dMin, Math.min(CAM_LIMIT.dMax, dist0 * pinch0 / d));
+    } else if (p.moved > 6) {
+      cam.tYaw -= dx * .008;
+      cam.tPitch = Math.max(CAM_LIMIT.pMin, Math.min(CAM_LIMIT.pMax, cam.tPitch + dy * .005));
+    }
+  }
   if (!pointerMouse) return;
   ndc.set(e.clientX / innerWidth * 2 - 1, -(e.clientY / innerHeight) * 2 + 1);
   ray.setFromCamera(ndc, camera);
   hoverTile = ray.ray.intersectPlane(plane, hit) ? [Math.floor(hit.x), Math.floor(hit.z)] : null;
 });
+const ptrEnd = e => {
+  const p = ptrs.get(e.pointerId); if (!p) return;
+  ptrs.delete(e.pointerId); if (ptrs.size < 2) pinch0 = 0;
+  if (e.type !== 'pointerup' || p.moved > 6 || p.type !== 'mouse' || G.paused || UI.isOpen()) return;
+  if (p.btn === 0) useTool(); else if (p.btn === 2) interact();
+};
+canvas.addEventListener('pointerup', ptrEnd);
+canvas.addEventListener('pointercancel', ptrEnd);
 canvas.addEventListener('pointerleave', () => { hoverTile = null; });
-canvas.addEventListener('pointerdown', e => {
-  if (G.paused || UI.isOpen() || e.pointerType !== 'mouse') return;
-  if (e.button === 0) useTool(); else if (e.button === 2) interact();
-});
 canvas.addEventListener('contextmenu', e => e.preventDefault());
-canvas.addEventListener('wheel', e => { if (G.paused || UI.isOpen()) return; S().sel = (S().sel + (e.deltaY > 0 ? 1 : 9)) % 10; UI.hotbar(); }, { passive: true });
+canvas.addEventListener('wheel', e => {
+  if (G.paused || UI.isOpen()) return;
+  if (e.shiftKey) { S().sel = (S().sel + (e.deltaY > 0 ? 1 : 9)) % 10; UI.hotbar(); return; }
+  cam.tDist = Math.max(CAM_LIMIT.dMin, Math.min(CAM_LIMIT.dMax, cam.tDist * (e.deltaY > 0 ? 1.1 : .9)));
+}, { passive: true });
+G.cam = cam; G.world = world;
 G.joy = joy; G.useTool = () => useTool(); G.interact = () => interact();
 
 // ───────── 目標格 ─────────
@@ -286,7 +321,7 @@ function act(anim = 'Interact') {
 function faceTo(x, z) {
   const dx = x + .5 - player.x, dz = z + .5 - player.z;
   if (Math.abs(dx) > Math.abs(dz)) { player.fx = Math.sign(dx); player.fz = 0; } else { player.fx = 0; player.fz = Math.sign(dz); }
-  if (dx) player.chibi.face(dx > 0 ? 1 : -1);
+  player.chibi.face(screenSign(dx, dz));
 }
 function lineTiles(x, z, n) {
   const out = [[x, z]];
@@ -365,7 +400,7 @@ function useTool() {
   }
   UI.hud(true);
 }
-function shakeTree(o) { let t = 0; const iv = setInterval(() => { t++; world.shakeTree(o, Math.sin(t * 2) * .06 * (6 - t) / 6); if (t >= 6) { clearInterval(iv); if (!o.removed) world.showTree(o); } }, 30); }
+function shakeTree(o) { let t = 0; const iv = setInterval(() => { t++; world.shakeTree(o, Math.sin(t * 2) * .06 * (6 - t) / 6); if (t >= 6) { clearInterval(iv); if (!o.removed && !o.faded) world.showTree(o); } }, 30); }
 function nearWater(x, z) {
   if (tileAt(x, z) === T.WATER) return true;
   if (x >= 36 && x <= 38 && z >= 13 && z <= 15) return true; // 噴泉
@@ -405,7 +440,7 @@ function interact() {
   const [x, z] = targetTile();
   if (harvest(x, z)) return;
   const n = nearest();
-  if (n) { if (n.npc) { n.npc.talking = true; player.chibi.face(n.npc.x > player.x ? 1 : -1); } n.run(); }
+  if (n) { if (n.npc) { n.npc.talking = true; player.chibi.face(screenSign(n.npc.x - player.x, n.npc.z - player.z)); } n.run(); }
 }
 G.endTalk = () => { for (const a of G.npcs) a.talking = false; };
 
@@ -591,6 +626,9 @@ function updatePlayer(dt) {
   if (keys.has('a') || keys.has('arrowleft')) mx -= 1;
   if (keys.has('d') || keys.has('arrowright')) mx += 1;
   mx += joy.x; mz += joy.z;
+  // 輸入是「螢幕方向」，依鏡頭水平角轉成世界方向
+  const cy = Math.cos(cam.yaw), sy = Math.sin(cam.yaw);
+  [mx, mz] = [cy * mx + sy * mz, -sy * mx + cy * mz];
   const len = Math.hypot(mx, mz);
   player.lock = Math.max(0, player.lock - dt);
   const moving = len > .15 && player.lock <= 0;
@@ -602,10 +640,41 @@ function updatePlayer(dt) {
     if (walkable(nx, player.z)) player.x = nx;
     if (walkable(player.x, nz)) player.z = nz;
     if (Math.abs(mx) > Math.abs(mz)) { player.fx = Math.sign(mx); player.fz = 0; } else { player.fx = 0; player.fz = Math.sign(mz); }
-    if (Math.abs(mx) > .1) player.chibi.face(mx > 0 ? 1 : -1);
+    const sx = mx * cy - mz * sy; if (Math.abs(sx) > .1) player.chibi.face(sx > 0 ? 1 : -1);
     player.chibi.setAnim('Move', true, tired < 1 ? .6 : 1);
   } else if (player.lock <= 0) player.chibi.setAnim('Relax');
   player.chibi.group.position.set(player.x, groundY(player.x, player.z), player.z);
+}
+
+// 擋在鏡頭與角色之間的建築變半透明、樹木暫時隱藏
+const occRay = new THREE.Ray(), headPos = new THREE.Vector3(), toCam = new THREE.Vector3(), occHit = new THREE.Vector3();
+function fadeOccluders() {
+  headPos.set(player.x, 1, player.z);
+  toCam.copy(camera.position).sub(headPos);
+  const camLen = toCam.length(); toCam.normalize();
+  occRay.set(headPos, toCam);
+  for (const g of world.buildings) {
+    const hitB = occRay.intersectBox(g.userData.box, occHit);
+    const want = hitB && headPos.distanceTo(occHit) < camLen ? .28 : 1;
+    if (Math.abs(g.userData.fade - want) < .01) continue;
+    g.userData.fade += (want - g.userData.fade) * .25;
+    if (Math.abs(g.userData.fade - want) < .02) g.userData.fade = want;
+    const f = g.userData.fade;
+    g.traverse(m => {
+      if (!m.isMesh) return;
+      const tr = f < 1 || m.userData.op < 1;
+      if (m.material.transparent !== tr) { m.material.transparent = tr; m.material.needsUpdate = true; }
+      m.material.opacity = m.userData.op * f; m.material.depthWrite = f >= 1;
+    });
+  }
+  const hx = toCam.x, hz = toCam.z, hl = Math.hypot(hx, hz) || 1, tanP = Math.tan(cam.pitch);
+  for (const o of world.trees) {
+    if (o.removed) continue;
+    const dx = o.x + .5 - player.x, dz = o.z + .5 - player.z;
+    const along = (dx * hx + dz * hz) / hl, lat = Math.abs(dx * hz - dz * hx) / hl;
+    const block = along > .4 && along < 9 && lat < 1.05 && 2.5 * o.s > 1 + along * tanP;
+    if (block !== !!o.faded) { o.faded = block; block ? world.hideTree(o) : world.showTree(o); }
+  }
 }
 
 let promptText = '';
@@ -637,8 +706,12 @@ function tick(dt) {
   for (const a of G.npcs) a.chibi.mesh.quaternion.copy(camera.quaternion);
   // 鏡頭
   camTarget.lerp(new THREE.Vector3(Math.max(9, Math.min(W - 9, player.x)), 0, Math.max(6, Math.min(H - 4, player.z))), Math.min(1, dt * 5));
-  camera.position.copy(camTarget).addScaledVector(CAM_OFF, camZoom);
-  camera.lookAt(camTarget.x, 0, camTarget.z - .5);
+  const k = Math.min(1, dt * 8);
+  cam.yaw += (cam.tYaw - cam.yaw) * k; cam.pitch += (cam.tPitch - cam.pitch) * k; cam.dist += (cam.tDist - cam.dist) * k;
+  const hd = cam.dist * Math.cos(cam.pitch);
+  camera.position.set(camTarget.x + Math.sin(cam.yaw) * hd, cam.dist * Math.sin(cam.pitch) + .8, camTarget.z + Math.cos(cam.yaw) * hd);
+  camera.lookAt(camTarget.x, .8, camTarget.z);
+  fadeOccluders();
   sun.position.set(camTarget.x + 12, 26, camTarget.z + 8); sun.target.position.copy(camTarget);
   lighting();
   // 游標
