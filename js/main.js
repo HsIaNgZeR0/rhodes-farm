@@ -291,13 +291,18 @@ const cursor = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeome
 scene.add(cursor);
 
 // ───────── 角色 ─────────
-let atlas = null;
+let atlas = null, playerAtlas = null;
 const player = { x: 7.5, z: 7.2, fx: 0, fz: 1, lock: 0, chibi: null, moving: false };
 
 async function spawnActors() {
-  atlas = G.atlas = new ChibiAtlas({ size: 640, cell: 128 });
+  // 重開生活時釋放舊角色與圖集，避免重複場景與 WebGL 資源堆積。
+  if(player.chibi){scene.remove(player.chibi.group);player.chibi.dispose();}
+  for(const a of G.npcs){scene.remove(a.chibi.group);a.chibi.dispose();}
+  atlas?.dispose();playerAtlas?.dispose();
+  atlas = G.atlas = new ChibiAtlas({ size: 640, cell: 128, fps:12 });
+  playerAtlas = G.playerAtlas = new ChibiAtlas({size:128,cell:128,fps:24});
   const me = NPCS.find(n => n.id === S().char);
-  player.chibi = await atlas.create(me.char);
+  player.chibi = await playerAtlas.create(me.char);
   scene.add(player.chibi.group);
   G.npcs = [];
   const R = rng(S().day * 31 + 5);
@@ -345,7 +350,7 @@ function updateNpcs(dt) {
       if (a.timer <= 0 && a.def.m) { // 商人：守在攤位前，偶爾整理貨物
         const r = Math.random();
         if (r < .35) { const [x, z] = zoneTile(a.def.zone, Math.random); a.tx = x; a.tz = z; a.mode = 'walk'; }
-        else if (r < .6) { a.mode = 'work'; a.timer = 2 + Math.random() * 2; a.chibi.setAnim('Interact'); }
+        else if (r < .6) { a.mode = 'work'; a.timer = 2 + Math.random() * 2; a.chibi.setAction('work',true); }
         else { a.mode = 'idle'; a.timer = 2 + Math.random() * 4; a.chibi.face(screenSign(0, a.def.m.face === 'n' ? -1 : 1) * (Math.random() < .5 ? 1 : -1)); }
       } else if (a.timer <= 0) {
         const r = Math.random(), working = !!S().assign?.[a.def.id];
@@ -505,9 +510,10 @@ function targetTile() {
 }
 
 // ───────── 工具使用 ─────────
-function act(anim = 'Interact') {
-  player.lock = .42;
-  player.chibi.setAnim(anim, false, 2.2);
+function act(kind) {
+  player.lock = .55;
+  const held=S().hold;
+  player.chibi.setAction(kind && kind!=='Interact'?kind:['axe','pick','hoe','can','net'].includes(held)?held:'gather');
 }
 function faceTo(x, z) {
   const dx = x + .5 - player.x, dz = z + .5 - player.z;
@@ -663,6 +669,7 @@ G.eat = id => {
   if (!it?.food || !G.count(id)) return;
   if (s.sanity >= G.maxSan() && !G.FOOD_BUFFS[id]) { UI.toast(it.icon, '理智已經是滿的。'); return; }
   G.removeItem(id, 1); s.sanity = Math.min(G.maxSan(), s.sanity + it.food);
+  player.chibi?.setAction('eat');
   G.applyFoodBuff(id); UI.toast(it.icon, `吃下${it.name}，理智 +${it.food}`); UI.hud(true);
 };
 
@@ -701,11 +708,12 @@ function castRod(x, z) {
   if (!G.spendSanity(2)) return;
   act();
   const lv = G.skillLv('fish'), s = S();
+  player.chibi.setAction('cast');
   const rig = G.prepareFishing();
   const wait = (1.2 + Math.random() * (3.6 - lv * .2)) * (1 - .18 * s.tools.rod) * rig.wait;
   fishing = { phase: 'wait', t: wait, x: wx + .5, z: wz + .5, sea: isSea(wx, wz), rig };
   bobber.position.set(fishing.x, -.12, fishing.z); bobber.visible = true; fishLine.visible = true;
-  setTimeout(() => { if (fishing?.phase === 'wait') player.chibi.setAnim('Sit'); }, 450);
+  setTimeout(() => { if (fishing?.phase === 'wait') player.chibi.setAction('fishwait',true); }, 450);
 }
 function pickFish() {
   const s = S(), lv = G.skillLv('fish') + s.tools.rod, night = s.time >= 1080;
@@ -726,7 +734,7 @@ function fishAction() {
     if (Math.random() < .08) { G.addItem('junk', 1); G.gainXp('fish', 2); endFishing('釣到了……一個舊零件。'); return; }
     const f = pickFish(), lv = G.skillLv('fish');
     Object.assign(fishing, { phase: 'reel', fish: f, bar: .5, vel: 0, pos: .5, fv: 0, ft: 0, prog: .3, size: Math.min(.65, .24 + lv * .018 + S().tools.rod * .05 + fishing.rig.bar + G.perk('fish','bar') + G.foodBonus('fish')) });
-    player.chibi.setAnim('Interact', true, 1.6);
+    player.chibi.setAction('fishreel',true);
     UI.fishGame(fishing);
   }
 }
@@ -894,7 +902,7 @@ function harvest(x, z) {
   if (s.forage[k]) {
     const id = s.forage[k];
     if (!G.addItem(id, chance(G.skillLv('forage') * .05 + G.perk('forage','yield') + G.foodBonus('forage')) ? 2 : 1)) return true;
-    delete s.forage[k]; act(); refreshObjects(); burst(x + .5, .4, z + .5, 0xffffff, 6);
+    delete s.forage[k]; act('gather'); refreshObjects(); burst(x + .5, .4, z + .5, 0xffffff, 6);
     G.gainXp('forage', 4); G.task('forage'); return true;
   }
   if (so?.crop && cropStage(so.crop) === 3) {
@@ -904,7 +912,7 @@ function harvest(x, z) {
     else if (G.addItem(c.item, n) === 0) return true;
     s.stats.harvested += n; G.gainXp('farm', 3 + c.days); G.task('harvest', n);
     if (c.regrow) so.crop.age = c.days - c.regrow; else { so.crop = null; so.fert = null; }
-    act(); refreshSoil(); burst(x + .5, .4, z + .5, c.fruit, 12); return true;
+    act('gather'); refreshSoil(); burst(x + .5, .4, z + .5, c.fruit, 12); return true;
   }
   return false;
 }
@@ -1415,14 +1423,28 @@ G.talkLine = a => {
   else line = a.def.lines[Math.floor(Math.random() * a.def.lines.length)];
   return { text: fmt(line, p), msgs };
 };
+// 星露谷式每日送禮：每位幹員每天一份，原料與料理依投入程度給予不同信賴。
+G.giftPreview = (a,id) => {
+  const it=ITEMS[id], base=it?.base||id, d=a.def;
+  if(!it || !['crop','meat','mat','food','artisan','bug','fish'].includes(it.type) || /future/.test(id) || /藍圖|設計圖|食譜|配方|分佈圖/.test(it.name)) return {allowed:false,reason:'工具、設施、藍圖、資格、家具及其他功能道具不能作為禮物。'};
+  const processed=RECIPES.some(r=>r.out===base)&&it.type==='mat';
+  const tier=it.type==='food'?6:it.type==='artisan'||processed?4:2;
+  const kind=d.dislike.includes(base)?'dislike':d.love.includes(base)?'love':d.like.includes(base)?'like':'neutral';
+  const amount=kind==='dislike'?-2:tier+(kind==='love'?4:kind==='like'?2:0);
+  const trust=S().npc[d.id].trust, delta=Math.max(0,Math.min(200,trust+amount))-trust;
+  return {allowed:true,kind,amount,delta,label:{love:'最喜歡',like:'喜歡',neutral:'普通',dislike:'不喜歡'}[kind]};
+};
 G.giftReact = (a, slotIdx) => {
   const s = S(), slot = s.inv[slotIdx]; if (!slot) return null;
   const r = s.npc[a.def.id];
+  const preview=G.giftPreview(a,slot.id);
+  if(!preview.allowed)return {text:preview.reason,msgs:[]};
   if (r.gift === s.day) return { text: '今天已經送過禮物了。', msgs: [] };
   const id = slot.id, d = a.def;
-  const bid = ITEMS[id].base || id, kind = d.love.includes(bid) ? 'love' : d.like.includes(bid) ? 'like' : d.dislike.includes(bid) ? 'dislike' : 'neutral';
+  const kind=preview.kind;
   G.removeItem(id, 1); r.gift = s.day; G.task('gift');
-  const msgs = G.trustAdd(d.id, { love: 10, like: 5, neutral: 2, dislike: -3 }[kind]);
+  player.chibi?.setAction('give');a.chibi?.setAction('receive');
+  const msgs = G.trustAdd(d.id, preview.amount);
   return { text: fmt(d.gift[kind], G.playerName()), kind, msgs };
 };
 G.requestFor = id => S().requests.find(q => q.npc === id && !q.done);
@@ -1864,11 +1886,15 @@ let promptText = '';
 const viewFrustum = new THREE.Frustum(), viewProjection = new THREE.Matrix4(), actorBounds = new THREE.Sphere(new THREE.Vector3(), 2);
 let shadowElapsed = 1;
 let frameAverage = 1 / 60, qualityElapsed = 0;
-function frame() {
+let lastRender=0;
+function frame(now=performance.now()) {
   requestAnimationFrame(frame);
+  const interval=UI.isOpen()||G.paused?1000/30:1000/60;
+  if(now-lastRender<interval-.5)return;
+  lastRender=now-(now-lastRender)%interval;
   const elapsed = clock.getDelta();
   // 依實際前景幀時間調整解析度；介面仍維持原生解析度，避免弱裝置持續掉幀。
-  if (!document.hidden && player.chibi && elapsed < .2) {
+  if (!document.hidden && !UI.isOpen() && !G.paused && player.chibi && elapsed < .2) {
     frameAverage += (elapsed - frameAverage) * .025; qualityElapsed += elapsed;
     if (qualityElapsed > 3 && frameAverage > .028 && renderer.getPixelRatio() > .85) {
       renderer.setPixelRatio(Math.max(.85, renderer.getPixelRatio() * .8)); resize(); qualityElapsed = 0;
@@ -1921,6 +1947,7 @@ function tick(dt) {
   camera.updateMatrixWorld();
   viewFrustum.setFromProjectionMatrix(viewProjection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
   for (const a of G.npcs) { actorBounds.center.copy(a.chibi.group.position); a.chibi.setCulled(!viewFrustum.intersectsSphere(actorBounds)); }
+  playerAtlas?.update(dt);
   atlas?.update(live || UI.isOpen('talk') ? dt : dt * .3);
   fadeOccluders();
   sun.position.set(camTarget.x + 12, 26, camTarget.z + 8); sun.target.position.copy(camTarget);

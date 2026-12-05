@@ -1,5 +1,6 @@
 // 基建小人渲染：把每位幹員的 PRTS 基建 Spine 畫進同一張離屏 WebGL 圖集（5×5 格），
 // 再以 Three.js 看板平面取用各自那一格，讓小人能和樹木、建築正確前後遮擋。
+import {poseAction,drawAction} from './action-motion.js';
 import * as THREE from '../vendor/three.module.min.js';
 
 const CELL = 256;
@@ -124,11 +125,16 @@ export class ChibiAtlas {
     const api = {
       group, mesh, slot,
       setAnim(name, loop = true, speed = 1) {
+        if(slot.motion){if(!slot.motion.loop && slot.motion.time<slot.motion.duration)return;slot.motion=null;}
         name = pick(name);
-        if (slot.anim === name && loop) return;
+        if (slot.anim === name && loop) { const current=st.getCurrent(0);if(current)current.timeScale=speed;return; }
         slot.anim = name;
         const e = st.setAnimation(0, name, loop); e.timeScale = speed;
         if (!loop) { st.addAnimation(0, pick('Relax'), true, 0); slot.anim = name + '#once'; }
+      },
+      setAction(kind,loop=false) {
+        if(slot.motion?.kind===kind && loop)return;
+        slot.motion=null;api.setAnim('Relax');slot.motion={kind,time:0,duration:.55,loop};
       },
       face(dir) { if (dir) slot.face = dir > 0 ? 1 : -1; },
       show(v) { slot.visible = v; group.visible = v; },
@@ -141,11 +147,17 @@ export class ChibiAtlas {
     return api;
   }
 
+  dispose() {
+    this.material.dispose();this.shadowMaterial.dispose();this.castMaterial.dispose();
+    this.texture.dispose();this.shadowTexture.dispose();this.renderer.dispose();
+    this.gl.getExtension('WEBGL_lose_context')?.loseContext();
+  }
+
   // 每幀：推進動畫並重畫圖集（約 24fps 上傳一次貼圖）
   update(dt) {
     const active = this.slots.filter(s => s.visible && !s.culled);
     if (!active.length) return;
-    for (const s of active) s.st.update(dt);
+    for (const s of active) {s.st.update(dt);if(s.motion)s.motion.time+=dt;}
     this.acc += dt;
     if (this.acc < 1 / this.fps) return;
     this.acc = 0;
@@ -158,11 +170,13 @@ export class ChibiAtlas {
     for (const s of active) {
       const x0 = s.col * CELL, y0 = s.row * CELL;
       gl.scissor(x0, y0, CELL, CELL);
+      s.sk.setBonesToSetupPose();
       s.st.apply(s.sk);
+      poseAction(s);
       s.sk.scaleX = s.scale * s.face; s.sk.scaleY = s.scale;
       s.sk.x = x0 + CELL / 2 - s.ox * s.scale * s.face; s.sk.y = y0 + FOOT - s.oy * s.scale;
       s.sk.updateWorldTransform();
-      r.begin(); r.drawSkeleton(s.sk, true); r.end();
+      r.begin(); r.drawSkeleton(s.sk, true); drawAction(r,s,CELL); r.end();
     }
     gl.disable(gl.SCISSOR_TEST);
     this.texture.needsUpdate = true;
