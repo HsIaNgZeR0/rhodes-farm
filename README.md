@@ -18,6 +18,14 @@
 - `js/ui.js`、`css/style.css`：介面
 
 ## 本機測試
+目前操作：按住 **R** 慢行、按住 **Shift** 跑步；按住 **Q** 開啟輪盤，把滑鼠移到道具後放開 Q 裝備。背包右側可拖入道具配置輪盤，初始 8 格、最多 12 格，滿格時自動插入並移開鄰格。空白處放開 Q 保留原手持。
+
+可互動物件使用青色提示；可收成、採集與領取使用金色；需要工具使用橘色。靠近目標會顯示光圈與動作名稱，純裝飾沒有提示。
+
+生物場景、獸欄、背包、圖鑑、釣魚與捕獲通知使用原版 Spine 模型；既有收藏以道具 ID 直接套用，不必重新捕獲。新增素材的固定來源版本見 `assets/enemy_spine/sources.json`。
+
+本機驗收頁：`tests/inventory.html`（滿載交易）、`tests/interaction-gameplay.html`（輪盤／砍樹／53 種模型）、`tests/appearance.html`（光照）。測試會還原原有的本機存檔。
+
 `.claude/launch.json` 的 `rhodes-farm`（port 8803）。背景分頁不跑 requestAnimationFrame，可在主控台用 `RF.step(n)` 手動推進。
 
 美術素材 © Hypergryph／鷹角網絡，非營利同人作品。

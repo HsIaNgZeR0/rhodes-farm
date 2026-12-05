@@ -206,8 +206,8 @@ const M = (c, o = {}) => toon(c, o);
 const GEO = {
   box: new THREE.BoxGeometry(1, 1, 1),
   trunk: new THREE.CylinderGeometry(.11, .16, .8, 7).translate(0, .4, 0),
-  crown: new THREE.IcosahedronGeometry(.62, 1),
-  cone: new THREE.ConeGeometry(.62, 1.2, 8),
+  crown: new THREE.SphereGeometry(.62, 12, 8),
+  cone: new THREE.LatheGeometry([[0, -.6], [.50, -.58], [.62, -.49], [.45, -.25], [.30, .03], [.16, .32], [0, .6]].map(([x, y]) => new THREE.Vector2(x, y)), 12),
   rock: new THREE.DodecahedronGeometry(.36, 0),
   crystal: new THREE.OctahedronGeometry(.16, 0),
   post: new THREE.BoxGeometry(.12, .62, .12).translate(0, .31, 0),
@@ -227,14 +227,14 @@ const glowMat = c => new THREE.MeshToonMaterial({ color: c, emissive: c, emissiv
 
 // 地面配色
 const PAL = {
-  grass: [0.46, 0.70, 0.34], grassFarm: [0.52, 0.70, 0.33], grassForest: [0.36, 0.60, 0.32],
-  path: [0.84, 0.74, 0.56], sand: [0.86, 0.76, 0.58], quarry: [0.74, 0.62, 0.49], floor: [0.82, 0.82, 0.80], shore: [0.62, 0.66, 0.52],
+  grass: [0.49, 0.64, 0.43], grassFarm: [0.55, 0.67, 0.45], grassForest: [0.39, 0.56, 0.42],
+  path: [0.80, 0.74, 0.62], sand: [0.85, 0.79, 0.67], quarry: [0.70, 0.65, 0.57], floor: [0.78, 0.81, 0.80], shore: [0.59, 0.67, 0.60],
 };
 export const tileTop = t => t === T.WATER ? -.45 : t === T.PATH ? -.02 : t === T.FLOOR ? .04 : 0;
 
-// 一整張手繪感的地面貼圖：每格 16px，區域之間柔和過渡，再疊上草葉、碎石、鋪面
+// 一整張手繪感的地面貼圖：每格 24px，區域之間柔和過渡，再疊上草葉、碎石、鋪面
 function paintGround(map) {
-  const S = 16, cv = document.createElement('canvas'); cv.width = W * S; cv.height = H * S;
+  const S = 24, cv = document.createElement('canvas'); cv.width = W * S; cv.height = H * S;
   const g = cv.getContext('2d'), R = rng(99);
   const rgb = (c, v = 0) => `rgb(${Math.round(Math.min(1, c[0] + v) * 255)},${Math.round(Math.min(1, c[1] + v) * 255)},${Math.round(Math.min(1, c[2] + v) * 255)})`;
   const base = (t, x, z) => {
@@ -253,15 +253,15 @@ function paintGround(map) {
     if (t !== T.GRASS) continue;
     const r = (1 + R() * 3) * S, gr = g.createRadialGradient(x * S, z * S, 0, x * S, z * S, r);
     const lighter = R() < .5;
-    gr.addColorStop(0, lighter ? 'rgba(200,230,120,.22)' : 'rgba(40,90,40,.18)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
+    gr.addColorStop(0, lighter ? 'rgba(220,229,184,.16)' : 'rgba(57,86,74,.12)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
     g.fillStyle = gr; g.fillRect(x * S - r, z * S - r, r * 2, r * 2);
   }
   // 草葉筆觸
   g.lineCap = 'round';
-  for (let i = 0; i < 26000; i++) {
+  for (let i = 0; i < 18000; i++) {
     const x = R() * W, z = R() * H, t = map.tiles[Math.floor(z)][Math.floor(x)];
     if (t !== T.GRASS) continue;
-    g.strokeStyle = R() < .5 ? 'rgba(52,112,44,.45)' : 'rgba(170,215,110,.4)'; g.lineWidth = 1.1;
+    g.strokeStyle = R() < .5 ? 'rgba(67,105,81,.28)' : 'rgba(210,224,164,.28)'; g.lineWidth = 1.2;
     const px = x * S, pz = z * S, a = -1.2 + R() * .5;
     g.beginPath(); g.moveTo(px, pz); g.lineTo(px + Math.cos(a) * 3.5, pz + Math.sin(a) * 4); g.stroke();
   }
@@ -365,8 +365,10 @@ export function buildScene(scene, map) {
   const tTrunk = new THREE.InstancedMesh(GEO.trunk, MAT.trunk, trees.length);
   const tCrown = new THREE.InstancedMesh(GEO.crown, crownMat, trees.length);
   const tCrown2 = new THREE.InstancedMesh(GEO.crown, crownMat, trees.length);
+  const tCrown3 = new THREE.InstancedMesh(GEO.crown, crownMat, trees.length);
   const tPine = new THREE.InstancedMesh(GEO.cone, crownMat, trees.length * 3);
-  for (const im of [tTrunk, tCrown, tCrown2, tPine]) { im.castShadow = true; im.receiveShadow = true; root.add(im); }
+  tTrunk.name = '樹幹'; tCrown.name = '樹冠'; tCrown2.name = '樹冠上層'; tCrown3.name = '樹冠側層'; tPine.name = '松樹冠';
+  for (const im of [tTrunk, tCrown, tCrown2, tCrown3, tPine]) { im.castShadow = true; im.receiveShadow = true; root.add(im); }
   const cc = new THREE.Color();
   trees.forEach((o, n) => {
     o.ti = n; o.v = R();
@@ -377,16 +379,18 @@ export function buildScene(scene, map) {
       const v = o.v;
       if (season === 2) { tCrown.setColorAt(n, cc.setHSL(.02 + v * .1, .7, .45 + v * .06)); tCrown2.setColorAt(n, cc.setHSL(.05 + v * .08, .75, .55)); }
       else if (season === 3) { tCrown.setColorAt(n, cc.setHSL(.3, .12, .62 + v * .05)); tCrown2.setColorAt(n, cc.setHSL(.6, .25, .92)); }
-      else if (season === 0 && v > .72) { tCrown.setColorAt(n, cc.setHSL(.95, .55, .78)); tCrown2.setColorAt(n, cc.setHSL(.96, .6, .86)); }
-      else { tCrown.setColorAt(n, cc.setHSL(.26 + v * .06 - (season === 0 ? .02 : 0), .5, .42 + v * .06 + (season === 0 ? .05 : 0))); tCrown2.setColorAt(n, cc.setHSL(.24 + v * .06, .55, .5 + v * .05)); }
+      else if (season === 0 && v > .72) { tCrown.setColorAt(n, cc.setHSL(.95, .32, .75)); tCrown2.setColorAt(n, cc.setHSL(.96, .36, .82)); }
+      else { tCrown.setColorAt(n, cc.setHSL(.29 + v * .04 - (season === 0 ? .02 : 0), .32, .40 + v * .06 + (season === 0 ? .05 : 0))); tCrown2.setColorAt(n, cc.setHSL(.27 + v * .04, .36, .49 + v * .05)); }
       for (let k = 0; k < 3; k++) tPine.setColorAt(n * 3 + k, season === 3 && k === 2 ? cc.setHSL(.6, .2, .92) : cc.setHSL(.36 + v * .04, season === 3 ? .25 : .42, .3 + k * .05 + v * .04));
+      tCrown3.setColorAt(n, new THREE.Color().fromArray(tCrown.instanceColor.array, n * 3).multiplyScalar(.94));
     });
-    for (const im of [tCrown, tCrown2, tPine]) if (im.instanceColor) im.instanceColor.needsUpdate = true;
+    for (const im of [tCrown, tCrown2, tCrown3, tPine]) if (im.instanceColor) im.instanceColor.needsUpdate = true;
   };
   paintTrees(1);
   const zero = new THREE.Matrix4().makeScale(0, 0, 0);
   const up = new THREE.Vector3(0, 1, 0);
   const treeMatrix = (o, visible, shake = 0) => {
+    visible = visible && !o.removed;
     const s = visible ? o.s : 0, px = o.x + .5 + shake, pz = o.z + .5;
     const mk = (y, sx, sy, dx = 0, dz = 0) => new THREE.Matrix4().compose(new THREE.Vector3(px + dx * s, y * s, pz + dz * s), new THREE.Quaternion().setFromAxisAngle(up, o.x * 1.7 + o.z), new THREE.Vector3(sx * s || 0, sy * s || 0, sx * s || 0));
     tTrunk.setMatrixAt(o.ti, visible ? mk(0, 1, o.pine ? 1 : 1.1) : zero);
@@ -394,13 +398,15 @@ export function buildScene(scene, map) {
       tPine.setMatrixAt(o.ti * 3, visible ? mk(1.05, 1.05, .95) : zero);
       tPine.setMatrixAt(o.ti * 3 + 1, visible ? mk(1.6, .82, .85) : zero);
       tPine.setMatrixAt(o.ti * 3 + 2, visible ? mk(2.1, .58, .7) : zero);
-      tCrown.setMatrixAt(o.ti, zero); tCrown2.setMatrixAt(o.ti, zero);
+      tCrown.setMatrixAt(o.ti, zero); tCrown2.setMatrixAt(o.ti, zero); tCrown3.setMatrixAt(o.ti, zero);
     } else {
-      tCrown.setMatrixAt(o.ti, visible ? mk(1.3, 1.08, .95) : zero);
-      tCrown2.setMatrixAt(o.ti, visible ? mk(1.78, .68, .62, .16, .08) : zero);
+      // 三片交疊的樹冠形成不對稱剪影，避免上下兩顆球的積木外觀。
+      tCrown.setMatrixAt(o.ti, visible ? mk(1.48, 1.16, .96) : zero);
+      tCrown2.setMatrixAt(o.ti, visible ? mk(1.85, .86, .76, .27, -.08) : zero);
+      tCrown3.setMatrixAt(o.ti, visible ? mk(1.55, .88, .72, -.43, .15) : zero);
       for (let k = 0; k < 3; k++) tPine.setMatrixAt(o.ti * 3 + k, zero);
     }
-    for (const im of [tTrunk, tCrown, tCrown2, tPine]) im.instanceMatrix.needsUpdate = true;
+    for (const im of [tTrunk, tCrown, tCrown2, tCrown3, tPine]) im.instanceMatrix.needsUpdate = true;
   };
   for (const o of trees) treeMatrix(o, true);
 
@@ -527,6 +533,30 @@ function labelTex(text, bg = '#24282f', fg = '#ffffff', accent = '#2ec4d6') {
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
 }
 const hex = n => '#' + n.toString(16).padStart(6, '0');
+// 程式繪製的表面筆觸與面板縫：只用在環境建材，不取代官方道具圖示。
+const surfaceCache = new Map();
+function surfaceTex(kind) {
+  if (surfaceCache.has(kind)) return surfaceCache.get(kind);
+  const cv = document.createElement('canvas'); cv.width = cv.height = 128;
+  const ctx = cv.getContext('2d'), R = rng(kind === 'roof' ? 162 : 419);
+  ctx.fillStyle = '#f8f8f5'; ctx.fillRect(0, 0, 128, 128);
+  for (let i = 0; i < 650; i++) {
+    ctx.fillStyle = R() > .5 ? 'rgba(255,255,255,.15)' : 'rgba(45,62,74,.035)';
+    ctx.fillRect(R() * 128, R() * 128, 2 + R() * 10, .5 + R() * 2);
+  }
+  const shade = ctx.createLinearGradient(0, 0, 0, 128);
+  shade.addColorStop(0, 'rgba(255,255,255,.16)'); shade.addColorStop(.72, 'rgba(38,52,64,0)'); shade.addColorStop(1, 'rgba(38,52,64,.12)');
+  ctx.fillStyle = shade; ctx.fillRect(0, 0, 128, 128);
+  ctx.strokeStyle = 'rgba(34,45,58,.17)'; ctx.lineWidth = 1;
+  const step = kind === 'roof' ? 32 : 64;
+  for (let x = 0; x <= 128; x += step) {
+    ctx.beginPath(); ctx.moveTo(x + .5, 0); ctx.lineTo(x + .5, 128); ctx.stroke();
+    ctx.fillStyle = 'rgba(255,255,255,.22)'; ctx.fillRect(x + 1.5, 0, 1, 128);
+    for (const y of [5, 123]) { ctx.fillStyle = 'rgba(40,53,66,.24)'; ctx.fillRect(x + 5, y, 1.5, 1.5); }
+  }
+  const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
+  surfaceCache.set(kind, tex); return tex;
+}
 // 黃黑警示斜紋
 let hazardTex = null;
 function hazard() {
@@ -549,7 +579,7 @@ function makeBuilding(b, glows) {
   const g = new THREE.Group();
   const cx = b.x + b.w / 2, cz = b.z + b.d / 2, front = b.z + b.d - .1;
   const add = (geo, mat, x, y, z, sx, sy, sz, cast = true) => { const o = new THREE.Mesh(geo, mat); o.position.set(x, y, z); o.scale.set(sx, sy, sz); o.castShadow = cast; o.receiveShadow = true; g.add(o); return o; };
-  const wallM = M(b.wall), darkM = M(0x3d424b), midM = M(0x8a9099), accM = M(b.accent);
+  const wallM = M(b.wall, { map: surfaceTex('wall') }), darkM = M(0x3d424b), midM = M(0x8a9099), accM = M(b.accent);
   // 底座、主牆、牆裙
   add(GEO.box, darkM, cx, .15, cz, b.w, .3, b.d);
   add(GEO.box, wallM, cx, b.h / 2 + .15, cz, b.w - .2, b.h, b.d - .2);
@@ -563,7 +593,7 @@ function makeBuilding(b, glows) {
   const strip = glowMat(0x5ee6f0); glows.push(strip);
   add(GEO.box, strip, cx, b.h + .02, front + .03, b.w - .3, .06, .04, false);
   // 屋頂：外挑平頂＋女兒牆
-  add(GEO.box, M(b.roof), cx, b.h + .3, cz, b.w + .3, .28, b.d + .3);
+  add(GEO.box, M(b.roof, { map: surfaceTex('roof') }), cx, b.h + .3, cz, b.w + .3, .28, b.d + .3);
   add(GEO.box, darkM, cx, b.h + .5, b.z - .05, b.w + .3, .2, .1);
   add(GEO.box, accM, cx, b.h + .17, front + .2, b.w + .32, .08, .06, false);
   // 門

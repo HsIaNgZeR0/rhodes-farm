@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<meta charset="utf-8">
+<title>背包滿載回歸測試</title>
+<h1>背包滿載回歸測試</h1>
+<p>使用獨立的本機測試頁，結束後還原此來源原有的存檔。</p>
+<button id="run">執行測試</button>
+<pre id="results">尚未執行</pre>
+<script type="module">
+const results = document.querySelector('#results');
+document.querySelector('#run').onclick = async () => {
+  const button = document.querySelector('#run'); button.disabled = true;
+  const saveKey = 'rhodesFarm.save.v1', original = localStorage.getItem(saveKey);
+  const frame = document.createElement('iframe'); frame.width = 900; frame.height = 500;
+  const errors = [], lines = []; let passed = 0, failed = 0;
+  // 先載入同源空白頁掛上錯誤監聽，再載入遊戲，包含啟動期間的錯誤。
+  document.body.append(frame);
+  frame.contentWindow.addEventListener('error', e => errors.push(e.message));
+  frame.src = '../index.html';
+  results.textContent = '正在載入遊戲與角色素材……';
+  try {
+    await new Promise((resolve, reject) => {
+      frame.onload = resolve; frame.onerror = () => reject(new Error('遊戲載入失敗'));
+    });
+    const win = frame.contentWindow;
+    win.addEventListener('error', e => errors.push(e.message));
+    win.addEventListener('unhandledrejection', e => errors.push(String(e.reason)));
+    const G = win.RF;
+    await G.start('amiya', false);
+    frame.contentDocument.querySelector('#modal [data-act="close"]')?.click();
+    G.paused = true;
+    const initial = structuredClone(G.state);
+    const filler = Object.keys(G.ITEMS).filter(id => !['tool', 'relic', 'permit'].includes(G.ITEMS[id].type));
+    function reset(exclude = []) {
+      G.state = structuredClone(initial); G.paused = true;
+      G.state.inv = filler.filter(id => !exclude.includes(id)).slice(0, 30).map(id => ({ id, n: 9 }));
+      G.state.seen = Object.fromEntries(Object.keys(G.ITEMS).map(id => [id, 1]));
+      G.state.money = 100000; G.state.relics = []; G.state.mach = {}; G.state.placed = {}; G.state.craftOut = [];
+      G.player.lock = 0;
+    }
+    function assert(ok, message) { if (!ok) throw new Error(message); }
+    function check(name, action) {
+      try { action(); passed++; lines.push('通過：' + name); }
+      catch (e) { failed++; lines.push('失敗：' + name + '：' + e.message); }
+    }
+    check('滿背包購買不扣錢', () => {
+      reset(['seed_rice']); const before = JSON.stringify(G.state.inv), money = G.state.money;
+      assert(G.buy('seed_rice', 5) === false, '應拒絕交易');
+      assert(G.state.money === money && JSON.stringify(G.state.inv) === before, '資源被更動');
+    });
+    check('滿背包仍可購買既有堆疊', () => {
+      reset(); const id = G.state.inv[0].id, before = G.count(id), money = G.state.money;
+      assert(G.buy(id, 5, 10) === true, '應允許堆疊');
+      assert(G.count(id) === before + 5 && G.state.money === money - 50, '交易數量或金額錯誤');
+    });
+    check('有空格的購買正常扣款及入袋', () => {
+      reset(['seed_rice']); G.state.inv[0] = null;
+      assert(G.buy('seed_rice', 5, 25) && G.count('seed_rice') === 5 && G.state.money === 99875, '購買結果錯誤');
+    });
+    check('多把工具容量不足時整筆拒絕', () => {
+      reset(['net']); G.state.inv[0] = null;
+      assert(!G.buy('net', 2) && G.count('net') === 0 && G.state.money === 100000, '不應部分成交');
+    });
+    check('不佔背包的分佈圖可正常購買', () => {
+      reset(); assert(G.buy('map_iron', 1) && G.state.relics.includes('map_iron'), '分佈圖應存入遺物');
+    });
+    const recipe = G.RECIPES.find(r => r.out === 'ori2');
+    check('滿背包製作失敗不消耗材料', () => {
+      reset(['ori2']); G.state.inv[0] = { id: 'ori', n: 4 }; const before = JSON.stringify(G.state.inv);
+      assert(!G.craft(recipe) && JSON.stringify(G.state.inv) === before, '材料不應減少');
+    });
+    check('製作耗盡材料釋出格子時可成功', () => {
+      reset(['ori', 'ori2']); G.state.inv[0] = { id: 'ori', n: 3 };
+      assert(G.craft(recipe) && G.count('ori') === 0 && G.count('ori2') === 1, '未利用釋出的格子');
+    });
+    check('成品已有堆疊時可製作', () => {
+      reset(['ori', 'ori2']); G.state.inv[0] = { id: 'ori', n: 4 }; G.state.inv[1] = { id: 'ori2', n: 2 };
+      assert(G.craft(recipe) && G.count('ori') === 1 && G.count('ori2') === 3, '製作堆疊錯誤');
+    });
+    check('料理返還材料時不可誤用材料格容量', () => {
+      const food = G.RECIPES.find(r => r.out === 'f_ration'); reset([food.out, ...food.need.map(([id]) => id)]);
+      food.need.forEach(([id, n], i) => G.state.inv[i] = { id, n }); G.state.relics = ['r_cook'];
+      const before = JSON.stringify(G.state.inv), random = win.Math.random; win.Math.random = () => 0;
+      try { assert(!G.craft(food) && JSON.stringify(G.state.inv) === before, '返還時不應扣料或遺失成品'); }
+      finally { win.Math.random = random; }
+    });
+    check('設施放不下的產物保留，之後可領且不重複', () => {
+      reset(['water']); G.state.placed['20,18'] = 'm_pump'; G.state.mach['20,18'] = { outs: { water: 3 } };
+      G.collectMach('20,18'); assert(G.state.mach['20,18'].outs.water === 3, '未領產物消失');
+      G.state.inv[0] = null; G.collectMach('20,18'); G.collectMach('20,18');
+      assert(G.count('water') === 3 && !G.machOut('20,18'), '領取重複或數量錯誤');
+    });
+    check('設施多種產物只扣除領取成功的部分', () => {
+      reset(['water', 'gold']); G.state.inv[0] = null;
+      G.state.mach['20,18'] = { outs: { water: 3, gold: 2 } };
+      G.collectMach('20,18'); assert(G.count('water') === 3 && G.state.mach['20,18'].outs.gold === 2, '剩餘產物錯誤');
+      G.state.inv[1] = null; G.collectMach('20,18'); assert(G.count('gold') === 2 && G.count('water') === 3, '第二次領取錯誤');
+    });
+    check('製造站只移除已領取的產物', () => {
+      reset(['water', 'gold']); G.state.inv[0] = null; G.state.craftOut = [['water', 3], ['gold', 2]];
+      G.collectCraft(); assert(G.count('water') === 3 && JSON.stringify(G.state.craftOut) === '[["gold",2]]', '未領清單錯誤');
+      G.state.inv[1] = null; G.collectCraft(); G.collectCraft();
+      assert(G.count('gold') === 2 && G.count('water') === 3 && !G.state.craftOut.length, '領取重複或遺失');
+    });
+    check('背包滿時野外採集物留在原地', () => {
+      reset(['licorice']); G.state.forage['7,8'] = 'licorice'; G.player.x = 7.5; G.player.z = 7.5;
+      G.player.fx = 0; G.player.fz = 1; G.paused = false; G.useTool(); G.paused = true;
+      assert(G.state.forage['7,8'] === 'licorice' && G.count('licorice') === 0, '採集物消失');
+      G.state.inv[0] = null; G.player.lock = 0; G.paused = false; G.useTool(); G.paused = true;
+      assert(!G.state.forage['7,8'] && G.count('licorice') > 0, '空出格子後無法採集');
+    });
+    function prepareRemoval() {
+      reset(['m_pump', 'water']); G.state.inv[0] = { id: 'pick', n: 1 }; G.state.hold = 'pick';
+      G.state.placed['20,18'] = 'm_pump'; G.state.mach['20,18'] = { outs: { water: 3 } };
+      G.player.x = 19.5; G.player.z = 18.5; G.player.fx = 1; G.player.fz = 0;
+    }
+    function usePick() { G.player.lock = 0; G.paused = false; G.useTool(); G.paused = true; }
+    check('滿背包拆除不會遺失設施或產物', () => {
+      prepareRemoval(); usePick();
+      assert(G.state.placed['20,18'] === 'm_pump' && G.state.mach['20,18'].outs.water === 3, '設施或產物遺失');
+    });
+    check('只有一格時保留有未領產物的設施', () => {
+      prepareRemoval(); G.state.inv[1] = null; usePick();
+      assert(G.state.placed['20,18'] === 'm_pump' && G.state.mach['20,18'].outs.water === 3 && G.count('m_pump') === 0, '設施不應拆除或複製');
+    });
+    check('有足夠空間時拆除可收回設施與產物', () => {
+      prepareRemoval(); G.state.inv[1] = null; G.state.inv[2] = null; usePick();
+      assert(!G.state.placed['20,18'] && !G.state.mach['20,18'] && G.count('m_pump') === 1 && G.count('water') === 3, '拆除回收數量錯誤');
+    });
+    check('過夜結算可正常執行', () => {
+      G.state = structuredClone(initial); G.paused = true; const day = G.state.day;
+      G.endDay(); assert(G.state.day === day + 1, '日期未推進'); G.step(2);
+    });
+    check('遊戲未回報執行錯誤', () => assert(!errors.length, errors.join('；')));
+  } catch (e) { failed++; lines.push('測試中斷：' + e.stack); }
+  finally {
+    // 移除遊戲後再還原，避免離開頁面自動存檔寫回測試資料。
+    frame.remove();
+    if (original === null) localStorage.removeItem(saveKey); else localStorage.setItem(saveKey, original);
+    results.textContent = `通過 ${passed} 項，失敗 ${failed} 項\n` + lines.join('\n'); button.disabled = false;
+  }
+};
+</script>
+</html>

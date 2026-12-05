@@ -13,6 +13,7 @@
 - 操作角色固定為阿米婭，其他幹員都是 NPC。
 - GitHub：https://github.com/HsIaNgZeR0/rhodes-farm （main 分支）。GitHub Pages 直接發佈 main 根目錄：https://hsiangzer0.github.io/rhodes-farm/ ，推送到 main 就等於上線，約 1 分鐘生效。
 - 推送前先 `git pull --rebase`，避免覆蓋另一邊的提交；不要 force push。
+- **使用者已授權：每次完成當次更新並通過必要驗收後，直接 commit 並推送 GitHub 的 main 分支，不需再次詢問。** 推送會同步更新 GitHub Pages；若使用者當次明確要求只留本機，則依當次指示。
 - **每次推送前都要換 `index.html` 裡的版本標籤**（`?v=日期-序號`，importmap、main.js、style.css 共用同一個，全部一起換）。GitHub Pages 會讓瀏覽器快取 10 分鐘，不換的話玩家會讀到新舊混雜的檔案。新增 JS 模組時也要加進 importmap。
 - commit 結尾附上各自的 Co-Authored-By。
 
@@ -26,6 +27,9 @@
 | `js/ui.js` | 所有面板（`UI.open(name)` 的 switch）與按鈕動作（`onModalClick` 的 switch） |
 | `js/look.js` | 畫風：卡通材質 `toon()`、合批 `Batch`、後製描邊 `Post`、天空 `makeSky` |
 | `js/chibi.js` | Spine 小人渲染成看板 |
+| `js/creatures.js` | 原版生物 Spine 的場景實例、動畫與背包／圖鑑模型預覽 |
+| `js/interaction-hints.js` | 可互動、可領取與工具目標的標記、光圈、動作標籤 |
+| `js/wheel-config.js` | 自訂輪盤預設、插入、重排與 12 格上限 |
 | `css/style.css` | 介面樣式 |
 | `assets/item/` | 道具圖示（全部有被引用；不用的要刪掉） |
 | `assets/avatar/`、`assets/spine/` | 幹員頭像、基建 Spine 小人 |
@@ -33,6 +37,7 @@
 ## 存檔
 - 存在瀏覽器 localStorage，key 為 `rhodesFarm.save.v1`，目前存檔版本 `v: 2`。
 - **加新欄位時，要在 `G.start` 幫舊存檔補上預設值**，例如 `s.mail ||= []`。
+- `wheelSlots` 記錄輪盤道具 ID（初始 8 格，上限 12 格）；舊存檔由 `G.start` 正規化補上。生物模型依原有道具 ID 顯示，不需重新捕獲或轉換數量。
 - 如果改了道具 id，要在 `data.js` 的 `MIGRATE`／`REFUND` 加轉換，並把版本號升上去。
 
 ## 本機測試

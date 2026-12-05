@@ -1,4 +1,5 @@
 // 介面：HUD、快捷列、各種面板（背包、商店、製造、出貨、委託、對話、日結）、觸控操作。
+import { hasCreature, creatureIdForIcon } from './creatures.js';
 let G;
 const $ = s => document.querySelector(s);
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -15,6 +16,7 @@ const SVG = {
 function icon(id, cls = '') {
   const it = G.ITEMS[id];
   if (!it) return '';
+  if (hasCreature(id)) return `<span class="ic creature-ic ${cls}"><canvas width="96" height="96" data-creature="${id}" role="img" aria-label="${esc(it.name)}"></canvas></span>`;
   if (it.type === 'tool') return `<span class="ic ${cls}">${SVG[id]}</span>`;
   return `<span class="ic ${cls}"><img src="${G.ICON(it.icon)}" alt="">${it.type === 'seed' ? '<b class="seed">種</b>' : ''}</span>`;
 }
@@ -28,13 +30,18 @@ export const UI = {
     buildTitle();
     setupTouch();
     $('#modal').addEventListener('click', onModalClick);
+    setupWheelDrag();
     $('#hand-btn').addEventListener('click', () => !G.paused && !UI.isOpen() && UI.wheel(!UI.wheelOpen()));
     $('#wheel').addEventListener('click', e => {
       const b = e.target.closest('[data-w]');
       if (b) { const w = G.wheelItems(); G.holdItem(w[+b.dataset.w]); }
       UI.wheel(false);
     });
-    $('#wheel').addEventListener('pointermove', e => { const b = e.target.closest('[data-w]'); if (b) wheelHover(+b.dataset.w); });
+    $('#wheel').addEventListener('pointermove', e => {
+      const b = e.target.closest('[data-w]');
+      wheelHover(b ? +b.dataset.w : -1);
+    });
+    $('#wheel').addEventListener('pointerleave', () => wheelHover(-1));
     $('#btn-map').addEventListener('click', () => !G.paused && !UI.isOpen() && UI.open('map'));
     $('#btn-menu').addEventListener('click', () => !G.paused && !UI.isOpen() && UI.open('menu'));
     $('#btn-bag').addEventListener('click', () => !G.paused && !UI.isOpen() && UI.open('inv'));
@@ -45,7 +52,8 @@ export const UI = {
   prompt(t) { const p = $('#prompt'); p.textContent = t ? (matchMedia('(pointer: coarse)').matches ? t : '［E］' + t) : ''; p.hidden = !t; },
   toast(ic, text) {
     const el = document.createElement('div'); el.className = 'toast';
-    el.innerHTML = (ic ? `<img src="${G.ICON(ic)}" alt="">` : '') + `<span>${esc(text)}</span>`;
+    const creature = ic && creatureIdForIcon(ic);
+    el.innerHTML = (creature ? icon(creature) : ic ? `<img src="${G.ICON(ic)}" alt="">` : '') + `<span>${esc(text)}</span>`;
     $('#toasts').prepend(el);
     setTimeout(() => el.classList.add('out'), 2200); setTimeout(() => el.remove(), 2600);
     while ($('#toasts').children.length > 5) $('#toasts').lastChild.remove();
@@ -71,14 +79,14 @@ export const UI = {
     if (!f) { if (el) el.hidden = true; return; }
     if (!el) {
       el = document.createElement('div'); el.id = 'fishgame';
-      el.innerHTML = `<div class="fg-box"><div class="track"><i class="bar"></i><img class="fish" alt=""></div><div class="prog"><i></i></div></div><p class="fg-tip"></p>`;
+      el.innerHTML = `<div class="fg-box"><div class="track"><i class="bar"></i><span class="fish"></span></div><div class="prog"><i></i></div></div><p class="fg-tip"></p>`;
       document.body.appendChild(el);
       const on = e => { e.preventDefault(); G.hold = true; }, off = () => { G.hold = false; };
       el.addEventListener('pointerdown', on); el.addEventListener('pointerup', off); el.addEventListener('pointercancel', off); el.addEventListener('pointerleave', off);
       el.addEventListener('contextmenu', e => e.preventDefault());
     }
     el.hidden = false;
-    if (el._fish !== f.fish.id) { el._fish = f.fish.id; el.querySelector('.fish').src = G.ICON(G.ITEMS[f.fish.id].icon); el.querySelector('.fg-tip').textContent = (document.body.classList.contains('touch') ? '按住「使用」或此處' : '按住 空白鍵／滑鼠') + '讓綠框上升，罩住魚！'; }
+    if (el._fish !== f.fish.id) { el._fish = f.fish.id; el.querySelector('.fish').innerHTML = icon(f.fish.id); el.querySelector('.fg-tip').textContent = (document.body.classList.contains('touch') ? '按住「使用」或此處' : '按住 空白鍵／滑鼠') + '讓綠框上升，罩住魚！'; }
     const bar = el.querySelector('.bar');
     bar.style.height = f.size * 100 + '%'; bar.style.bottom = (f.bar - f.size / 2) * 100 + '%';
     bar.classList.toggle('in', !!f.inside);
@@ -92,16 +100,22 @@ export const UI = {
     const sl = G.selected(), id = sl?.id;
     $('#hand-ic').innerHTML = id ? icon(id) : `<span class="ic">${SVG.hands}</span>`;
     $('#hand-name').textContent = id ? G.ITEMS[id].name + (s.tools[id] ? '＋'.repeat(s.tools[id]) : '') + (sl.n > 1 ? ` ×${sl.n}` : '') : '空手';
-    $('#hand-hint').textContent = document.body.classList.contains('touch') ? '點一下切換' : 'Q 工具輪盤・1～9 快速切換';
+    $('#hand-hint').textContent = document.body.classList.contains('touch') ? '點一下切換' : '按住 Q 選擇・放開裝備';
     const wEl = $('#hand-water'); wEl.hidden = id !== 'can'; if (id === 'can') wEl.firstChild.style.height = s.water / G.canCap() * 100 + '%';
     if (UI.wheelOpen()) drawWheel();
     if (openName === 'inv') render();
   },
   wheelOpen: () => !$('#wheel').hidden,
-  wheel(open) {
+  wheel(open, held = false) {
     const w = $('#wheel');
-    if (open) { G.joyReset?.(); drawWheel(); w.hidden = false; G.paused = true; }
-    else if (!w.hidden) { w.hidden = true; G.paused = false; }
+    if (open) { G.joyReset?.(); ui.wheelHeld = held; ui.wheelHover = -1; ui.wheelPaused = G.paused; drawWheel(); w.hidden = false; G.paused = true; }
+    else if (!w.hidden) { w.hidden = true; G.paused = ui.wheelPaused; ui.wheelHeld = false; }
+  },
+  releaseWheel() {
+    if (!UI.wheelOpen() || !ui.wheelHeld) return;
+    const index = ui.wheelHover;
+    if (index >= 0) G.holdItem(G.wheelItems()[index]);
+    UI.wheel(false);
   },
   open(name, arg) {
     if (name === 'house') name = 'sleep';
@@ -129,12 +143,66 @@ function drawWheel() {
     const on = (s.hold || null) === id, sl = id && s.inv.find(v => v && v.id === id);
     return `<button class="wi ${on ? 'on' : ''} ${id && G.ITEMS[id].type !== 'tool' ? 'item' : ''}" data-w="${i}" style="transform:translate(${x}px,${y}px)">${id ? icon(id) : `<span class="ic">${SVG.hands}</span>`}${sl && sl.n > 1 ? `<i class="n">${sl.n}</i>` : ''}${i < 9 ? `<i class="key">${i + 1}</i>` : ''}</button>`;
   }).join('');
-  wheelHover(items.indexOf(s.hold || null));
+  wheelHover(ui.wheelHover ?? -1);
 }
 function wheelHover(i) {
+  ui.wheelHover = i;
   const id = G.wheelItems()[i], c = $('#wheel .center');
+  $('#wheel').querySelectorAll('[data-w]').forEach(b => b.classList.toggle('hovered', +b.dataset.w === i));
   c.querySelector('b').textContent = i < 0 ? '' : id ? G.ITEMS[id].name : '空手';
-  c.querySelector('small').textContent = i < 0 ? '' : id ? (G.ITEMS[id].type === 'tool' ? '工具' : '最近拿過') : '收起道具';
+  c.querySelector('small').textContent = ui.wheelHeld ? (i < 0 ? '移到物品上，放開 Q 裝備' : '放開 Q 裝備') : i < 0 ? '點選物品' : id ? '快捷物品' : '收起道具';
+}
+
+// ───────── 背包輪盤配置（動森式快捷工具，自訂拖放） ─────────
+function configWheelHtml() {
+  const slots = S().wheelSlots, n = slots.length;
+  return `<aside class="wheel-config"><h3>快捷輪盤 <small>${n}/${G.WHEEL_MAX} 格</small></h3><p class="muted">把口袋物品拖到輪盤。滿格時自動插入新格；最多 ${G.WHEEL_MAX} 格。也可先選物品，再點輪盤格。</p><div class="config-ring" data-wheel-area>${slots.map((id, i) => `<button class="config-slot ${id && !G.count(id) ? 'dim' : ''}" data-act="wassign" data-wheel-slot="${i}" style="--angle:${i / n * 360}deg" title="${id ? esc(G.ITEMS[id].name) : '空格'}">${id ? icon(id) : '<span class="plus">＋</span>'}<i>${i + 1}</i></button>`).join('')}<span class="config-center">拖入物品<br>自動展開</span></div><div class="row"><button data-act="wclear">移除所選快捷項目</button><button data-act="unhold">收起手持物品</button></div><small class="muted">只設定快捷項目，不移動背包道具。右鍵點輪盤格可直接移除。</small></aside>`;
+}
+function setupWheelDrag() {
+  const modal = $('#modal'); let drag = null, ghost = null;
+  function clearPreview() {
+    const ring = modal.querySelector('[data-wheel-area]'); if (!ring) return;
+    ring.querySelector('.insert-slot')?.remove();
+    ring.querySelectorAll('[data-wheel-slot]').forEach(b => { b.classList.remove('drop-target'); b.style.setProperty('--angle', +b.dataset.wheelSlot / S().wheelSlots.length * 360 + 'deg'); });
+  }
+  function dropIndex(e) {
+    const ring = modal.querySelector('[data-wheel-area]'); if (!ring) return null;
+    const rect = ring.getBoundingClientRect(), x = e.clientX - rect.left - rect.width / 2, y = e.clientY - rect.top - rect.height / 2;
+    if (Math.hypot(x, y) > rect.width / 2 + 20) return null;
+    const angle = (Math.atan2(y, x) + Math.PI / 2 + Math.PI * 2) % (Math.PI * 2);
+    return Math.round(angle / (Math.PI * 2) * S().wheelSlots.length) % S().wheelSlots.length;
+  }
+  modal.addEventListener('pointerdown', e => {
+    const source = e.target.closest('[data-drag-item]');
+    if (!source || e.button !== 0) return;
+    drag = { id: source.dataset.dragItem, x: e.clientX, y: e.clientY, active: false, pointer: e.pointerId };
+  });
+  addEventListener('pointermove', e => {
+    if (!drag || drag.pointer !== e.pointerId) return;
+    if (!drag.active && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 7) return;
+    if (!drag.active) { drag.active = true; ghost = document.createElement('div'); ghost.className = 'wheel-drag-ghost'; ghost.innerHTML = icon(drag.id); document.body.append(ghost); }
+    e.preventDefault(); ghost.style.left = e.clientX + 'px'; ghost.style.top = e.clientY + 'px';
+    clearPreview(); const index = dropIndex(e); if (index === null) return;
+    const ring = modal.querySelector('[data-wheel-area]'), slots = S().wheelSlots;
+    const expand = slots.every(Boolean) && slots.length < G.WHEEL_MAX && !slots.includes(drag.id);
+    ring.querySelectorAll('[data-wheel-slot]').forEach(b => {
+      const i = +b.dataset.wheelSlot; b.classList.toggle('drop-target', i === index);
+      if (expand) b.style.setProperty('--angle', (i >= index ? i + 1 : i) / (slots.length + 1) * 360 + 'deg');
+    });
+    if (expand) { const plus = document.createElement('span'); plus.className = 'config-slot insert-slot'; plus.style.setProperty('--angle', index / (slots.length + 1) * 360 + 'deg'); plus.textContent = '＋'; ring.append(plus); }
+  }, { passive: false });
+  function finish(e, cancel = false) {
+    if (!drag) return;
+    const current = drag; drag = null; ghost?.remove(); ghost = null; clearPreview();
+    if (current.active) {
+      ui.dragged = true; setTimeout(() => ui.dragged = false, 0);
+      const index = cancel ? null : dropIndex(e);
+      if (index !== null) G.setWheelSlot(current.id, index);
+    }
+  }
+  addEventListener('pointerup', e => finish(e)); addEventListener('pointercancel', e => finish(e, true));
+  addEventListener('blur', e => finish(e, true));
+  modal.addEventListener('contextmenu', e => { const slot = e.target.closest('[data-wheel-slot]'); if (slot) { e.preventDefault(); G.clearWheelSlot(+slot.dataset.wheelSlot); } });
 }
 
 function panel(title, body, cls = '') {
@@ -169,17 +237,17 @@ function render() {
   switch (openName) {
     case 'intro':
       h = panel('抵達試驗田', `<p class="story">「${esc(G.playerName())}，這片位於本艦停泊點旁的荒地，從今天起就交給你了。」<br><br>博士留下一張字條和一些工具。羅德島需要穩定的補給，而大家也需要一個能喘口氣的地方——<br>翻土、播種、澆水，和幹員們聊聊天，慢慢把這裡經營成大家的家吧。</p>
-        <ul class="tips"><li><b>移動</b>：WASD／方向鍵；按住 Shift 跑步、Ctrl 慢慢走（手機橫放，按住螢幕左半邊拖曳，輕推＝慢慢走）</li><li><b>使用工具</b>：空白鍵或滑鼠左鍵（對準前方一格）</li><li><b>互動／交談／收成</b>：E 或滑鼠右鍵</li><li><b>轉動視角</b>：滑鼠拖曳（手機在螢幕右半邊滑動）；<b>縮放</b>：滾輪（手機雙指）；Z／C 轉 45°、X 回到預設視角</li><li><b>切換工具</b>：Q 打開工具輪盤（手機點右邊的手持泡泡）；終端 I；地圖 M；說明 H</li><li>到池塘或噴泉旁使用澆水壺可裝水；作物要<b>每天澆水</b>才會長大</li><li>把收成放進宿舍旁的<b>貿易站出貨箱</b>，隔天早上結算龍門幣</li><li>拿<b>釣竿</b>面向池塘使用可以釣魚；在背包（I）查看<b>技能、圖鑑、基建派駐</b></li></ul>
+        <ul class="tips"><li><b>移動</b>：WASD／方向鍵；按住 Shift 跑步、R 慢慢走（手機橫放，按住螢幕左半邊拖曳，輕推＝慢慢走）</li><li><b>使用工具</b>：空白鍵或滑鼠左鍵（對準前方一格）</li><li><b>互動／交談／收成</b>：E 或滑鼠右鍵</li><li><b>轉動視角</b>：滑鼠拖曳（手機在螢幕右半邊滑動）；<b>縮放</b>：滾輪（手機雙指）；Z／C 轉 45°、X 回到預設視角</li><li><b>切換工具</b>：按住 Q 開啟工具輪盤，放開裝備選中的物品（手機點右邊的手持泡泡）；終端 I；地圖 M；說明 H</li><li>到池塘或噴泉旁使用澆水壺可裝水；作物要<b>每天澆水</b>才會長大</li><li>把收成放進宿舍旁的<b>貿易站出貨箱</b>，隔天早上結算龍門幣</li><li>拿<b>釣竿</b>面向池塘使用可以釣魚；在背包（I）查看<b>技能、圖鑑、基建派駐</b></li></ul>
         <button class="primary wide" data-act="close">開始工作！</button>`, 'narrow');
       break;
     case 'help':
-      h = panel('操作說明', `<ul class="tips"><li><b>移動</b>：WASD／方向鍵；按住 <b>Shift 跑步</b>、<b>Ctrl 慢慢走</b>（捕蟲用）；手機橫放，按住螢幕<b>左半邊</b>任意位置拖曳（浮動搖桿）</li><li><b>手機按鈕</b>：右下「使用」＝使用工具、「互動」＝交談／收成；右上「全螢幕」可切換全螢幕</li><li><b>使用工具</b>：空白鍵／J／滑鼠左鍵。滑鼠指向身邊的格子可以直接指定目標</li><li><b>互動</b>：E／K／滑鼠右鍵——交談、開門、收成、出貨</li><li><b>轉動視角</b>：按住滑鼠拖曳（左右轉、上下調俯角）；手機在螢幕<b>右半邊</b>滑動</li><li><b>鏡頭遠近</b>：滾輪或 －／＝；手機雙指縮放</li><li><b>Z／C</b>：視角左右轉 45°；<b>X</b>：回到預設視角。移動方向會跟著鏡頭</li><li><b>工具輪盤</b>：Q（手機點手持泡泡）打開，選要拿在手上的工具；數字鍵 1～9、Shift＋滾輪快速切換</li><li><b>終端（口袋／技能／圖鑑／派駐）</b>：I／Tab；<b>地圖</b>：M；<b>選單</b>：Esc</li><li><b>躡手躡腳</b>：按住 Shift（手機輕推搖桿）慢慢走，捕蟲時不容易嚇跑</li></ul>
+      h = panel('操作說明', `<ul class="tips"><li><b>移動</b>：WASD／方向鍵；按住 <b>Shift 跑步</b>、<b>R 慢慢走</b>（捕蟲用）；手機橫放，按住螢幕<b>左半邊</b>任意位置拖曳（浮動搖桿）</li><li><b>手機按鈕</b>：右下「使用」＝使用工具、「互動」＝交談／收成；右上「全螢幕」可切換全螢幕</li><li><b>使用工具</b>：空白鍵／J／滑鼠左鍵。滑鼠指向身邊的格子可以直接指定目標</li><li><b>互動</b>：E／K／滑鼠右鍵——交談、開門、收成、出貨</li><li><b>轉動視角</b>：按住滑鼠拖曳（左右轉、上下調俯角）；手機在螢幕<b>右半邊</b>滑動</li><li><b>鏡頭遠近</b>：滾輪或 －／＝；手機雙指縮放</li><li><b>Z／C</b>：視角左右轉 45°；<b>X</b>：回到預設視角。移動方向會跟著鏡頭</li><li><b>工具輪盤</b>：按住 Q 開啟、移到物品、放開裝備（手機點手持泡泡選擇）；數字鍵 1～9、Shift＋滾輪快速切換</li><li><b>終端（口袋／技能／圖鑑／派駐）</b>：I／Tab；<b>地圖</b>：M；<b>選單</b>：Esc</li><li><b>躡手躡腳</b>：按住 R（手機輕推搖桿）慢慢走，捕蟲時不容易嚇跑</li></ul>
         <h3>農務</h3><ul class="tips"><li>鋤頭翻土 → 選種子對耕地使用 → 每天澆水 → 成熟後按互動收成</li><li>雨天會自動澆水；自動灑水器每天早上澆上下左右 4 格，營養液噴灑器澆周圍 8 格</li><li>作物都是生息演算的食材：稻穀、魔甘草、木屑菌、野紅角；森林的灌木叢還能採到羽獸蛋，運氣好有乳香腺</li><li>沒種東西又乾著的耕地，過夜可能變回草地</li></ul>
         <h3>理智</h3><ul class="tips"><li>使用工具會消耗理智，吃料理可以回復；理智耗盡時無法使用工具</li><li>只有真的有效果的動作才扣理智：揮空、敲不動的岩石、防風林、已經濕的耕地都不會扣</li><li>凌晨 2:00 前一定要回宿舍睡覺，否則會昏倒並被扣醫療費</li><li>醫療部可以付 100 龍門幣回復 50 理智（每天一次）</li></ul>
         <h3>幹員</h3><ul class="tips"><li>每天交談一次 +3% 信賴；送喜歡的禮物信賴大增</li><li>信賴達 50%／100%／150%／200% 會收到回禮</li><li>委託板上的委託可以直接找本人交付</li><li>信賴 ${G.ASSIGN_MIN_TRUST}% 以上可以<b>派駐</b>到農場（自動澆水）、製造站（每天產出材料）、貿易站（出貨加價）</li></ul>
         <h3>釣魚</h3><ul class="tips"><li>拿釣竿面向池塘使用 → 浮標劇烈晃動時按「使用」→ <b>按住</b>讓綠框上升、放開下降，罩住魚直到進度條滿</li><li>有些魚只在夜晚或雨天比較常出現，技能等級高才釣得到稀有魚</li></ul>
         <h3>商人與市集</h3><ul class="tips"><li>沿著大路往東走就是<b>市集</b>，有 10 位商人：調香師（種苗、觀賞植物）、古米（料理、食譜卡）、年（工具升級）、梅爾（灌溉、抽水泵、捕獵籠、設計圖）、艾雅法拉（礦脈分佈圖、尋寶儀）……</li><li>有些商人只在特定日子出現：可頌（週二四六家具型錄）、拜松（週一三五兩倍收購）、暗索（週五六晚上的黑市）、夕（週日廣場畫攤）、斯卡蒂（週三六海邊漁具）</li><li>地圖（M）可以看到今天誰有營業</li></ul>
-        <h3>捕蟲與海釣</h3><ul class="tips"><li>拿捕蟲網對著前方的小蟲使用。走太快靠近會把牠們嚇跑，按住 Ctrl 慢慢走（按住 Shift 跑步更容易嚇跑）</li><li>草地、農田、森林、礦區、海灘各有不同的蟲，雨天和夜晚還有限定種類</li><li>在南邊海岸或棧橋拋竿可以釣到海洋生物；池塘只有岩殼蟹、反殼龜這類淡水生物，海嗣都在海裡</li></ul>
+        <h3>捕蟲與海釣</h3><ul class="tips"><li>拿捕蟲網對著前方的小蟲使用。走太快靠近會把牠們嚇跑，按住 R 慢慢走（按住 Shift 跑步更容易嚇跑）</li><li>草地、農田、森林、礦區、海灘各有不同的蟲，雨天和夜晚還有限定種類</li><li>在南邊海岸或棧橋拋竿可以釣到海洋生物；池塘只有岩殼蟹、反殼龜這類淡水生物，海嗣都在海裡</li></ul>
         <h3>生息演算設施</h3><ul class="tips"><li><b>獸欄</b>：用捕獵籠（放在森林／草原／沙灘／礦區過夜）抓到狩獵物，對著獸欄使用放進去。每天摸摸、餵馴獸口糧，會產出圓圓肉片、帶骨腿肉、蟹鉗、羽獸蛋等食材</li><li><b>蟹蟹抽水泵</b>放在水邊每天採 3 份清水；<b>冶鑄台</b>用清水＋鐵礦石／石材／木材隔夜熔成粗製赤金；種植箱、全自動站每天自動產出。設施頭上浮著圖示就是可以收取了</li><li><b>礦脈分佈圖</b>：巨大岩石、奇異礦脈、澄亮礦脈要先向艾雅法拉買分佈圖才能開採</li></ul>
         <h3>挖寶、委託與節慶</h3><ul class="tips"><li>每天地圖上會埋 3 個<b>埋沒金屬箱</b>，走近時地面會出現裂痕，用鋤頭挖開；熒光棒標出附近 10 格、尋寶儀標出全部</li><li>委託板的<b>補給委託</b>可以分次交東西，交齊一組換設施或遺物；遺物會永久生效（終端的「遺物」分頁）</li><li>每個<b>週日</b> 9:00～16:00 輪流舉辦<b>環廊源石蟲慶典</b>（到廣場噴泉西側登記源石蟲）和<b>海岸釣魚大會</b>（大會時間釣魚自動計分）</li></ul>
         <h3>季節與每天的小驚喜</h3><ul class="tips"><li><b>季節</b>（星露谷）：春夏秋冬各 28 天，景色會跟著變。每種作物有當季，非當季種植長得慢一倍；換季時後勤部會寄信說明</li><li><b>每日目標</b>（動森里程任務）：終端「今日」分頁有 3 個小目標，達成拿龍門幣，全部完成再送駄獸盲盒</li><li><b>今日運勢</b>（星露谷占卜）：運氣好時搖樹、金錢石、漂流瓶都更大方</li><li><b>搖樹</b>（動森）：面向樹按互動，每棵樹每天一次，可能掉樹枝、錢袋、羽獸蛋甚至家具</li><li><b>金錢石</b>（動森）：每天有一顆石頭用十字鎬敲會掉龍門幣，最多 8 下</li><li><b>漂流瓶</b>（動森）：海邊偶爾漂來瓶子，裡面有紙條、料理做法或小禮物</li><li><b>流星</b>（動森）：晴朗的夜晚可能有流星雨，看到流星時按互動許願，隔天海灘會出現晶瑩碎片</li><li><b>信箱</b>（兩者）：宿舍旁的信箱，旗子立起來就是有新信；信賴高的幹員會寄信和小禮物</li></ul>
@@ -198,10 +266,10 @@ function render() {
         const sl = ui.pick != null ? s.inv[ui.pick] : G.selected();
         const it = sl && G.ITEMS[sl.id];
         const held = sl && s.hold === sl.id;
-        b = `<div class="grid pocket">${s.inv.map((v, i) => `<button class="slot ${v && v.id === sl?.id ? 'sel' : ''} ${v && s.hold === v.id ? 'held' : ''}" data-act="pick" data-i="${i}" ${v ? `title="${esc(G.ITEMS[v.id].name)}"` : ''}>${v ? icon(v.id) : ''}${v && v.n > 1 ? `<i class="n">${v.n}</i>` : ''}</button>`).join('')}</div>
+        b = `<div class="inventory-layout"><section><div class="grid pocket">${s.inv.map((v, i) => `<button class="slot ${v && v.id === sl?.id ? 'sel' : ''} ${v && s.hold === v.id ? 'held' : ''}" data-act="pick" data-i="${i}" ${v ? `data-drag-item="${v.id}" title="${esc(G.ITEMS[v.id].name)}"` : ''}>${v ? icon(v.id) : ''}${v && v.n > 1 ? `<i class="n">${v.n}</i>` : ''}</button>`).join('')}</div>
         <div class="detail">${it ? `${icon(sl.id)}<div class="grow"><b>${esc(it.name)}</b>${it.sell ? ` <span class="muted">售價 ${it.sell}</span>` : ''}${it.comfort ? ` <span class="muted">舒適度 +${it.comfort}</span>` : ''}<p>${esc(it.desc || '')}</p>
-          <div class="row left">${held ? '<span class="tag">手上拿著</span><button data-act="unhold">收起來</button>' : `<button class="primary" data-act="hold" data-id="${sl.id}">拿在手上</button>`}${it.type === 'food' ? `<button data-act="eat" data-id="${sl.id}">吃掉（理智 +${it.food}）</button>` : ''}</div></div>` : '<p class="muted">點選口袋裡的東西，可以拿在手上或直接吃掉。工具隨時可以用 Q（手機：點左下的手持圖示）從工具輪盤切換。</p>'}</div>
-        <div class="stats">信賴：${G.npcs.map(a => `<span title="${esc(a.def.name)}"><img src="assets/avatar/${a.def.char}.png" alt="">${s.npc[a.def.id].trust}%</span>`).join('')}</div>`;
+          <div class="row left">${held ? '<span class="tag">手上拿著</span><button data-act="unhold">收起來</button>' : `<button class="primary" data-act="hold" data-id="${sl.id}">拿在手上</button>`}${it.type === 'food' ? `<button data-act="eat" data-id="${sl.id}">吃掉（理智 +${it.food}）</button>` : ''}</div></div>` : '<p class="muted">點選口袋裡的東西，可以拿在手上或直接吃掉。按住 Q、移到物品上再放開即可裝備；手機點左下手持圖示。右側可拖曳配置輪盤。</p>'}</div>
+        <div class="stats">信賴：${G.npcs.map(a => `<span title="${esc(a.def.name)}"><img src="assets/avatar/${a.def.char}.png" alt="">${s.npc[a.def.id].trust}%</span>`).join('')}</div></section>${configWheelHtml()}</div>`;
       } else if (tab === 'skill') {
         const c = G.comfort();
         b = `<div class="list">${Object.entries(G.SKILLS).map(([k, d]) => {
@@ -379,10 +447,13 @@ function drawMap() {
 }
 
 function onModalClick(e) {
+  if (ui.dragged) return;
   const b = e.target.closest('[data-act]');
   if (!b) { if (e.target.id === 'modal' && openName !== 'summary' && openName !== 'intro') UI.close(); return; }
   const s = S(), act = b.dataset.act, i = +b.dataset.i;
   switch (act) {
+    case 'wassign': { ui.wheelSelected = +b.dataset.wheelSlot; const item = s.inv[ui.pick]?.id; if (item) G.setWheelSlot(item, ui.wheelSelected); break; }
+    case 'wclear': if (ui.wheelSelected != null) G.clearWheelSlot(ui.wheelSelected); else UI.toast(null, '請先點選要移除的輪盤格。'); break;
     case 'close': UI.close(); return;
     case 'open': UI.close(); UI.open(b.dataset.n); return;
     case 'save': G.save(); UI.toast(null, '已存檔。'); return;

@@ -1,0 +1,168 @@
+{
+  "repository": "https://github.com/isHarryh/Ark-Models",
+  "commit": "40f15061a722e2d7afbc743c75d991b4db3c0203",
+  "models": {
+    "enemy_1178_dscorp": {
+      "sourceDirectory": "1178_dscorp",
+      "sourceName": "暗潮钳兽",
+      "files": [
+        "enemy_1178_dscorp.atlas",
+        "enemy_1178_dscorp.png",
+        "enemy_1178_dscorp.skel"
+      ]
+    },
+    "enemy_1150_dsjely": {
+      "sourceDirectory": "1150_dsjely",
+      "sourceName": "浮海飘航者",
+      "files": [
+        "enemy_1150_dsjely.atlas",
+        "enemy_1150_dsjely.png",
+        "enemy_1150_dsjely.skel"
+      ]
+    },
+    "enemy_10133_pycrol": {
+      "sourceDirectory": "10133_pycrol",
+      "sourceName": "反壳龟",
+      "files": [
+        "enemy_10133_pycrol.atlas",
+        "enemy_10133_pycrol.png",
+        "enemy_10133_pycrol.skel"
+      ]
+    },
+    "enemy_2025_syufo": {
+      "sourceDirectory": "2025_syufo",
+      "sourceName": "掠海漂移体",
+      "files": [
+        "enemy_2025_syufo.atlas",
+        "enemy_2025_syufo.png",
+        "enemy_2025_syufo.skel"
+      ]
+    },
+    "enemy_1148_dssbr": {
+      "sourceDirectory": "1148_dssbr",
+      "sourceName": "底海滑动者",
+      "files": [
+        "enemy_1148_dssbr.atlas",
+        "enemy_1148_dssbr.png",
+        "enemy_1148_dssbr.skel"
+      ]
+    },
+    "enemy_7006_xbcrab": {
+      "sourceDirectory": "7006_xbcrab",
+      "sourceName": "岩壳蟹",
+      "files": [
+        "enemy_7006_xbcrab.atlas",
+        "enemy_7006_xbcrab.png",
+        "enemy_7006_xbcrab.skel"
+      ]
+    },
+    "enemy_2021_syfish": {
+      "sourceDirectory": "2021_syfish",
+      "sourceName": "骨海漂流体",
+      "files": [
+        "enemy_2021_syfish.atlas",
+        "enemy_2021_syfish.png",
+        "enemy_2021_syfish.skel"
+      ]
+    },
+    "enemy_1147_dshond": {
+      "sourceDirectory": "1147_dshond",
+      "sourceName": "壳海狂奔者",
+      "files": [
+        "enemy_1147_dshond.atlas",
+        "enemy_1147_dshond.png",
+        "enemy_1147_dshond.skel"
+      ]
+    },
+    "enemy_2035_sybox": {
+      "sourceDirectory": "2035_sybox",
+      "sourceName": "箱形恐鱼",
+      "files": [
+        "enemy_2035_sybox.atlas",
+        "enemy_2035_sybox.png",
+        "enemy_2035_sybox.skel"
+      ]
+    },
+    "enemy_1149_dsbow": {
+      "sourceDirectory": "1149_dsbow",
+      "sourceName": "脊海喷吐者",
+      "files": [
+        "enemy_1149_dsbow.atlas",
+        "enemy_1149_dsbow.png",
+        "enemy_1149_dsbow.skel"
+      ]
+    },
+    "enemy_1152_dsurch": {
+      "sourceDirectory": "1152_dsurch",
+      "sourceName": "囊海爬行者",
+      "files": [
+        "enemy_1152_dsurch.atlas",
+        "enemy_1152_dsurch.png",
+        "enemy_1152_dsurch.skel"
+      ]
+    },
+    "enemy_10008_trbbox": {
+      "sourceDirectory": "10008_trbbox",
+      "sourceName": "宝箱恐鱼",
+      "files": [
+        "enemy_10008_trbbox.atlas",
+        "enemy_10008_trbbox.png",
+        "enemy_10008_trbbox.skel"
+      ]
+    },
+    "enemy_1305_mhslim_2": {
+      "sourceDirectory": "7501_rmhslm_2",
+      "sourceName": "炽焰源石虫（赛虫）",
+      "files": [
+        "enemy_1305_mhslim_2.atlas",
+        "enemy_1305_mhslim_2.png",
+        "enemy_1305_mhslim_2.skel"
+      ]
+    },
+    "enemy_1305_mhslim": {
+      "sourceDirectory": "7501_rmhslm",
+      "sourceName": "灼热源石虫（赛虫）",
+      "files": [
+        "enemy_1305_mhslim.atlas",
+        "enemy_1305_mhslim.png",
+        "enemy_1305_mhslim.skel"
+      ]
+    },
+    "enemy_6003_trsslm": {
+      "sourceDirectory": "7509_rtrslm",
+      "sourceName": "“闪亮噗噜”（赛虫）",
+      "files": [
+        "enemy_6003_trsslm.atlas",
+        "enemy_6003_trsslm.png",
+        "enemy_6003_trsslm.skel"
+      ]
+    },
+    "enemy_1151_dslntc": {
+      "sourceDirectory": "1151_dslntc",
+      "sourceName": "钵海收割者",
+      "files": [
+        "enemy_1151_dslntc.atlas",
+        "enemy_1151_dslntc.png",
+        "enemy_1151_dslntc.skel"
+      ]
+    },
+    "enemy_1153_dsexcu": {
+      "sourceDirectory": "1153_dsexcu",
+      "sourceName": "始海穿刺者",
+      "files": [
+        "enemy_1153_dsexcu.atlas",
+        "enemy_1153_dsexcu.png",
+        "enemy_1153_dsexcu.skel"
+      ]
+    },
+    "enemy_2022_syzeni": {
+      "sourceDirectory": "2022_syzeni",
+      "sourceName": "固海凿石者",
+      "files": [
+        "enemy_2022_syzeni.atlas",
+        "enemy_2022_syzeni.png",
+        "enemy_2022_syzeni.skel"
+      ]
+    }
+  }
+}

@@ -1,12 +1,13 @@
 // 畫面風格：讓 3D 環境貼近 Spine 小人的 2D 動畫風格
-//   1. 卡通著色（MeshToonMaterial＋三階明暗）
+//   1. 卡通著色（MeshToonMaterial＋五階柔和明暗）
 //   2. 後製描邊：以深度的拉普拉斯值找輪廓，畫上「比底色更深的同色線」，像手繪線稿
-//   3. 調色：微幅提高飽和、暖色、暗角
+//   3. 調色：統一低彩度的暖灰底色、夜色與柔和暗角
 //   4. 漸層天空與雲
 import * as THREE from '../vendor/three.module.min.js';
 
-const tones = new Uint8Array([105, 175, 255]);
-export const gradientMap = new THREE.DataTexture(tones, 3, 1, THREE.RedFormat);
+// 放寬中間色階：保留動畫明暗分區，減少模型表面像硬塑膠的強烈切面。
+const tones = new Uint8Array([128, 171, 207, 239, 255]);
+export const gradientMap = new THREE.DataTexture(tones, 5, 1, THREE.RedFormat);
 gradientMap.minFilter = gradientMap.magFilter = THREE.NearestFilter;
 gradientMap.needsUpdate = true;
 
@@ -65,13 +66,14 @@ void main(){
   float edge = smoothstep(0.035, 0.11, lap);
   edge *= 1.0 - smoothstep(70.0, 150.0, d0);
   // 線條＝底色壓暗並偏冷，像動畫的色線
-  vec3 inkc = c * vec3(0.30, 0.30, 0.38);
-  c = mix(c, inkc, edge * 0.9);
+  vec3 inkc = c * vec3(0.43, 0.46, 0.53);
+  c = mix(c, inkc, edge * 0.65);
   // 調色：飽和度、暖色調、暗角
   float l = dot(c, vec3(0.299, 0.587, 0.114));
-  c = mix(vec3(l), c, 1.12);
-  c *= mix(vec3(1.03, 1.0, 0.96), vec3(0.92, 0.97, 1.08), night);
-  vec2 q = vUv - 0.5; c *= 1.0 - dot(q, q) * 0.38;
+  c = mix(vec3(l), c, 0.96);
+  c *= mix(vec3(1.025, 1.01, 0.99), vec3(0.93, 0.98, 1.07), night);
+  c += vec3(0.008, 0.010, 0.014) * (1.0 - smoothstep(0.0, 0.4, l));
+  vec2 q = vUv - 0.5; c *= 1.0 - dot(q, q) * 0.23;
   gl_FragColor = linearToOutputTexel(vec4(max(c, 0.0), 1.0));
 }`;
 export class Post {

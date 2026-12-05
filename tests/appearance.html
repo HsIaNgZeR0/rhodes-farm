@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<meta charset="utf-8">
+<title>角色與環境美術驗收</title>
+<style>body{margin:0;background:#202831;color:#eee;font:14px sans-serif}nav{height:48px;display:flex;gap:8px;align-items:center;padding:0 12px}button{padding:7px 14px}iframe{display:block;width:100%;height:calc(100vh - 48px);border:0}#status{margin-left:auto}</style>
+<nav><button data-scene="day">晴天</button><button data-scene="rain">雨天</button><button data-scene="night">夜晚</button><button data-scene="shade">建築陰影</button><button id="rotate">轉動視角</button><button id="sleep">過夜</button><button id="finish">結束並還原存檔</button><span id="status">載入中</span></nav>
+<iframe src="../index.html" title="遊戲美術預覽"></iframe>
+<script type="module">
+// 使用既有測試掛鉤驗收不同光線；離開時還原測試前的存檔。
+const frame = document.querySelector('iframe'), key = 'rhodesFarm.save.v1';
+const original = localStorage.getItem(key); let G, finished = false;
+const status = document.querySelector('#status');
+function restore() {
+  if (finished) return; finished = true; frame.remove();
+  if (original === null) localStorage.removeItem(key); else localStorage.setItem(key, original);
+  status.textContent = '已還原原有存檔';
+}
+document.querySelector('#finish').onclick = restore;
+addEventListener('pagehide', restore);
+frame.onload = async () => {
+  try {
+    G = frame.contentWindow.RF; await G.start('amiya', false);
+    frame.contentDocument.querySelector('#title').hidden = true;
+    frame.contentDocument.querySelector('#hud').hidden = false;
+    frame.contentDocument.querySelector('#modal [data-act="close"]')?.click();
+    G.paused = true;
+    const set = scene => {
+      G.state.time = scene === 'night' ? 1260 : 720;
+      G.state.weather = scene === 'rain' ? 'rain' : 'sun';
+      G.player.x = scene === 'shade' ? 7.5 : 10.5; G.player.z = 7.2;
+      G.player.chibi.group.position.set(G.player.x, 0, G.player.z);
+      G.step(60); status.textContent = '已顯示：' + ({day:'晴天',rain:'雨天',night:'夜晚',shade:'建築陰影'})[scene];
+    };
+    document.querySelectorAll('[data-scene]').forEach(b => b.onclick = () => set(b.dataset.scene));
+    document.querySelector('#rotate').onclick = () => {
+      G.paused = false;
+      frame.contentWindow.dispatchEvent(new KeyboardEvent('keydown', {key:'c'}));
+      G.paused = true;
+      G.step(60); frame.contentWindow.dispatchEvent(new KeyboardEvent('keyup', {key:'c'}));
+      status.textContent = '已轉動視角';
+    };
+    document.querySelector('#sleep').onclick = () => {
+      G.endDay(); G.step(3); status.textContent = '過夜完成：第 ' + G.state.day + ' 天';
+    };
+    set('day');
+  } catch (e) { status.textContent = '驗收錯誤：' + e.message; console.error(e); }
+};
+</script>
+</html>

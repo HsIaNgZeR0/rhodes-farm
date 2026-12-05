@@ -2,12 +2,19 @@
 // 再以 Three.js 看板平面取用各自那一格，讓小人能和樹木、建築正確前後遮擋。
 import * as THREE from '../vendor/three.module.min.js';
 
-const SIZE = 1280, CELL = 256, COLS = SIZE / CELL;
+const CELL = 256;
 const WORLD_CELL = 2.1;          // 一格在世界中的寬度（1 格地磚＝1）
 const FOOT = 14;                  // 腳底距格子底邊的像素
 
+// 動畫名稱別名：幹員基建小人用 Relax／Move，敵人用 Idle／Move_Loop 等
+const ALIAS = { Relax: ['Relax', 'Idle', 'Default', 'Idle_Loop'], Move: ['Move', 'Move_Loop', 'Run_Loop', 'Move_Begin'], Interact: ['Interact', 'Attack', 'Skill'] };
+
 export class ChibiAtlas {
-  constructor() {
+  // opts.path(ch) → { base, file }；opts.size 圖集邊長（格數＝size/256）
+  constructor(opts = {}) {
+    this.path = opts.path || (ch => ({ base: `assets/spine/${ch}/`, file: `build_${ch}` }));
+    this.fitBounds = !!opts.fitBounds;
+    const SIZE = this.SIZE = opts.size || 1280; this.COLS = SIZE / CELL; this.free = [];
     this.canvas = document.createElement('canvas');
     this.canvas.width = this.canvas.height = SIZE;
     const gl = this.canvas.getContext('webgl', { alpha: true, premultipliedAlpha: false, antialias: true, preserveDrawingBuffer: true });
@@ -21,13 +28,28 @@ export class ChibiAtlas {
     this.texture.colorSpace = THREE.SRGBColorSpace;
     this.texture.minFilter = THREE.LinearFilter;
     this.texture.generateMipmaps = false;
-    this.material = new THREE.MeshBasicMaterial({ map: this.texture, alphaTest: 0.35, side: THREE.DoubleSide, fog: true });
+    // 原圖已有線稿與明暗；保留少量底光，再接收場景光和建築陰影。
+    this.material = new THREE.MeshLambertMaterial({ map: this.texture, color: 0xbfc3c8,
+      emissive: 0xffffff, emissiveMap: this.texture, emissiveIntensity: .12,
+      alphaTest: .18, side: THREE.DoubleSide, fog: true });
+    this.material.onBeforeCompile = shader => {
+      // 看板會轉向鏡頭，受光法線固定朝上，避免旋轉視角就突然變黑或變亮。
+      shader.vertexShader = shader.vertexShader.replace('#include <defaultnormal_vertex>',
+        '#include <defaultnormal_vertex>\ntransformedNormal = normalize(mat3(viewMatrix) * vec3(0.0, 1.0, 0.0));');
+    };
+    this.material.customProgramCacheKey = () => 'chibi-ground-light-v1';
+    const cv = document.createElement('canvas'); cv.width = cv.height = 64;
+    const ctx = cv.getContext('2d'), gradient = ctx.createRadialGradient(32, 32, 3, 32, 32, 31);
+    gradient.addColorStop(0, 'rgba(34,42,46,.48)'); gradient.addColorStop(.45, 'rgba(34,42,46,.22)'); gradient.addColorStop(1, 'rgba(34,42,46,0)');
+    ctx.fillStyle = gradient; ctx.fillRect(0, 0, 64, 64);
+    this.shadowTexture = new THREE.CanvasTexture(cv);
+    this.shadowMaterial = new THREE.MeshBasicMaterial({ map: this.shadowTexture, transparent: true, depthWrite: false, opacity: .8, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
     this.acc = 0;
   }
 
   loadData(ch) {
     if (this.cache.has(ch)) return this.cache.get(ch);
-    const base = `assets/spine/${ch}/`, file = `build_${ch}`;
+    const { base, file } = this.path(ch);
     const p = new Promise((res, rej) => {
       const am = new spine.webgl.AssetManager(this.ctx, base);
       am.loadBinary(file + '.skel'); am.loadTextureAtlas(file + '.atlas');
@@ -40,10 +62,10 @@ export class ChibiAtlas {
             const data = bin.readSkeletonData(am.get(file + '.skel'));
             const sk = new spine.Skeleton(data); sk.setToSetupPose();
             const st = new spine.AnimationState(new spine.AnimationStateData(data));
-            const relax = data.findAnimation('Relax') ? 'Relax' : data.animations[0].name;
+            const relax = ALIAS.Relax.find(n => data.findAnimation(n)) || data.animations[0].name;
             st.setAnimation(0, relax, true); st.update(0); st.apply(sk); sk.updateWorldTransform();
             const off = new spine.Vector2(), size = new spine.Vector2(); sk.getBounds(off, size, []);
-            res({ data, h: size.y, w: size.x });
+            res({ data, h: size.y, w: size.x, ox: off.x, oy: off.y });
           } catch (e) { rej(e); }
         } else if (am.hasErrors() || performance.now() - t0 > 20000) rej(new Error('小人載入失敗 ' + ch));
         else setTimeout(wait, 30);
@@ -57,19 +79,23 @@ export class ChibiAtlas {
   // 建立一個角色，回傳 { mesh, setAnim, face }
   async create(ch, height = 1.55) {
     // 先保留格位（多位幹員同時載入時，不能等載完才決定位置）
-    this.reserved = (this.reserved || 0) + 1;
-    const idx = this.reserved - 1;
+    const COLS = this.COLS;
+    let idx;
+    if (this.free.length) idx = this.free.pop();
+    else { this.reserved = (this.reserved || 0) + 1; idx = this.reserved - 1; }
     if (idx >= COLS * COLS) throw new Error('小人圖集已滿');
-    const info = await this.loadData(ch);
+    let info;
+    try { info = await this.loadData(ch); } catch (e) { this.free.push(idx); throw e; }
     const sk = new spine.Skeleton(info.data);
     const st = new spine.AnimationState(new spine.AnimationStateData(info.data));
     st.data.defaultMix = 0.15;
     const has = n => !!info.data.findAnimation(n);
+    const pick = n => has(n) ? n : (ALIAS[n] || []).find(has) || ALIAS.Relax.find(has) || info.data.animations[0].name;
     // 小人在格子中約 190px 高
     const scale = Math.min(190 / Math.max(80, info.h), 230 / Math.max(60, info.w));
     sk.scaleX = sk.scaleY = scale;
     const col = idx % COLS, row = Math.floor(idx / COLS);
-    const slot = { sk, st, col, row, scale, face: 1, anim: '', has, visible: true };
+    const slot = { sk, st, col, row, scale, ox: this.fitBounds ? info.ox + info.w / 2 : 0, oy: this.fitBounds ? info.oy : 0, face: 1, anim: '', has, visible: true };
     this.slots.push(slot);
 
     // 看板平面：底邊對齊腳底
@@ -81,22 +107,25 @@ export class ChibiAtlas {
     for (let i = 0; i < uv.count; i++) uv.setXY(i, u0 + uv.getX(i) * d, v0 + uv.getY(i) * d);
     const mesh = new THREE.Mesh(geo, this.material);
     mesh.castShadow = false;
-    // 角色陰影
-    const shadow = new THREE.Mesh(new THREE.CircleGeometry(0.32, 20), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.28, depthWrite: false }));
-    shadow.rotation.x = -Math.PI / 2; shadow.position.y = 0.02;
+    mesh.receiveShadow = true;
+    // 腳底以柔邊接觸陰影落地，不再出現硬邊的圓形底盤。
+    const shadow = new THREE.Mesh(new THREE.PlaneGeometry(.95 * height / 1.55, .62 * height / 1.55), this.shadowMaterial);
+    shadow.rotation.x = -Math.PI / 2; shadow.position.y = 0.025;
     const group = new THREE.Group(); group.add(mesh, shadow);
 
     const api = {
       group, mesh, slot,
       setAnim(name, loop = true, speed = 1) {
-        if (!has(name)) name = has('Relax') ? 'Relax' : info.data.animations[0].name;
+        name = pick(name);
         if (slot.anim === name && loop) return;
         slot.anim = name;
         const e = st.setAnimation(0, name, loop); e.timeScale = speed;
-        if (!loop) { st.addAnimation(0, has('Relax') ? 'Relax' : name, true, 0); slot.anim = name + '#once'; }
+        if (!loop) { st.addAnimation(0, pick('Relax'), true, 0); slot.anim = name + '#once'; }
       },
       face(dir) { if (dir) slot.face = dir > 0 ? 1 : -1; },
       show(v) { slot.visible = v; group.visible = v; },
+      // 釋放格位（蟲消失時），讓之後生成的敵人可以重用
+      dispose: () => { const i = this.slots.indexOf(slot); if (i >= 0) this.slots.splice(i, 1); this.free.push(idx); geo.dispose(); shadow.geometry.dispose(); },
       duration: n => info.data.findAnimation(n)?.duration || 0,
     };
     api.setAnim('Relax');
@@ -109,7 +138,7 @@ export class ChibiAtlas {
     this.acc += dt;
     if (this.acc < 1 / 24) return;
     this.acc = 0;
-    const gl = this.gl, r = this.renderer;
+    const gl = this.gl, r = this.renderer, SIZE = this.SIZE;
     gl.viewport(0, 0, SIZE, SIZE);
     gl.disable(gl.SCISSOR_TEST);
     gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
@@ -121,7 +150,7 @@ export class ChibiAtlas {
       gl.scissor(x0, y0, CELL, CELL);
       s.st.apply(s.sk);
       s.sk.scaleX = s.scale * s.face; s.sk.scaleY = s.scale;
-      s.sk.x = x0 + CELL / 2; s.sk.y = y0 + FOOT;
+      s.sk.x = x0 + CELL / 2 - s.ox * s.scale * s.face; s.sk.y = y0 + FOOT - s.oy * s.scale;
       s.sk.updateWorldTransform();
       r.begin(); r.drawSkeleton(s.sk, true); r.end();
     }

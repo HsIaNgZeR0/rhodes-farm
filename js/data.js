@@ -20,7 +20,7 @@ export const ITEMS = {
   axe:   { name: '斧頭', type: 'tool', desc: '砍樹，取得木材。' },
   pick:  { name: '十字鎬', type: 'tool', desc: '敲碎礦岩，取得礦物。也能收回擺放的東西。' },
   rod:   { name: '釣竿', type: 'tool', desc: '對著水面使用來拋竿。魚上鉤（出現「！」）時再按一次使用，接著按住使用鍵讓綠色框罩住魚。' },
-  net:   { name: '捕蟲網', type: 'tool', price: 300, desc: '對著前方的小蟲使用來捕捉。慢慢靠近（按住 Ctrl 或輕推搖桿）比較不會嚇跑牠們；按住 Shift 跑步會更容易嚇跑。' },
+  net:   { name: '捕蟲網', type: 'tool', price: 300, desc: '對著前方的小蟲使用來捕捉。慢慢靠近（按住 R 或輕推搖桿）比較不會嚇跑牠們；按住 Shift 跑步會更容易嚇跑。' },
 
   // 種子（圖示用作物本身的官方圖，介面加上「種」字角標）
   seed_rice:     { name: '稻穀種苗', type: 'seed', crop: 'rice', icon: 'sandbox_1_wheat', price: 25, desc: '當季：春、夏。4 天成熟。稻穀是生息演算裡最常見的食材，幾乎每道料理都用得到。' },
@@ -254,6 +254,26 @@ export const BUGS = [
   { id: 'bug_glow', hab: 'any', w: 8, night: true, col: [0x2a4a5a, 0x7fe3f0] },
   { id: 'bug_shiny', hab: 'any', w: .35, col: [0xf4e8a0, 0xffffff] },
 ];
+// 原作敵人 Spine 模型（assets/enemy_spine/<key>/）：[敵人 key, 世界高度]
+// 對應依 sandbox_perm_table.json（蟲＝insect 掉落、動物＝livestockProduceData）。
+// 競賽蟲目錄沿用原種的同名骨架與貼圖；新增素材來源版本記於 assets/enemy_spine/sources.json。
+export const ENEMY_MODEL = {
+  bug_slime: ['enemy_1007_slime', .7], bug_slimea: ['enemy_1007_slime_2', .75], bug_acid: ['enemy_1004_mslime', .7], bug_acida: ['enemy_1004_mslime_2', .75],
+  bug_bslime: ['enemy_1021_bslime', .7], bug_bslimea: ['enemy_1021_bslime_2', .75], bug_hot: ['enemy_1305_mhslim', .7], bug_fire: ['enemy_1305_mhslim_2', .8], bug_shiny: ['enemy_6003_trsslm', .7],
+  bug_boom: ['enemy_7018_scarab', .75], bug_wing: ['enemy_7044_xblbug', .8], bug_charge: ['enemy_7045_xbtd', .8], bug_armor: ['enemy_7046_xbslug', .8],
+  bug_black: ['enemy_1246_aslime', .7], bug_blacka: ['enemy_1246_aslime_2', .75], bug_spider: ['enemy_1132_sarchn', .8], bug_spidera: ['enemy_1132_sarchn_2', .85],
+  bug_bigspider: ['enemy_1133_harchn', 1.1], bug_bigspidera: ['enemy_1133_harchn_2', 1.15], bug_jaw: ['enemy_18002_lhbetl', .8], bug_berry: ['enemy_10002_trtrsl', .75],
+  bug_tree: ['enemy_7065_xbpnst', .85], bug_shell: ['enemy_10131_pycshd', .75], bug_wind: ['enemy_7073_xblcst', .85], bug_ice: ['enemy_1067_snslime', .7],
+  bug_glow: ['enemy_6008_mtslms', .75], bug_stag: ['enemy_18004_lhbmom', 1.1], bug_rainbow: ['enemy_18007_lhbque', 1.1],
+  sea_diaman: ['enemy_1016_diaman', .8], sea_chest: ['enemy_7068_xbchst', 1.2],
+  an_hopper: ['enemy_7036_xbdeerb', 1.05], an_hopper2: ['enemy_7036_xbdeerb_2', 1.45], an_moss: ['enemy_7037_xbbullb', 1.1], an_moss2: ['enemy_7037_xbbullb_2', 1.5],
+  an_crab: ['enemy_7038_xbcrabb', 1], an_crab2: ['enemy_7038_xbcrabb_2', 1.1], an_crab3: ['enemy_7040_xbcrab2b', 1.5], an_bird: ['enemy_7042_xbmothb', 1],
+  fish_crab: ['enemy_7006_xbcrab', .8], fish_turtle: ['enemy_10133_pycrol', .8], sea_scorp: ['enemy_1178_dscorp', .9],
+  fish_ray: ['enemy_2025_syufo', .8], fish_jelly: ['enemy_1150_dsjely', .9], fish_slide: ['enemy_1148_dssbr', .8],
+  fish_bone: ['enemy_2021_syfish', .9], fish_box: ['enemy_2035_sybox', 1], fish_chest: ['enemy_10008_trbbox', 1],
+  sea_hond: ['enemy_1147_dshond', .8], sea_urch: ['enemy_1152_dsurch', .8], sea_bow: ['enemy_1149_dsbow', .9],
+  sea_lntc: ['enemy_1151_dslntc', 1], sea_zeni: ['enemy_2022_syzeni', .9], sea_excu: ['enemy_1153_dsexcu', 1.1],
+};
 // 引誘器吸引的稀有源石蟲
 export const LURE_BUGS = ['bug_slimea', 'bug_acida', 'bug_bslimea', 'bug_boom', 'bug_fire', 'bug_spidera', 'bug_blacka', 'bug_shiny'];
 
