@@ -335,6 +335,8 @@ addEventListener('keydown', e => {
     return;
   }
   keys.add(k);
+  // Ctrl 用來慢慢走：擋掉瀏覽器的 Ctrl＋S／D／A／E／J 等快捷鍵（Ctrl＋W 關分頁瀏覽器不讓擋，改用離開確認）
+  if (e.ctrlKey && k !== 'control' && !['c', 'v', 'x', 'r', 'f5', 'tab'].includes(k)) e.preventDefault();
   if (k === ' ' || k === 'j') { useTool(); e.preventDefault(); }
   else if (k === 'e' || k === 'k' || k === 'enter') interact();
   else if (k === 'i' || k === 'tab' || k === 'b') { UI.open('inv'); e.preventDefault(); }
@@ -351,6 +353,8 @@ addEventListener('keydown', e => {
 });
 addEventListener('keyup', e => { const k = e.key.toLowerCase(); keys.delete(k); if (k === ' ' || k === 'j' || k === 'e' || k === 'k') G.hold = false; });
 addEventListener('blur', () => keys.clear());
+// 按住 Ctrl 慢慢走時誤按 Ctrl＋W 會關掉分頁：這時先跳出離開確認，避免遺失進度
+addEventListener('beforeunload', e => { if (keys.has('control') && G.state && !G.paused) { save(); e.preventDefault(); e.returnValue = ''; } });
 const ray = new THREE.Raycaster(), plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), ndc = new THREE.Vector2(), hit = new THREE.Vector3();
 // 拖曳轉動鏡頭；沒拖動的點擊才算使用工具／互動。
 // 觸控（主流手遊配置）：左半螢幕＝浮動搖桿（按到哪裡就出現在哪裡），右半螢幕＝滑動轉視角、雙指縮放。
@@ -685,7 +689,7 @@ function updateFishing(dt) {
   lineGeo.attributes.position.needsUpdate = true;
 }
 // ───────── 捕蟲 ─────────
-// 小蟲在玩家附近依地區、時間與天氣生成；跑太快靠近會被嚇跑，慢慢走（Shift／輕推搖桿）比較安全。
+// 小蟲在玩家附近依地區、時間與天氣生成；走太快靠近會被嚇跑（跑步更容易），慢慢走（Ctrl／輕推搖桿）比較安全。
 const bugs = [];
 const isNight = () => { const t = S().time; return t >= 1140 || t < 300; };
 function bugSpotOk(def, x, z) {
@@ -729,7 +733,7 @@ function updateBugs(dt) {
     const b = bugs[i], dp = Math.hypot(b.x - player.x, b.z - player.z);
     if (dp > 34 || (b.def.night && !night && !b.lured)) { removeBug(b); continue; }
     // 被嚇到
-    const scare = player.gait === 'run' ? 3.2 - lv * .12 : player.gait === 'sneak' ? .9 : 0;
+    const scare = player.gait === 'run' ? 4.4 - lv * .12 : player.gait === 'walk' ? 3.2 - lv * .12 : player.gait === 'sneak' ? .9 : 0;
     if (!b.flee && dp < scare) { b.flee = 1.6; b.mesh.userData.inner.position.y = .25; }
     if (b.flee > 0) {
       b.flee -= dt;
@@ -1533,19 +1537,20 @@ function updatePlayer(dt) {
     }
   }
   const moving = len > .15 && player.lock <= 0;
-  // 輕推搖桿或按住 Shift＝躡手躡腳（捕蟲用）
-  const sneak = keys.has('shift') || (len > .15 && len < .62 && (joy.x || joy.z));
-  player.gait = !moving ? 'still' : sneak ? 'sneak' : 'run';
+  // 按住 Ctrl 或輕推搖桿＝躡手躡腳（捕蟲用）；按住 Shift＝跑步
+  const sneak = keys.has('control') || (len > .15 && len < .62 && (joy.x || joy.z));
+  const run = !sneak && keys.has('shift');
+  player.gait = !moving ? 'still' : sneak ? 'sneak' : run ? 'run' : 'walk';
   if (moving) {
     mx /= Math.max(1, len); mz /= Math.max(1, len);
     const tired = S().sanity <= 0 ? .55 : 1;
-    const sp = 4.2 * dt * tired * (keys.has('shift') ? .45 : 1);
+    const sp = 4.2 * dt * tired * (sneak ? .45 : run ? 1.6 : 1);
     const nx = player.x + mx * sp, nz = player.z + mz * sp;
     if (walkable(nx, player.z)) player.x = nx;
     if (walkable(player.x, nz)) player.z = nz;
     if (Math.abs(mx) > Math.abs(mz)) { player.fx = Math.sign(mx); player.fz = 0; } else { player.fx = 0; player.fz = Math.sign(mz); }
     const sx = mx * cy - mz * sy; if (Math.abs(sx) > .1) player.chibi.face(sx > 0 ? 1 : -1);
-    player.chibi.setAnim('Move', true, tired < 1 || sneak ? .55 : 1);
+    player.chibi.setAnim('Move', true, tired < 1 || sneak ? .55 : run ? 1.45 : 1);
   } else if (player.lock <= 0) player.chibi.setAnim('Relax');
   player.chibi.group.position.set(player.x, groundY(player.x, player.z), player.z);
 }
