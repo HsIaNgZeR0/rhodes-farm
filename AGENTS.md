@@ -11,7 +11,8 @@
 - **玩法照抄星露谷／動森，造型換成明日方舟**：例如獸欄＝星露谷畜舍、挖埋沒金屬箱＝動森挖化石。新增玩法時在註解寫明出自哪款遊戲。
 - **角色要符合原作**：幹員台詞、喜好不可亂編；寫不準的寧可先不做。
 - 操作角色固定為阿米婭，其他幹員都是 NPC。
-- 不要部署，也不要建立 GitHub repo，除非使用者明確要求。
+- GitHub：https://github.com/HsIaNgZeR0/rhodes-farm （main 分支）。GitHub Pages 直接發佈 main 根目錄：https://hsiangzer0.github.io/rhodes-farm/ ，推送到 main 就等於上線，約 1 分鐘生效。
+- 推送前先 `git pull --rebase`，避免覆蓋另一邊的提交；不要 force push。
 - commit 結尾附上各自的 Co-Authored-By。
 
 ## 檔案結構
