@@ -46,6 +46,10 @@ export class ChibiAtlas {
     ctx.fillStyle = gradient; ctx.fillRect(0, 0, 64, 64);
     this.shadowTexture = new THREE.CanvasTexture(cv);
     this.shadowMaterial = new THREE.MeshBasicMaterial({ map: this.shadowTexture, transparent: true, depthWrite: false, opacity: .8, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
+    // 投影：用同一張圖集的剪影平鋪在地上，朝太陽反方向（場景太陽在東南上方）。
+    // 主場景陰影貼圖不逐幀更新，所以小人改用平面剪影，邊緣俐落、貼近賽璐珞畫風。
+    this.castMaterial = new THREE.MeshBasicMaterial({ map: this.texture, color: 0x1a2030, transparent: true, opacity: .5,
+      alphaTest: .35, depthWrite: false, side: THREE.DoubleSide, fog: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
     this.acc = 0;
   }
 
@@ -113,7 +117,9 @@ export class ChibiAtlas {
     // 腳底以柔邊接觸陰影落地，不再出現硬邊的圓形底盤。
     const shadow = new THREE.Mesh(new THREE.PlaneGeometry(.95 * height / 1.55, .62 * height / 1.55), this.shadowMaterial);
     shadow.rotation.x = -Math.PI / 2; shadow.position.y = 0.025;
-    const group = new THREE.Group(); group.add(mesh, shadow);
+    const cast = new THREE.Mesh(geo, this.castMaterial);
+    cast.rotation.set(-Math.PI / 2, 0.985, 0, 'YXZ'); cast.scale.set(1, .85, 1); cast.position.y = 0.03; cast.renderOrder = 1;
+    const group = new THREE.Group(); group.add(mesh, shadow, cast);
 
     const api = {
       group, mesh, slot,
@@ -126,7 +132,7 @@ export class ChibiAtlas {
       },
       face(dir) { if (dir) slot.face = dir > 0 ? 1 : -1; },
       show(v) { slot.visible = v; group.visible = v; },
-      setCulled(v) { slot.culled = v; mesh.visible = shadow.visible = !v; },
+      setCulled(v) { slot.culled = v; mesh.visible = shadow.visible = cast.visible = !v; },
       // 釋放格位（蟲消失時），讓之後生成的敵人可以重用
       dispose: () => { const i = this.slots.indexOf(slot); if (i >= 0) this.slots.splice(i, 1); this.free.push(idx); geo.dispose(); shadow.geometry.dispose(); },
       duration: n => info.data.findAnimation(n)?.duration || 0,

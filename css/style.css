@@ -407,6 +407,11 @@ button.need:disabled{cursor:default}
 .sgrid{grid-template-columns:repeat(auto-fill,minmax(118px,1fr))}
 .panel.talk:has(.store){width:min(1040px,100%);align-self:center;margin-bottom:0}
 .panel.talk:has(.store) .smain{grid-template-columns:1fr 260px}
+.scats{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:thin;padding-bottom:2px}
+.scats button{flex:none}
+.panel .qty button:not(.slot):not(.x){padding:4px 6px;min-width:0}
+.qty b{min-width:28px}
+@media (max-width:900px){.panel.talk:has(.store) .who{width:110px}.panel.talk:has(.store) .who img{width:80px;height:80px}.panel.talk:has(.store) .smain{grid-template-columns:1fr 230px}}
 .sgrid{grid-auto-rows:max-content}.sgrid .card{min-height:98px;flex-shrink:0}.sdetail button.primary:disabled{background:#3a3f48!important;border-color:#3a3f48!important;color:var(--mut);cursor:default}
 /* 倉庫格子＋拖曳 */
 .storage-grids{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:16px;align-items:start}
