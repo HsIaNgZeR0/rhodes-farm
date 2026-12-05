@@ -402,3 +402,15 @@ button.need:disabled{cursor:default}
 @media (max-width:700px){.smain{grid-template-columns:1fr}.sdetail{position:static}}
 .qty button{white-space:nowrap;flex:1}
 .sgrid{grid-auto-rows:max-content}.sgrid .card{min-height:98px;flex-shrink:0}.sdetail button.primary:disabled{background:#3a3f48!important;border-color:#3a3f48!important;color:var(--mut);cursor:default}
+/* 倉庫格子＋拖曳 */
+.storage-grids{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:16px;align-items:start}
+.storage-grids .grid{padding:6px;border:2px dashed transparent;border-radius:10px}
+.storage-grids .grid.drop-target{border-color:var(--cyan);background:#2ec4d611}
+.storage-grids .grid.pocket{grid-template-columns:repeat(6,1fr)}
+.storage-grids .slot.drop-target{border-color:var(--cyan)}
+.grid.storegrid{grid-template-columns:repeat(8,1fr);max-height:56vh;overflow:auto}
+.grid.storegrid .slot:nth-child(-n+10){border-bottom-color:#3a3f48}
+.slot.empty{background:#1f2329;border-style:dashed;border-color:#2c3038}
+.slot.tool{opacity:.55;cursor:default}
+[data-sdrag]{touch-action:none;cursor:grab}
+@media(max-width:700px){.storage-grids{grid-template-columns:1fr}}

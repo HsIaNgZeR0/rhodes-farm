@@ -83,7 +83,7 @@ export const UI = {
     setupTouch();
     $('#modal').addEventListener('click', onModalClick);
     $('#modal').addEventListener('change', e => { const k=e.target.dataset.lifeFilter; if(k) { ui[k]=e.target.value; render(); } });
-    setupWheelDrag();
+    setupWheelDrag(); setupStoreDrag();
     $('#hand-btn').addEventListener('click', () => !G.paused && !UI.isOpen() && UI.wheel(!UI.wheelOpen()));
     $('#wheel').addEventListener('click', e => {
       const b = e.target.closest('[data-w]');
@@ -221,6 +221,35 @@ function wheelHover(i) {
 function configWheelHtml() {
   const slots = S().wheelSlots, n = slots.length;
   return `<aside class="wheel-config"><h3>快捷輪盤 <small>${n}/${G.WHEEL_MAX} 格</small></h3><p class="muted">把口袋物品拖到輪盤。滿格時自動插入新格；最多 ${G.WHEEL_MAX} 格。也可先選物品，再點輪盤格。</p><div class="config-ring" data-wheel-area>${slots.map((id, i) => `<button class="config-slot ${id && !G.count(id) ? 'dim' : ''}" data-act="wassign" data-wheel-slot="${i}" style="--angle:${i / n * 360}deg" title="${id ? esc(G.ITEMS[id].name) : '空格'}">${id ? icon(id) : '<span class="plus">＋</span>'}<i>${i + 1}</i></button>`).join('')}<span class="config-center">拖入物品<br>自動展開</span></div><div class="row"><button data-act="wclear">移除所選快捷項目</button><button data-act="unhold">收起手持物品</button></div><small class="muted">只設定快捷項目，不移動背包道具。右鍵點輪盤格可直接移除。</small></aside>`;
+}
+// 倉庫拖曳（動森收納）：口袋 ⇄ 倉庫，口袋格互換位置
+function setupStoreDrag() {
+  const modal = $('#modal'); let drag = null, ghost = null, over = null;
+  const zoneAt = e => { const el = document.elementFromPoint(e.clientX, e.clientY); return el?.closest('[data-sdrop]'); };
+  modal.addEventListener('pointerdown', e => {
+    const src = e.target.closest('[data-sdrag]'); if (!src || e.button !== 0) return;
+    drag = { from: src.dataset.sdrag, id: src.dataset.id, i: src.dataset.i == null ? null : +src.dataset.i, x: e.clientX, y: e.clientY, active: false, pointer: e.pointerId, shift: e.shiftKey };
+  });
+  addEventListener('pointermove', e => {
+    if (!drag || drag.pointer !== e.pointerId) return;
+    if (!drag.active && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 7) return;
+    if (!drag.active) { drag.active = true; ghost = document.createElement('div'); ghost.className = 'wheel-drag-ghost'; ghost.innerHTML = icon(drag.id); document.body.append(ghost); }
+    e.preventDefault(); ghost.style.left = e.clientX + 'px'; ghost.style.top = e.clientY + 'px';
+    over?.classList.remove('drop-target'); over = zoneAt(e); over?.classList.add('drop-target');
+  }, { passive: false });
+  const finish = (e, cancel) => {
+    if (!drag) return; const d = drag; drag = null; ghost?.remove(); ghost = null; over?.classList.remove('drop-target'); over = null;
+    if (!d.active) return;
+    ui.dragged = true; setTimeout(() => ui.dragged = false, 0);
+    const z = cancel ? null : zoneAt(e); if (!z) return;
+    const to = z.dataset.sdrop, s = S();
+    if (d.from === 'bag' && to === 'store') G.store(d.id, d.shift ? 1 : Infinity);
+    else if (d.from === 'store' && to === 'bag') G.withdraw(d.id, d.shift ? 1 : Infinity);
+    else if (d.from === 'bag' && to === 'bag' && z.dataset.i != null && d.i != null) { const j = +z.dataset.i; [s.inv[d.i], s.inv[j]] = [s.inv[j], s.inv[d.i]]; UI.hotbar?.(); }
+    else return;
+    render();
+  };
+  addEventListener('pointerup', e => finish(e)); addEventListener('pointercancel', e => finish(e, true));
 }
 function setupWheelDrag() {
   const modal = $('#modal'); let drag = null, ghost = null;
