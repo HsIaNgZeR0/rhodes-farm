@@ -1,0 +1,675 @@
+// 羅德島田園記：主程式（場景、玩家、幹員、農務、時間與存檔）
+import * as THREE from '../vendor/three.module.min.js';
+import { ITEMS, CROPS, ROCKS, RECIPES, SHOP, UPGRADES, NPCS, PLAYABLE, ICON, WEEK } from './data.js';
+import { W, H, T, FARM, BUILDINGS, SPOTS, generate, buildScene, key, inFarm, rng, makeCrop, makeRock, makeSprinkler, windowMat, tileTop } from './world.js';
+import { ChibiAtlas } from './chibi.js';
+import { UI } from './ui.js';
+
+const SAVE_KEY = 'rhodesFarm.save.v1';
+const MIN_PER_SEC = 10 / 7;          // 遊戲分鐘／現實秒
+const DAY_START = 360, DAY_END = 1560; // 06:00 ～ 隔日 02:00
+const REACH = 1.75;
+
+const G = window.RF = { ITEMS, CROPS, RECIPES, SHOP, UPGRADES, NPCS, PLAYABLE, ICON, WEEK, state: null, npcs: [], paused: true };
+
+// ───────── 渲染器與場景 ─────────
+const canvas = document.getElementById('view');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+renderer.setPixelRatio(Math.min(2, devicePixelRatio || 1));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x9fd8f0);
+scene.fog = new THREE.Fog(0x9fd8f0, 40, 150);
+const camera = new THREE.PerspectiveCamera(32, 1, .5, 400);
+const CAM_OFF = new THREE.Vector3(0, 13.5, 14);
+let camZoom = 1;
+const hemi = new THREE.HemisphereLight(0xdff4ff, 0x6f8a52, 1.1); scene.add(hemi);
+const sun = new THREE.DirectionalLight(0xfff3dd, 2.2);
+sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
+Object.assign(sun.shadow.camera, { left: -22, right: 22, top: 22, bottom: -22, near: 1, far: 80 });
+sun.shadow.bias = -.0006; sun.shadow.normalBias = .02;
+scene.add(sun, sun.target);
+
+function resize() {
+  const w = innerWidth, h = innerHeight;
+  renderer.setSize(w, h, false); camera.aspect = w / h;
+  camera.fov = w < h ? 44 : 32; camera.updateProjectionMatrix();
+}
+addEventListener('resize', resize); resize();
+
+const map = generate();
+const world = buildScene(scene, map);
+const texLoader = new THREE.TextureLoader();
+const texCache = new Map();
+const iconTex = id => { if (!texCache.has(id)) { const t = texLoader.load(ICON(id)); t.colorSpace = THREE.SRGBColorSpace; texCache.set(id, t); } return texCache.get(id); };
+
+// ───────── 狀態 ─────────
+function newState(char) {
+  const inv = Array(30).fill(null);
+  [['hoe', 1], ['can', 1], ['axe', 1], ['pick', 1], ['seed_sugar', 15], ['seed_mush', 5], ['biscuit', 3]].forEach(([id, n], i) => inv[i] = { id, n });
+  const npc = {}; for (const n of NPCS) npc[n.id] = { trust: 0, talk: 0, gift: 0, got: [] };
+  return {
+    v: 1, char, day: 1, time: DAY_START, money: 500, sanity: 100, maxSan: 100, inv, sel: 0,
+    soil: {}, removed: {}, placed: {}, forage: {}, water: 20, tools: { can: 0, hoe: 0, pick: 0, axe: 0 },
+    npc, requests: [], bin: [], weather: 'sun', px: 7.5, pz: 7.2, clinic: 0, stats: { earned: 0, harvested: 0, shipped: 0 },
+  };
+}
+const S = () => G.state;
+
+// ───────── 背包 ─────────
+G.count = id => S().inv.reduce((a, s) => a + (s && s.id === id ? s.n : 0), 0);
+G.addItem = (id, n = 1, quiet) => {
+  const inv = S().inv; let left = n;
+  if (ITEMS[id].type !== 'tool') for (const s of inv) if (s && s.id === id) { s.n += left; left = 0; break; }
+  while (left > 0) { const i = inv.indexOf(null); if (i < 0) break; inv[i] = { id, n: ITEMS[id].type === 'tool' ? 1 : left }; left -= inv[i].n; }
+  if (left > 0) UI.toast(null, '背包已滿！');
+  if (!quiet && n - left > 0) UI.toast(ITEMS[id].icon, `${ITEMS[id].name} ×${n - left}`);
+  UI.hotbar(); return n - left;
+};
+G.removeItem = (id, n = 1) => {
+  if (G.count(id) < n) return false;
+  const inv = S().inv;
+  for (let i = inv.length - 1; i >= 0 && n > 0; i--) { const s = inv[i]; if (s && s.id === id) { const k = Math.min(n, s.n); s.n -= k; n -= k; if (!s.n) inv[i] = null; } }
+  UI.hotbar(); return true;
+};
+G.selected = () => S().inv[S().sel];
+G.spendSanity = c => {
+  const s = S();
+  if (s.sanity <= 0) { UI.toast('AP_GAMEPLAY', '理智耗盡，先吃點東西或回去休息吧……'); return false; }
+  s.sanity = Math.max(0, s.sanity - c);
+  if (s.sanity === 0) UI.toast('AP_GAMEPLAY', '理智見底了！動作會變慢。');
+  return true;
+};
+G.money = d => { S().money += d; UI.hud(true); };
+
+// ───────── 物件與地塊 ─────────
+const rockMeshes = new Map(), cropMeshes = new Map(), placedMeshes = new Map(), forageMeshes = new Map();
+const objAt = (x, z) => { const o = map.objs.get(key(x, z)); return o && !o.removed ? o : null; };
+const tileAt = (x, z) => (x < 0 || z < 0 || x >= W || z >= H) ? -1 : map.tiles[z][x];
+function blocked(x, z) {
+  const t = tileAt(x, z);
+  if (t < 0 || t === T.WATER) return true;
+  const k = key(x, z);
+  if (map.blockStatic.has(k) || S()?.placed[k]) return true;
+  return !!objAt(x, z);
+}
+G.blocked = blocked;
+function walkable(px, pz, r = .26) {
+  for (const [dx, dz] of [[-r, -r], [r, -r], [-r, r], [r, r]]) if (blocked(Math.floor(px + dx), Math.floor(pz + dz))) return false;
+  return true;
+}
+
+function refreshObjects() {
+  const s = S();
+  for (const o of map.objs.values()) {
+    if (o.type === 'fence') continue;
+    const k = key(o.x, o.z), gone = s.removed[k] != null;
+    o.removed = gone;
+    if (o.type === 'tree') { gone ? world.hideTree(o) : world.showTree(o); o.hp = 3; }
+    if (o.type === 'rock') {
+      o.hp = ROCKS[o.kind].hp;
+      let m = rockMeshes.get(k);
+      if (!m) { m = makeRock(o); scene.add(m); rockMeshes.set(k, m); }
+      m.visible = !gone;
+    }
+  }
+  refreshSoil();
+  for (const [k, m] of placedMeshes) if (!s.placed[k]) { scene.remove(m); placedMeshes.delete(k); }
+  for (const k of Object.keys(s.placed)) if (!placedMeshes.has(k)) { const [x, z] = k.split(',').map(Number); const m = makeSprinkler(x, z); scene.add(m); placedMeshes.set(k, m); }
+  for (const [k, m] of forageMeshes) if (!s.forage[k]) { scene.remove(m); forageMeshes.delete(k); }
+  for (const [k, id] of Object.entries(s.forage)) if (!forageMeshes.has(k)) {
+    const [x, z] = k.split(',').map(Number);
+    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: iconTex(ITEMS[id].icon), alphaTest: .3 }));
+    sp.scale.set(.6, .6, .6); sp.position.set(x + .5, .5, z + .5); sp.userData.ph = Math.random() * 6; scene.add(sp); forageMeshes.set(k, sp);
+  }
+}
+function cropStage(c) { const d = CROPS[c.id].days; return c.age >= d ? 3 : c.age === 0 ? 0 : c.age < d * .5 ? 1 : 2; }
+function refreshSoil() {
+  const s = S(), list = [];
+  for (const [k, v] of Object.entries(s.soil)) { const [x, z] = k.split(',').map(Number); list.push({ x, z, wet: v.wet }); }
+  world.setSoil(list);
+  for (const [k, m] of cropMeshes) { const c = s.soil[k]?.crop; if (!c || m.userData.sig !== c.id + cropStage(c)) { scene.remove(m); cropMeshes.delete(k); } }
+  for (const [k, v] of Object.entries(s.soil)) {
+    if (!v.crop || cropMeshes.has(k)) continue;
+    const [x, z] = k.split(',').map(Number), st = cropStage(v.crop);
+    const m = makeCrop(v.crop.id, st); m.position.set(x + .5, .05, z + .5); m.scale.setScalar(1.35); m.rotation.y = (x * 7 + z * 3) % 6;
+    m.userData.sig = v.crop.id + st; scene.add(m); cropMeshes.set(k, m);
+  }
+}
+
+// ───────── 粒子 ─────────
+const parts = [];
+const pGeo = new THREE.BoxGeometry(.08, .08, .08);
+function burst(x, y, z, color, n = 10, up = 2.5) {
+  const mat = new THREE.MeshBasicMaterial({ color });
+  for (let i = 0; i < n; i++) {
+    const m = new THREE.Mesh(pGeo, mat); m.position.set(x, y, z);
+    m.userData = { vx: (Math.random() - .5) * 2.4, vy: Math.random() * up + 1, vz: (Math.random() - .5) * 2.4, life: .6 + Math.random() * .4 };
+    scene.add(m); parts.push(m);
+  }
+}
+function updateParts(dt) {
+  for (let i = parts.length - 1; i >= 0; i--) {
+    const m = parts[i], u = m.userData; u.life -= dt;
+    if (u.life <= 0) { scene.remove(m); parts.splice(i, 1); continue; }
+    u.vy -= 9 * dt; m.position.x += u.vx * dt; m.position.y = Math.max(.03, m.position.y + u.vy * dt); m.position.z += u.vz * dt;
+    m.scale.setScalar(Math.min(1, u.life * 2));
+  }
+}
+
+// 雨
+const RAIN_N = 900;
+const rainGeo = new THREE.BufferGeometry();
+rainGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(RAIN_N * 6), 3));
+const rain = new THREE.LineSegments(rainGeo, new THREE.LineBasicMaterial({ color: 0xc8dcf0, transparent: true, opacity: .55 }));
+rain.frustumCulled = false; scene.add(rain);
+const rainDrops = Array.from({ length: RAIN_N }, () => ({ x: Math.random() * 40 - 20, y: Math.random() * 14, z: Math.random() * 40 - 20 }));
+
+// 目標格游標
+const cursor = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(1, .04, 1)), new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: .9 }));
+scene.add(cursor);
+
+// ───────── 角色 ─────────
+let atlas = null;
+const player = { x: 7.5, z: 7.2, fx: 0, fz: 1, lock: 0, chibi: null, moving: false };
+
+async function spawnActors() {
+  atlas = G.atlas = new ChibiAtlas();
+  const me = NPCS.find(n => n.id === S().char);
+  player.chibi = await atlas.create(me.char);
+  scene.add(player.chibi.group);
+  G.npcs = [];
+  const R = rng(S().day * 31 + 5);
+  await Promise.all(NPCS.filter(n => n.id !== S().char).map(async def => {
+    const c = await atlas.create(def.char);
+    scene.add(c.group);
+    const a = { def, chibi: c, x: 0, z: 0, tx: 0, tz: 0, mode: 'idle', timer: R() * 3, face: 1, talking: false };
+    placeNpc(a, R); G.npcs.push(a);
+  }));
+}
+function zoneTile(z, R) {
+  for (let k = 0; k < 40; k++) {
+    const x = z[0] + Math.floor(R() * (z[2] - z[0] + 1)), y = z[1] + Math.floor(R() * (z[3] - z[1] + 1));
+    if (!blocked(x, y) && !S().soil[key(x, y)]) return [x + .5, y + .5];
+  }
+  return [(z[0] + z[2]) / 2 + .5, (z[1] + z[3]) / 2 + .5];
+}
+function placeNpc(a, R = Math.random) { const [x, z] = zoneTile(a.def.zone, R); a.x = a.tx = x; a.z = a.tz = z; a.mode = 'idle'; a.timer = 1 + R() * 3; }
+G.npcById = id => G.npcs.find(n => n.def.id === id);
+const npcPresent = a => { const t = S().time; return t >= 420 && t < 1290; };
+
+function updateNpcs(dt) {
+  for (const a of G.npcs) {
+    const here = npcPresent(a);
+    a.chibi.show(here);
+    if (!here) { continue; }
+    if (a.talking) { a.chibi.setAnim('Relax'); a.chibi.face(player.x > a.x ? 1 : -1); }
+    else if (a.mode === 'walk') {
+      const dx = a.tx - a.x, dz = a.tz - a.z, d = Math.hypot(dx, dz);
+      if (d < .08) { a.mode = 'idle'; a.timer = 2 + Math.random() * 5; }
+      else {
+        const sp = 1.5 * dt, nx = a.x + dx / d * Math.min(sp, d), nz = a.z + dz / d * Math.min(sp, d);
+        if (walkable(nx, nz, .2)) { a.x = nx; a.z = nz; } else { a.mode = 'idle'; a.timer = 1.5; }
+        a.chibi.setAnim('Move'); if (Math.abs(dx) > .05) a.chibi.face(dx > 0 ? 1 : -1);
+      }
+    } else {
+      a.timer -= dt;
+      if (a.mode === 'idle') a.chibi.setAnim('Relax');
+      if (a.timer <= 0) {
+        const r = Math.random();
+        if (a.def.sleepy && r < .45) { a.mode = 'sleep'; a.timer = 8 + Math.random() * 10; a.chibi.setAnim('Sleep'); }
+        else if (r < .62) { const [x, z] = zoneTile(a.def.zone, Math.random); a.tx = x; a.tz = z; a.mode = 'walk'; }
+        else if (r < .78 && !a.def.shop) { a.mode = 'sit'; a.timer = 5 + Math.random() * 6; a.chibi.setAnim('Sit'); }
+        else { a.mode = 'idle'; a.timer = 2 + Math.random() * 4; }
+      }
+    }
+    a.chibi.group.position.set(a.x, groundY(a.x, a.z), a.z);
+  }
+}
+const groundY = (x, z) => { const t = tileAt(Math.floor(x), Math.floor(z)); return t < 0 ? 0 : Math.max(0, tileTop(t)); };
+
+// ───────── 輸入 ─────────
+const keys = new Set();
+const joy = { x: 0, z: 0 };
+let hoverTile = null, pointerMouse = false;
+addEventListener('keydown', e => {
+  if (e.target.tagName === 'INPUT') return;
+  const k = e.key.toLowerCase();
+  if (UI.isOpen()) { if (k === 'escape' || ((k === 'i' || k === 'tab' || k === 'b') && UI.current() === 'inv')) { UI.close(); e.preventDefault(); } return; }
+  if (G.paused) return;
+  keys.add(k);
+  if (k === ' ' || k === 'j') { useTool(); e.preventDefault(); }
+  else if (k === 'e' || k === 'k' || k === 'enter') interact();
+  else if (k === 'i' || k === 'tab' || k === 'b') { UI.open('inv'); e.preventDefault(); }
+  else if (k === 'h' || k === '?') UI.open('help');
+  else if (k === 'escape') UI.open('menu');
+  else if (/^[0-9]$/.test(k)) { S().sel = (Number(k) + 9) % 10; UI.hotbar(); }
+  else if (k === 'q') { S().sel = (S().sel + 1) % 10; UI.hotbar(); }
+  else if (k === '-' || k === 'z') camZoom = Math.min(1.5, camZoom + .1);
+  else if (k === '=' || k === 'x') camZoom = Math.max(.6, camZoom - .1);
+});
+addEventListener('keyup', e => keys.delete(e.key.toLowerCase()));
+addEventListener('blur', () => keys.clear());
+const ray = new THREE.Raycaster(), plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), ndc = new THREE.Vector2(), hit = new THREE.Vector3();
+canvas.addEventListener('pointermove', e => {
+  pointerMouse = e.pointerType === 'mouse';
+  if (!pointerMouse) return;
+  ndc.set(e.clientX / innerWidth * 2 - 1, -(e.clientY / innerHeight) * 2 + 1);
+  ray.setFromCamera(ndc, camera);
+  hoverTile = ray.ray.intersectPlane(plane, hit) ? [Math.floor(hit.x), Math.floor(hit.z)] : null;
+});
+canvas.addEventListener('pointerleave', () => { hoverTile = null; });
+canvas.addEventListener('pointerdown', e => {
+  if (G.paused || UI.isOpen() || e.pointerType !== 'mouse') return;
+  if (e.button === 0) useTool(); else if (e.button === 2) interact();
+});
+canvas.addEventListener('contextmenu', e => e.preventDefault());
+canvas.addEventListener('wheel', e => { if (G.paused || UI.isOpen()) return; S().sel = (S().sel + (e.deltaY > 0 ? 1 : 9)) % 10; UI.hotbar(); }, { passive: true });
+G.joy = joy; G.useTool = () => useTool(); G.interact = () => interact();
+
+// ───────── 目標格 ─────────
+function targetTile() {
+  const px = Math.floor(player.x), pz = Math.floor(player.z);
+  if (hoverTile && pointerMouse) {
+    const [hx, hz] = hoverTile;
+    if (Math.hypot(hx + .5 - player.x, hz + .5 - player.z) <= REACH && !(hx === px && hz === pz)) return [hx, hz];
+  }
+  return [px + player.fx, pz + player.fz];
+}
+
+// ───────── 工具使用 ─────────
+function act(anim = 'Interact') {
+  player.lock = .42;
+  player.chibi.setAnim(anim, false, 2.2);
+}
+function faceTo(x, z) {
+  const dx = x + .5 - player.x, dz = z + .5 - player.z;
+  if (Math.abs(dx) > Math.abs(dz)) { player.fx = Math.sign(dx); player.fz = 0; } else { player.fx = 0; player.fz = Math.sign(dz); }
+  if (dx) player.chibi.face(dx > 0 ? 1 : -1);
+}
+function lineTiles(x, z, n) {
+  const out = [[x, z]];
+  for (let i = 1; i < n; i++) out.push([x + player.fx * i, z + player.fz * i]);
+  return out;
+}
+function useTool() {
+  if (G.paused || UI.isOpen() || player.lock > 0) return;
+  const [x, z] = targetTile(), k = key(x, z), s = S();
+  faceTo(x, z);
+  // 收成 / 採集優先
+  if (harvest(x, z)) return;
+  const slot = G.selected();
+  if (!slot) return;
+  const it = ITEMS[slot.id];
+  if (slot.id === 'hoe') {
+    if (!G.spendSanity(2)) return;
+    act(); let did = 0;
+    for (const [tx, tz] of lineTiles(x, z, s.tools.hoe ? 3 : 1)) {
+      const kk = key(tx, tz);
+      if (inFarm(tx, tz) && tileAt(tx, tz) === T.GRASS && !blocked(tx, tz) && !s.soil[kk]) { s.soil[kk] = { wet: s.weather === 'rain' ? 1 : 0, crop: null }; did++; burst(tx + .5, .1, tz + .5, 0x8b5a3a, 8); }
+    }
+    if (!did && !inFarm(x, z)) UI.toast(null, '只能在農田範圍內翻土。');
+    refreshSoil();
+  } else if (slot.id === 'can') {
+    if (nearWater(x, z)) { s.water = s.tools.can ? 40 : 20; act(); burst(x + .5, 0, z + .5, 0x7fc8ec, 12); UI.toast(null, '澆水壺已裝滿。'); UI.hotbar(); return; }
+    if (s.water <= 0) { UI.toast(null, '澆水壺空了，到池塘或噴泉旁裝水。'); return; }
+    if (!G.spendSanity(1)) return;
+    act(); let did = 0;
+    for (const [tx, tz] of lineTiles(x, z, s.tools.can ? 3 : 1)) {
+      const so = s.soil[key(tx, tz)];
+      if (so && s.water > 0) { if (!so.wet) did++; so.wet = 1; s.water--; burst(tx + .5, .3, tz + .5, 0x7fc8ec, 8, 1); }
+    }
+    if (!did) burst(x + .5, .3, z + .5, 0x7fc8ec, 6, 1);
+    refreshSoil(); UI.hotbar();
+  } else if (slot.id === 'axe') {
+    const o = objAt(x, z);
+    if (!G.spendSanity(3)) return;
+    act();
+    if (o?.type === 'tree' && !o.fixed) {
+      o.hp -= 1 + s.tools.axe; burst(x + .5, 1, z + .5, 0x5daa4e, 8);
+      shakeTree(o);
+      if (o.hp <= 0) {
+        s.removed[k] = s.day + 5; o.removed = true; world.hideTree(o); burst(x + .5, .5, z + .5, 0x7a5236, 16);
+        G.addItem('fiber', 3 + Math.floor(Math.random() * 3));
+        if (Math.random() < .15) G.addItem('sweetie', 1);
+      }
+    } else if (o?.type === 'tree') UI.toast(null, '這是外圍的防風林，不能砍。');
+  } else if (slot.id === 'pick') {
+    const o = objAt(x, z);
+    if (!G.spendSanity(3)) return;
+    act();
+    if (o?.type === 'rock') {
+      const r = ROCKS[o.kind];
+      o.hp -= 1 + s.tools.pick; burst(x + .5, .4, z + .5, r.crystal, 8);
+      const m = rockMeshes.get(k); m.userData.shake = .25;
+      if (o.hp <= 0) {
+        s.removed[k] = o.kind === 'pebble' ? 9999 : s.day + 3; o.removed = true; m.visible = false; burst(x + .5, .3, z + .5, r.body, 18);
+        for (const [id, a, b, p] of r.drops) if (Math.random() < p) G.addItem(id, a + Math.floor(Math.random() * (b - a + 1)));
+      }
+    } else if (s.placed[k]) { delete s.placed[k]; G.addItem('sprinkler', 1); refreshObjects(); }
+    else if (s.soil[k] && !s.soil[k].crop) { delete s.soil[k]; refreshSoil(); burst(x + .5, .1, z + .5, 0x6aa84f, 8); }
+  } else if (it.type === 'seed') {
+    const so = s.soil[k];
+    if (!so) { UI.toast(null, '要先用鋤頭翻土才能播種。'); return; }
+    if (so.crop) return;
+    so.crop = { id: it.crop, age: 0 }; G.removeItem(slot.id, 1); act('Interact'); refreshSoil();
+    burst(x + .5, .1, z + .5, 0x6b4a2e, 6, 1);
+  } else if (it.type === 'food') {
+    if (s.sanity >= s.maxSan) { UI.toast(it.icon, '理智已經是滿的。'); return; }
+    G.removeItem(slot.id, 1); s.sanity = Math.min(s.maxSan, s.sanity + it.food);
+    UI.toast(it.icon, `吃下${it.name}，理智 +${it.food}`); UI.hud(true);
+  } else if (it.type === 'place') {
+    if (blocked(x, z) || s.soil[k]?.crop || !inFarm(x, z)) { UI.toast(null, '這裡不能放置（只能放在農田內的空地）。'); return; }
+    delete s.soil[k]; s.placed[k] = 'sprinkler'; G.removeItem(slot.id, 1); refreshObjects(); burst(x + .5, .3, z + .5, 0x2ec4d6, 10);
+  }
+  UI.hud(true);
+}
+function shakeTree(o) { let t = 0; const iv = setInterval(() => { t++; world.shakeTree(o, Math.sin(t * 2) * .06 * (6 - t) / 6); if (t >= 6) { clearInterval(iv); if (!o.removed) world.showTree(o); } }, 30); }
+function nearWater(x, z) {
+  if (tileAt(x, z) === T.WATER) return true;
+  if (x >= 36 && x <= 38 && z >= 13 && z <= 15) return true; // 噴泉
+  return false;
+}
+function harvest(x, z) {
+  const s = S(), k = key(x, z), so = s.soil[k];
+  if (s.forage[k]) {
+    const id = s.forage[k]; delete s.forage[k]; G.addItem(id, 1); act(); refreshObjects(); burst(x + .5, .4, z + .5, 0xffffff, 6); return true;
+  }
+  if (so?.crop && cropStage(so.crop) === 3) {
+    const c = CROPS[so.crop.id]; const n = 1 + (Math.random() < .2 ? 1 : 0);
+    if (G.addItem(c.item, n) === 0) return true;
+    s.stats.harvested += n;
+    if (c.regrow) so.crop.age = c.days - c.regrow; else so.crop = null;
+    act(); refreshSoil(); burst(x + .5, .4, z + .5, c.fruit, 12); return true;
+  }
+  return false;
+}
+
+// ───────── 互動 ─────────
+function interactables() {
+  const list = [];
+  for (const a of G.npcs) if (a.chibi.group.visible) list.push({ x: a.x, z: a.z, label: `與 ${a.def.name} 交談`, run: () => UI.open('talk', a), npc: a });
+  for (const b of BUILDINGS) list.push({ x: b.door[0], z: b.door[1], label: b.prompt, run: () => UI.open(b.id) });
+  list.push({ x: SPOTS.bin.x + .5, z: SPOTS.bin.z + 1, label: SPOTS.bin.prompt, run: () => UI.open('bin') });
+  list.push({ x: SPOTS.board.x + .5, z: SPOTS.board.z + 1, label: SPOTS.board.prompt, run: () => UI.open('board') });
+  return list;
+}
+function nearest() {
+  let best = null, bd = 1.7;
+  for (const it of interactables()) { const d = Math.hypot(it.x - player.x, it.z - player.z); if (d < bd) { bd = d; best = it; } }
+  return best;
+}
+function interact() {
+  if (G.paused || UI.isOpen()) return;
+  const [x, z] = targetTile();
+  if (harvest(x, z)) return;
+  const n = nearest();
+  if (n) { if (n.npc) { n.npc.talking = true; player.chibi.face(n.npc.x > player.x ? 1 : -1); } n.run(); }
+}
+G.endTalk = () => { for (const a of G.npcs) a.talking = false; };
+
+// ───────── 幹員好感、送禮、委託 ─────────
+const fmt = (t, p) => t.replaceAll('{p}', p);
+G.playerName = () => NPCS.find(n => n.id === S().char).name;
+G.trustAdd = (id, d) => {
+  const r = S().npc[id]; r.trust = Math.max(0, Math.min(200, r.trust + d));
+  const def = NPCS.find(n => n.id === id), msgs = [];
+  for (const th of [50, 100, 150, 200]) if (r.trust >= th && !r.got.includes(th)) {
+    r.got.push(th);
+    if (th === 50) { const seed = Object.keys(ITEMS).find(k => ITEMS[k].type === 'seed' && def.love.concat(def.like).includes(CROPS[ITEMS[k].crop]?.item)) || 'seed_petal'; G.addItem(seed, 5, true); msgs.push(`${def.name}送給你 ${ITEMS[seed].name} ×5`); }
+    if (th === 100) { G.addItem('sprinkler', 1, true); msgs.push(`${def.name}送給你 自動灌溉裝置 ×1`); }
+    if (th === 150) { G.money(500); msgs.push(`${def.name}送給你 500 龍門幣`); }
+    if (th === 200) { S().maxSan += 5; msgs.push(`與${def.name}的信賴達到 200%！理智上限 +5`); }
+  }
+  return msgs;
+};
+G.talkLine = a => {
+  const s = S(), r = s.npc[a.def.id], p = G.playerName();
+  let first = false;
+  if (r.talk !== s.day) { r.talk = s.day; first = true; }
+  const msgs = first ? G.trustAdd(a.def.id, 3) : [];
+  let line;
+  if (r.trust >= 100 && Math.random() < .4) line = a.def.close[1];
+  else if (r.trust >= 50 && Math.random() < .4) line = a.def.close[0];
+  else line = a.def.lines[Math.floor(Math.random() * a.def.lines.length)];
+  return { text: fmt(line, p), msgs };
+};
+G.giftReact = (a, slotIdx) => {
+  const s = S(), slot = s.inv[slotIdx]; if (!slot) return null;
+  const r = s.npc[a.def.id];
+  if (r.gift === s.day) return { text: '今天已經送過禮物了。', msgs: [] };
+  const id = slot.id, d = a.def;
+  const kind = d.love.includes(id) ? 'love' : d.like.includes(id) ? 'like' : d.dislike.includes(id) ? 'dislike' : 'neutral';
+  G.removeItem(id, 1); r.gift = s.day;
+  const msgs = G.trustAdd(d.id, { love: 10, like: 5, neutral: 2, dislike: -3 }[kind]);
+  return { text: fmt(d.gift[kind], G.playerName()), kind, msgs };
+};
+G.requestFor = id => S().requests.find(q => q.npc === id && !q.done);
+G.deliver = a => {
+  const q = G.requestFor(a.def.id); if (!q || G.count(q.item) < q.n) return null;
+  G.removeItem(q.item, q.n); q.done = true; G.money(q.reward); S().stats.earned += q.reward;
+  const msgs = G.trustAdd(a.def.id, 6);
+  return { text: `謝謝你，${G.playerName()}！這是說好的報酬。`, msgs: [`獲得 ${q.reward} 龍門幣`, ...msgs] };
+};
+function makeRequests() {
+  const s = S(), R = rng(s.day * 977);
+  s.requests = s.requests.filter(q => !q.done && q.until >= s.day);
+  const pool = ['sugar', 'ori', 'fiber', 'mushroom'];
+  if (s.day >= 3) pool.push('petal', 'iron', 'ori2', 'board');
+  if (s.day >= 5) pool.push('ketone', 'sap', 'tea', 'pancake', 'iron2');
+  if (s.day >= 8) pool.push('ester', 'alcohol', 'sugar2', 'yumyum');
+  const who = NPCS.filter(n => n.id !== s.char);
+  while (s.requests.length < 3) {
+    const npc = who[Math.floor(R() * who.length)].id; if (s.requests.some(q => q.npc === npc)) continue;
+    const item = pool[Math.floor(R() * pool.length)], v = ITEMS[item].sell;
+    const n = v < 20 ? 5 + Math.floor(R() * 6) : v < 60 ? 2 + Math.floor(R() * 4) : 1 + Math.floor(R() * 2);
+    s.requests.push({ npc, item, n, reward: Math.ceil(v * n * 1.8 / 10) * 10 + 30, until: s.day + 2, done: false });
+  }
+}
+
+// ───────── 商店、製造、出貨 ─────────
+G.buy = (id, n) => { const p = ITEMS[id].price * n; if (S().money < p) { UI.toast('GOLD', '龍門幣不足。'); return false; } G.money(-p); G.addItem(id, n); return true; };
+G.sellSlot = (i, n) => { const s = S(), sl = s.inv[i]; if (!sl || !ITEMS[sl.id].sell) return; n = Math.min(n, sl.n); const v = ITEMS[sl.id].sell * n; G.removeItem(sl.id, n); G.money(v); s.stats.earned += v; UI.toast('GOLD', `+${v} 龍門幣`); };
+G.canCraft = r => r.need.every(([id, n]) => G.count(id) >= n);
+G.craft = r => { if (!G.canCraft(r)) return false; for (const [id, n] of r.need) G.removeItem(id, n); G.addItem(r.out, r.n); return true; };
+G.upgrade = tool => {
+  const s = S(), u = UPGRADES[tool][s.tools[tool]]; if (!u) return false;
+  if (s.money < u.cost || !u.mats.every(([id, n]) => G.count(id) >= n)) { UI.toast(null, '材料或龍門幣不足。'); return false; }
+  G.money(-u.cost); for (const [id, n] of u.mats) G.removeItem(id, n); s.tools[tool]++; if (tool === 'can') s.water = 40;
+  UI.toast(null, `${ITEMS[tool].name}升級為「${u.name}」！`); return true;
+};
+G.ship = (i, all) => { const s = S(), sl = s.inv[i]; if (!sl || !ITEMS[sl.id].sell) return; const n = all ? sl.n : 1; G.removeItem(sl.id, n); const b = s.bin.find(e => e.id === sl.id); b ? b.n += n : s.bin.push({ id: sl.id, n }); };
+G.unship = i => { const s = S(), b = s.bin[i]; if (!b) return; const got = G.addItem(b.id, b.n, true); b.n -= got; if (!b.n) s.bin.splice(i, 1); };
+G.clinic = () => {
+  const s = S();
+  if (s.clinic === s.day) return '今天已經接受過治療了。明天再來。';
+  if (s.money < 100) return '治療需要 100 龍門幣。';
+  G.money(-100); s.clinic = s.day; s.sanity = Math.min(s.maxSan, s.sanity + 50); UI.hud(true);
+  return '凱爾希替你做了檢查，開了一支理智合劑。理智 +50。';
+};
+
+// ───────── 一天的結束 ─────────
+G.endDay = (passout = false) => {
+  const s = S(), sum = { day: s.day, items: [], total: 0, passout, lines: [] };
+  for (const b of s.bin) { const v = ITEMS[b.id].sell * b.n; sum.items.push({ id: b.id, n: b.n, v }); sum.total += v; s.stats.shipped += b.n; }
+  s.bin = []; s.money += sum.total; s.stats.earned += sum.total;
+  if (passout) { const lost = Math.min(1000, Math.floor(s.money * .1)); s.money -= lost; sum.lines.push(`你在外面昏倒了，被巡邏的幹員送回宿舍。醫療費 ${lost} 龍門幣。`); }
+  // 作物生長
+  for (const [k, so] of Object.entries(s.soil)) {
+    if (so.crop && so.wet) so.crop.age++;
+    if (!so.crop && !so.wet && Math.random() < .12) delete s.soil[k];
+    else so.wet = 0;
+  }
+  s.day++;
+  // 物件重生
+  for (const [k, d] of Object.entries(s.removed)) if (d <= s.day) delete s.removed[k];
+  // 野外採集物
+  const R = rng(s.day * 131);
+  s.forage = {};
+  for (let i = 0, n = 0; i < 200 && n < 5; i++) {
+    const x = 2 + Math.floor(R() * 26), z = 23 + Math.floor(R() * 15);
+    if (blocked(x, z) || tileAt(x, z) !== T.GRASS) continue;
+    s.forage[key(x, z)] = R() < .45 ? 'mushroom' : R() < .6 ? 'sweetie' : 'petal'; n++;
+  }
+  // 天氣
+  s.weather = rng(s.day * 7919)() < .2 ? 'rain' : 'sun';
+  if (s.weather === 'rain') for (const so of Object.values(s.soil)) so.wet = 1;
+  for (const k of Object.keys(s.placed)) {
+    const [x, z] = k.split(',').map(Number);
+    for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const so = s.soil[key(x + dx, z + dz)]; if (so) so.wet = 1; }
+  }
+  if (s.weather === 'rain') sum.lines.push('明天會下雨，作物會自動澆到水。');
+  makeRequests();
+  s.sanity = passout ? Math.round(s.maxSan * .6) : s.time > 1440 ? Math.round(s.maxSan * .85) : s.maxSan;
+  s.time = DAY_START; s.px = 7.5; s.pz = 7.2; s.water = s.water;
+  player.x = s.px; player.z = s.pz; player.fx = 0; player.fz = 1;
+  refreshObjects();
+  const R2 = rng(s.day * 31 + 5); for (const a of G.npcs) placeNpc(a, R2);
+  save();
+  UI.open('summary', sum);
+};
+
+// ───────── 存檔 ─────────
+function save() { const s = S(); if (!s) return; s.px = player.x; s.pz = player.z; try { localStorage.setItem(SAVE_KEY, JSON.stringify(s)); } catch (e) { } }
+G.save = save;
+G.hasSave = () => { try { return !!JSON.parse(localStorage.getItem(SAVE_KEY))?.v; } catch (e) { return false; } };
+addEventListener('pagehide', save);
+setInterval(() => { if (!G.paused) save(); }, 30000);
+
+G.start = async (char, cont) => {
+  let st = null;
+  if (cont) { try { st = JSON.parse(localStorage.getItem(SAVE_KEY)); } catch (e) { } }
+  G.state = st?.v ? st : newState(char);
+  const s = S();
+  // 舊存檔補欄位
+  for (const n of NPCS) s.npc[n.id] ||= { trust: 0, talk: 0, gift: 0, got: [] };
+  if (!st) { makeRequests(); s.forage = {}; G.state.time = DAY_START; }
+  player.x = s.px; player.z = s.pz;
+  refreshObjects();
+  UI.loading(true);
+  try { await spawnActors(); } catch (e) { console.error(e); UI.toast(null, '小人載入失敗：' + e.message); }
+  UI.loading(false);
+  if (!st) { // 第一天：採集物
+    const R = rng(1);
+    for (let i = 0, n = 0; i < 200 && n < 4; i++) { const x = 2 + Math.floor(R() * 26), z = 23 + Math.floor(R() * 15); if (!blocked(x, z) && tileAt(x, z) === T.GRASS) { s.forage[key(x, z)] = ['mushroom', 'sweetie', 'petal'][n % 3]; n++; } }
+    refreshObjects();
+  }
+  G.paused = false;
+  UI.hotbar(); UI.hud(true);
+  if (!st) UI.open('intro');
+};
+G.reset = () => { G.state = null; localStorage.removeItem(SAVE_KEY); location.reload(); };
+
+// ───────── 主迴圈 ─────────
+const clock = new THREE.Clock();
+const camTarget = new THREE.Vector3(7.5, 0, 7);
+const skyKeys = [ // [分鐘, 天空色, 太陽強度, 半球強度, 燈光]
+  [360, 0xf3c9a0, 1.2, .8, .6], [450, 0x9fd8f0, 2.2, 1.1, 0], [1020, 0x9fd8f0, 2.2, 1.1, 0], [1110, 0xf2a46c, 1.5, .85, .3],
+  [1200, 0x3a3f6e, .5, .5, 1], [1290, 0x141a33, .25, .38, 1], [1560, 0x0e1226, .2, .32, 1],
+];
+const cA = new THREE.Color(), cB = new THREE.Color();
+function lighting() {
+  const s = S(), t = s.time;
+  let i = 0; while (i < skyKeys.length - 2 && t > skyKeys[i + 1][0]) i++;
+  const a = skyKeys[i], b = skyKeys[i + 1], f = Math.max(0, Math.min(1, (t - a[0]) / (b[0] - a[0])));
+  cA.setHex(a[1]).lerp(cB.setHex(b[1]), f);
+  let sunI = a[2] + (b[2] - a[2]) * f, hemiI = a[3] + (b[3] - a[3]) * f, lamp = a[4] + (b[4] - a[4]) * f;
+  if (s.weather === 'rain') { cA.lerp(cB.setHex(0x6f7c8a), .55); sunI *= .45; hemiI *= .9; lamp = Math.max(lamp, .4); }
+  scene.background.copy(cA); scene.fog.color.copy(cA);
+  sun.intensity = sunI; hemi.intensity = hemiI;
+  sun.color.setHex(t > 1080 || t < 420 ? 0xffc49a : 0xfff3dd);
+  windowMat.emissiveIntensity = lamp * 1.2;
+  if (atlas) atlas.material.color.setScalar(Math.min(1, .5 + hemiI * .48));
+  for (const m of world.lampLights) m.emissiveIntensity = lamp * 1.5;
+}
+
+function updatePlayer(dt) {
+  let mx = 0, mz = 0;
+  if (keys.has('w') || keys.has('arrowup')) mz -= 1;
+  if (keys.has('s') || keys.has('arrowdown')) mz += 1;
+  if (keys.has('a') || keys.has('arrowleft')) mx -= 1;
+  if (keys.has('d') || keys.has('arrowright')) mx += 1;
+  mx += joy.x; mz += joy.z;
+  const len = Math.hypot(mx, mz);
+  player.lock = Math.max(0, player.lock - dt);
+  const moving = len > .15 && player.lock <= 0;
+  if (moving) {
+    mx /= Math.max(1, len); mz /= Math.max(1, len);
+    const tired = S().sanity <= 0 ? .55 : 1;
+    const sp = 4.2 * dt * tired;
+    const nx = player.x + mx * sp, nz = player.z + mz * sp;
+    if (walkable(nx, player.z)) player.x = nx;
+    if (walkable(player.x, nz)) player.z = nz;
+    if (Math.abs(mx) > Math.abs(mz)) { player.fx = Math.sign(mx); player.fz = 0; } else { player.fx = 0; player.fz = Math.sign(mz); }
+    if (Math.abs(mx) > .1) player.chibi.face(mx > 0 ? 1 : -1);
+    player.chibi.setAnim('Move', true, tired < 1 ? .6 : 1);
+  } else if (player.lock <= 0) player.chibi.setAnim('Relax');
+  player.chibi.group.position.set(player.x, groundY(player.x, player.z), player.z);
+}
+
+let promptText = '';
+function frame() {
+  requestAnimationFrame(frame);
+  tick(Math.min(.05, clock.getDelta()));
+}
+// 測試用：在背景分頁中手動推進 n 幀
+G.step = (n = 1, dt = 1 / 30) => { for (let i = 0; i < n; i++) tick(dt); };
+G.player = player;
+function tick(dt) {
+  if (!S() || !player.chibi) { // 標題畫面：鏡頭緩慢環繞
+    const t = clock.elapsedTime;
+    camera.position.set(22 + Math.sin(t * .06) * 12, 15, 30 + Math.cos(t * .06) * 4); camera.lookAt(22, 0, 12);
+    sun.position.set(34, 26, 22); sun.target.position.set(22, 0, 12);
+    renderer.render(scene, camera); return;
+  }
+  const s = S();
+  const live = !G.paused && !UI.isOpen();
+  if (live) {
+    s.time += dt * MIN_PER_SEC;
+    if (s.time >= DAY_END) { s.time = DAY_END; G.endDay(true); }
+    updatePlayer(dt);
+  } else if (player.lock <= 0 && !UI.isOpen('talk')) player.chibi.setAnim('Relax');
+  if (live || UI.isOpen('talk')) updateNpcs(dt);
+  atlas?.update(live || UI.isOpen('talk') ? dt : dt * .3);
+  // 看板朝向鏡頭
+  player.chibi.mesh.quaternion.copy(camera.quaternion);
+  for (const a of G.npcs) a.chibi.mesh.quaternion.copy(camera.quaternion);
+  // 鏡頭
+  camTarget.lerp(new THREE.Vector3(Math.max(9, Math.min(W - 9, player.x)), 0, Math.max(6, Math.min(H - 4, player.z))), Math.min(1, dt * 5));
+  camera.position.copy(camTarget).addScaledVector(CAM_OFF, camZoom);
+  camera.lookAt(camTarget.x, 0, camTarget.z - .5);
+  sun.position.set(camTarget.x + 12, 26, camTarget.z + 8); sun.target.position.copy(camTarget);
+  lighting();
+  // 游標
+  const [tx, tz] = targetTile();
+  cursor.position.set(tx + .5, Math.max(.02, tileTop(tileAt(tx, tz))) + .03, tz + .5);
+  cursor.visible = live;
+  // 提示
+  const n = live ? nearest() : null;
+  const so = s.soil[key(tx, tz)];
+  const p = so?.crop && cropStage(so.crop) === 3 ? `收成 ${CROPS[so.crop.id].name}` : s.forage[key(tx, tz)] ? `採集 ${ITEMS[s.forage[key(tx, tz)]].name}` : n ? n.label : '';
+  if (p !== promptText) { promptText = p; UI.prompt(p); }
+  // 搖晃與漂浮
+  for (const m of rockMeshes.values()) if (m.userData.shake > 0) { m.userData.shake -= dt; m.position.x = Math.floor(m.position.x) + .5 + Math.sin(m.userData.shake * 80) * .05; }
+  const tt = clock.elapsedTime;
+  for (const sp of forageMeshes.values()) sp.position.y = .5 + Math.sin(tt * 2 + sp.userData.ph) * .08;
+  world.water.material.opacity = .74 + Math.sin(tt) * .04;
+  updateParts(dt);
+  // 雨
+  rain.visible = s.weather === 'rain';
+  if (rain.visible) {
+    const pos = rainGeo.attributes.position.array;
+    rainDrops.forEach((d, i) => {
+      d.y -= dt * 16; if (d.y < 0) { d.y = 14; d.x = Math.random() * 40 - 20; d.z = Math.random() * 40 - 20; }
+      const x = camTarget.x + d.x, z = camTarget.z + d.z;
+      pos.set([x, d.y, z, x - .05, d.y + .5, z], i * 6);
+    });
+    rainGeo.attributes.position.needsUpdate = true;
+  }
+  UI.hud();
+  renderer.render(scene, camera);
+}
+
+UI.init(G);
+requestAnimationFrame(frame);
