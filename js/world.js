@@ -1,9 +1,10 @@
 // 地圖配置與 3D 場景建構。1 格地磚＝1 單位；x 向東、z 向南，鏡頭從南方斜看。
 // 畫風：卡通著色＋後製描邊（look.js），地面是一整張手繪感的貼圖，建築走羅德島本艦的工業風。
 import * as THREE from '../vendor/three.module.min.js';
-import { ROCKS, CROPS, MERCHANTS, ITEMS, FRUITS } from './data.js';
+import { ROCKS, CROPS, MERCHANTS, ITEMS, FRUITS, NPCS, STATIONS } from './data.js';
 import { toon, gradientMap, Batch } from './look.js';
 import { expandExploration } from './expedition-data.js';
+import { TOWN,inYard,inTown,configureTown,applyTownMap } from './town-data.js';
 
 export const W = 128, H = 80;
 const MAP_SIZE = { w: W, h: H };
@@ -30,10 +31,18 @@ export const SPOTS = {
   museum: { x: 38, z: 9, prompt: '參觀羅德島資料室（捐贈收藏）' },
 };
 
+// 先保存舊版生成配置，讓重排商圈不改動外圍天然資源的亂數順序。
+const BASE_BUILDINGS=BUILDINGS.map(b=>({...b,door:[...b.door]}));
+const BASE_SPOTS=Object.fromEntries(Object.entries(SPOTS).map(([id,p])=>[id,{...p}]));
+const BASE_MERCHANTS=MERCHANTS.map(n=>({...n,m:{...n.m,stall:[...n.m.stall]}}));
+configureTown(BUILDINGS,SPOTS,MERCHANTS,NPCS,STATIONS);
+const globalBuildings=BUILDINGS,globalSpots=SPOTS,globalMerchants=MERCHANTS;
+
 // 海岸線：越往西，海越靠南（西南角是森林）
 export const isSea = (x, z) => z >= 53 + Math.max(0, 26 - x) * .5;
 // 地區（捕蟲、釣魚、捕獵籠用）
 export function regionOf(x, z) {
+  if(inTown(x,z)||inYard(x,z))return 'grass';
   if(x>=98&&z>=3&&z<=28)return 'forest';
   if(x>=103&&z>=31&&z<=45)return 'sand';
   if (isSea(x, z) || (z >= 44 && x >= 26)) return 'beach';
@@ -45,7 +54,7 @@ export function regionOf(x, z) {
 
 export function generate(seed = 20261205) {
   // 保留舊區域的亂數順序，避免擴建後樹木、礦石與舊存檔錯位。
-  const W = 80, H = 64;
+  const W = 80, H = 64, BUILDINGS=BASE_BUILDINGS,SPOTS=BASE_SPOTS,MERCHANTS=BASE_MERCHANTS;
   const R = rng(seed);
   const tiles = Array.from({ length: MAP_SIZE.h }, () => new Uint8Array(MAP_SIZE.w));
   const objs = new Map();         // 可破壞或固定物件
@@ -219,6 +228,7 @@ export function generate(seed = 20261205) {
   lamps.push([81,10],[81,22],[81,35]);
   const map={ tiles, objs, blockStatic, lamps, benches, decos, poles, lilies, buoys };
   expandExploration(map,T,key,rng);
+  applyTownMap(map,T,key,globalBuildings,globalSpots,globalMerchants,{buildings:BASE_BUILDINGS,spots:BASE_SPOTS,merchants:BASE_MERCHANTS});
   return map;
 }
 
@@ -455,7 +465,7 @@ export function buildScene(scene, map) {
   const tufts = [], flowers = [];
   const RG = rng(4242);
   for (let z = 1; z < H - 1; z++) for (let x = 1; x < W - 1; x++) {
-    if (map.tiles[z][x] !== T.GRASS || inFarm(x, z)) continue;
+    if (map.tiles[z][x] !== T.GRASS || inFarm(x, z) || inYard(x,z)) continue;
     const forest = regionOf(x, z) === 'forest';
     const n = blockedAt(x, z) ? 1 : (forest ? 3 : 2);
     for (let k = 0; k < n; k++) if (RG() < .55) tufts.push([x + .1 + RG() * .8, z + .1 + RG() * .8, .7 + RG() * .6]);
@@ -498,7 +508,7 @@ export function buildScene(scene, map) {
   root.add(makeBin(SPOTS.bin.x, SPOTS.bin.z));
   root.add(makeBoard(SPOTS.board.x, SPOTS.board.z));
   root.add(makeMuseum(SPOTS.museum.x, SPOTS.museum.z));
-  root.add(makeFountain(37.5, 14.5));
+  root.add(makeFountain(...TOWN.hub));
   root.add(makeReturnBeacon(85.5,8.5));
   for (const [x, z] of map.lamps) { const l = makeLamp(x + .5, z + .5); root.add(l); lampLights.push(l.userData.bulb); }
   for (const [x, z] of map.benches) root.add(makeBench(x + .5, z + .5));
@@ -880,6 +890,14 @@ function buildDeco(batch, d, fires, glows) {
   }
 }
 
+// 密集商圈把同材質的靜態攤位零件合併，保留招牌貼圖與原本材質，減少繪製呼叫。
+function mergeStallParts(parent){
+ const groups=new Map();for(const m of [...parent.children]){if(!m.isMesh||Array.isArray(m.material))continue;m.updateMatrix();const g=(m.geometry.index?m.geometry.toNonIndexed():m.geometry.clone()).applyMatrix4(m.matrix),id=m.material.uuid+'|'+m.castShadow+'|'+m.receiveShadow+'|'+m.renderOrder;
+  if(!groups.has(id))groups.set(id,{parts:[],material:m.material,cast:m.castShadow,receive:m.receiveShadow,order:m.renderOrder});groups.get(id).parts.push(g);parent.remove(m);
+ }
+ for(const rec of groups.values()){const geo=new THREE.BufferGeometry();for(const name of ['position','normal','uv']){const size=name==='uv'?2:3,arrays=rec.parts.map(g=>g.getAttribute(name)?.array),n=arrays.reduce((n,a)=>n+(a?.length||0),0);if(!n)continue;const buf=new Float32Array(n);let at=0;for(const a of arrays)if(a){buf.set(a,at);at+=a.length;}geo.setAttribute(name,new THREE.BufferAttribute(buf,size));}geo.computeBoundingSphere();const m=new THREE.Mesh(geo,rec.material);m.castShadow=rec.cast;m.receiveShadow=rec.receive;m.renderOrder=rec.order;parent.add(m);for(const g of rec.parts)g.dispose();}
+}
+
 // 商人攤位：3×2 格，櫃台在正面，條紋遮陽棚＋招牌
 function makeStall(def) {
   const m = def.m, g = new THREE.Group(), inner = new THREE.Group(); g.add(inner);
@@ -908,6 +926,7 @@ function makeStall(def) {
   const [sx, sz] = m.stall;
   g.position.set(sx + 1.5, 0, sz + 1);
   if (m.face === 'n') g.rotation.y = Math.PI;
+  mergeStallParts(inner);
   return g;
 }
 

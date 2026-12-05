@@ -81,3 +81,10 @@
 - **官方素材來源**：道具圖取自 PRTS 檔案「生息演算_资源_<名>.png」「生息演算_动物_<名>.png」，網址 `https://media.prts.wiki/<md5[0]>/<md5[0:2]>/<檔名>`（md5 為檔名 UTF-8 雜湊），存成 `assets/item/<官方 itemId>.png`。生物 Spine 取自 `torappu.prts.wiki/assets/enemy_spine/<enemyId>/`；落沙晶蹄獸（enemy_7007_xbbird）在 PRTS 沒有模型，所以沒加。
 - PRTS 網頁有防機器人驗證，要由使用者在瀏覽器通過後才能查檔名；media 與 torappu 子網域可直接下載。
 - **官方家具（3D）**：模型取自 GitHub `lizhiqi233-rgb/Arknights-CN-Unpacker` 的 furniture release（`building/diy/prefabs/furnitures/furni_<套>/objects/Mesh` 的 OBJ ＋ `Texture2D` 的 `TX_<套>_furni_0N.png`）。放在 `assets/furni/fu_*/model.obj`＋貼圖；道具 `fu_*` 帶 `model:{tex,size}`，`world.js` 的 `parseObj/loadFurni/makeFurniModel` 載入（Unity 匯出 x 軸要取負，OBJ 的第一個 g 只有頂點、面都在 `_0`）。PRTS「家具_<名>.png」原圖只當背包圖示 `assets/item/furn_*.png`。向日葵花盆的官方 mesh 只有花籃（花不在模型內）。雜貨店賣 4 件、可頌型錄輪替 3 件。
+
+## 中央商圈與家園（2026-12-06）
+- 地圖仍為 128×80。中央生活商圈中心 (64.5,26.5)，常用建築與十座攤位環繞；中段 z28～29、南段 z40～41 通往東側道路。
+- 宿舍 (30,9)，門前出生／過夜位置 (32.5,14.2)；家園 x29～40,z15～25，可耕作、擺設、種果樹與放灑水器，地坪可在家園面板切換。
+- `js/town-data.js` 統一配置建築、攤位、NPC／派駐範圍和地形；舊生成配置先克隆，維持外圍亂數順序。`town-art.js` 建市集與地坪，`town-systems.js` 管理舊存檔搬遷及家園入口，`town-panels.js` 管理布景面板。
+- `s.townLayout=1` 防止重複搬遷，`s.home.theme` 預設 grass，`s.homeRelocated` 記錄衝突擺設搬移。轉換前備份 localStorage `rhodesFarm.save.before-town.v1`，設施、動物、產物、加工進度及農田內容要一起保留。
+- 返回廣場、宿舍、信箱、委託板、節慶、噴泉水源都以 `TOWN` 配置為準。不要再寫死舊廣場或宿舍座標。

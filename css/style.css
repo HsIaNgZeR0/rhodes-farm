@@ -472,3 +472,5 @@ button.need:disabled{cursor:default}
 
 /* 兩欄增益分行顯示，點選可查完整效果；不覆蓋整個遊戲操作區。 */
 #life-status{white-space:pre-line;text-align:left;max-width:min(480px,70vw);pointer-events:auto;cursor:pointer;border:1px solid #619ba688}
+
+#home-editor{position:absolute;right:20px;bottom:125px;background:#344d45e8;border:1px solid #b4ce9b;color:#f1f0dc;padding:9px 15px;border-radius:6px}

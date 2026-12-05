@@ -3,6 +3,7 @@ import { lifePanel, lifeAction, guideHtml } from './life-panels.js';
 import { visitorPanel,visitorLegend } from './visitor-panels.js';
 import { expeditionPanel,expeditionLegend } from './expedition-panels.js';
 import { foodPanel,foodButton,foodInline } from './food-panels.js';
+import { homePanel } from './town-panels.js';
 import { hasCreature, creatureIdForIcon } from './creatures.js';
 let G;
 const $ = s => document.querySelector(s);
@@ -569,6 +570,7 @@ function render() {
       h=panel((v?.name||'流動商人')+' · 限時攤位',visitorPanel(G,openArg,icon,esc),'wide');
       break;
     }
+    case 'home': {h=panel('我的家園 · 自由布景',homePanel(G,ui,icon,esc),'wide');break;}
     case 'food': {h=panel('食用前確認',foodPanel(G,openArg,icon,esc),'narrow');break;}
     case 'expedition': {
       h=panel('郊外巡訪 · '+(G.EXPEDITIONS.find(a=>a.id===openArg)?.name||''),expeditionPanel(G,openArg,icon,esc),'wide');break;
@@ -576,7 +578,7 @@ function render() {
     case 'map': {
       const fac = {}; for (const [, id, ready] of myFacilities()) { const f = fac[id] ||= { n: 0, ready: 0 }; f.n++; if (ready) f.ready++; }
       const facHtml = Object.keys(fac).length ? `<b class="leghead">我的設施</b>${Object.entries(fac).map(([id, f]) => `<span class="${f.ready ? 'ok' : ''}">${icon(id, 'sm')}${esc(G.ITEMS[id].name)} ×${f.n}${f.ready ? ` <small>${f.ready} 個可收取</small>` : ''}</span>`).join('')}<b class="leghead">商人</b>` : '';
-      h = panel('羅德島試驗田 · 地圖', `<p class="muted">往東穿過拓展區可到採集林與露天採石場，沿棧橋可抵達潮間帶小島。親自抵達巡訪站後，可從地圖免費傳送。</p><button class="primary" data-act="returnplaza">返回廣場（免費）</button><div class="mapbox"><div class="mapwrap"><canvas id="mapcv"></canvas></div><div class="maplegend">${expeditionLegend(G,esc)}${visitorLegend(G,esc)}${facHtml}${G.MERCHANTS.map(d => { const op = G.merchantOpen(d); const days = d.m.days.length === 7 ? '每天' : '週' + d.m.days.map(x => '一二三四五六日'[x]).join(''); return `<span class="${op ? 'ok' : 'no'}"><img src="assets/avatar/${d.char}.png" alt="">${esc(d.name)} <small>${op ? '營業中' : days}</small></span>`; }).join('')}</div></div>`, 'wide');
+      h = panel('羅德島試驗田 · 地圖', `<p class="muted">商店集中在中央環狀市集，宿舍旁是可自由布置的家園。中段與南段道路都可往東通往採集林、採石場與小島，不用繞北側。</p><div class="row"><button class="primary" data-act="returnplaza">中央廣場（免費）</button><button data-act="returnhome">回宿舍與家園</button><button data-act="open" data-n="home">家園布景</button></div><div class="mapbox"><div class="mapwrap"><canvas id="mapcv"></canvas></div><div class="maplegend">${expeditionLegend(G,esc)}${visitorLegend(G,esc)}${facHtml}${G.MERCHANTS.map(d => { const op = G.merchantOpen(d); const days = d.m.days.length === 7 ? '每天' : '週' + d.m.days.map(x => '一二三四五六日'[x]).join(''); return `<span class="${op ? 'ok' : 'no'}"><img src="assets/avatar/${d.char}.png" alt="">${esc(d.name)} <small>${op ? '營業中' : days}</small></span>`; }).join('')}</div></div>`, 'wide');
       break;
     }
     case 'museum': {
@@ -620,7 +622,7 @@ function drawMap() {
     const [x, z] = d.m.stall, op = G.merchantOpen(d);
     g.fillStyle = op ? '#' + d.m.color.toString(16).padStart(6, '0') : '#777'; g.fillRect(x * k, z * k, 3 * k, 2 * k);
   }
-  const area = [['東側拓展區',88,23], ['返回廣場',85.5,8.5], ['市集', 63, 13], ['東部礦區', 66, 26], ['舊礦場', 37, 30], ['海岸', 46, 49], ['南方森林', 12, 49], ['池塘', 11, 31], ['試驗田', 15, 15], ['廣場', 37, 10], ['棧橋', 61, 61]];
+  const area = [['東側礦帶',87,24], ['我的家園',35,20], ['返回廣場',85.5,8.5], ['中央生活商圈',64,22], ['舊礦場', 37, 30], ['海岸', 46, 49], ['南方森林', 12, 49], ['池塘', 11, 31], ['試驗田', 15, 15], ['廣場',64,28], ['棧橋', 61, 61]];
   for (const [n, x, z] of area) label(n, x * k, z * k, 'rgba(36,40,47,.7)');
   // 玩家擺放的功能性設施（不含裝飾家具）：圖示＋可收取時的綠框
   for (const [kk, id, ready] of myFacilities()) {
@@ -654,6 +656,10 @@ function onModalClick(e) {
     case 'expeditionrecord': G.recordExpedition(b.dataset.id);break;
     case 'expeditionclaim': G.claimExpedition();break;
     case 'expeditiontravel': G.travelExpedition(b.dataset.id);return;
+    case 'hometheme': G.setHomeTheme(b.dataset.id);break;
+    case 'homefilter': ui.homeKind=b.dataset.id;break;
+    case 'homehold': if(G.nearHome()&&G.holdItem(b.dataset.id)!==false){UI.close();UI.toast(null,'對準家園空格使用擺放；用十字鎬可回收。');}return;
+    case 'returnhome': G.teleportHome();return;
     case 'returnplaza': G.teleportPlaza(); return;
     case 'close': UI.close(); return;
     case 'open': UI.close(); UI.open(b.dataset.n); return;

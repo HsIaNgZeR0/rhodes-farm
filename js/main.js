@@ -12,6 +12,8 @@ import { installLifeSystems } from './life-systems.js';
 import { installVisitors } from './visitor-systems.js';
 import { installExpeditions } from './expedition-systems.js';
 import { installFood } from './food-systems.js';
+import { TOWN } from './town-data.js';
+import { installTown } from './town-systems.js';
 
 const SAVE_KEY = 'rhodesFarm.save.v1';
 const MIN_PER_SEC = 10 / 7;          // 遊戲分鐘／現實秒
@@ -67,7 +69,7 @@ function newState(char) {
   return {
     v: 2, relics: [], mach: {}, pens: {}, treasure: [], marked: [], bundles: {}, fest: null, char: 'amiya', day: 1, skills: { farm: 0, mine: 0, forage: 0, fish: 0, bug: 0 }, seen: {}, dexGot: [], assign: {}, craftOut: [], unlocked: [], hold: 'hoe', recent: [], time: DAY_START, money: 500, sanity: 125, maxSan: 125, staminaRebalance:1, inv,
     soil: {}, removed: {}, placed: {}, forage: {}, water: 20, tools: { can: 0, hoe: 0, pick: 0, axe: 0, rod: 0, net: 0 },
-    npc, requests: [], bin: [], weather: 'sun', px: 7.5, pz: 7.2, clinic: 0, stats: { earned: 0, harvested: 0, shipped: 0 },
+    npc, requests: [], bin: [], weather: 'sun', px: TOWN.home[0], pz: TOWN.home[1], clinic: 0, stats: { earned: 0, harvested: 0, shipped: 0 },
   };
 }
 const S = () => G.state;
@@ -197,7 +199,7 @@ function blocked(x, z) {
   const t = tileAt(x, z);
   if (t < 0 || t === T.WATER) return true;
   const k = key(x, z);
-  if (map.blockStatic.has(k) || G.visitorBlocked?.(x,z) || G.expeditionBlocked?.(x,z) || S()?.placed[k] || S()?.foot?.[k]) return true;
+  if (map.blockStatic.has(k) || G.visitorBlocked?.(x,z) || G.expeditionBlocked?.(x,z) || G.townBlocked?.(x,z) || S()?.placed[k] || S()?.foot?.[k]) return true;
   return !!objAt(x, z);
 }
 G.blocked = blocked;
@@ -295,7 +297,7 @@ scene.add(cursor);
 
 // ───────── 角色 ─────────
 let atlas = null, playerAtlas = null;
-const player = { x: 7.5, z: 7.2, fx: 0, fz: 1, lock: 0, chibi: null, moving: false };
+const player = { x: TOWN.home[0], z: TOWN.home[1], fx: 0, fz: 1, lock: 0, chibi: null, moving: false };
 
 async function spawnActors() {
   // 重開生活時釋放舊角色與圖集，避免重複場景與 WebGL 資源堆積。
@@ -547,10 +549,10 @@ function useTool() {
     act(); let did = 0;
     for (const [tx, tz] of lineTiles(x, z, [1, 3, 5][s.tools.hoe] || 1)) {
       const kk = key(tx, tz);
-      if (inFarm(tx, tz) && tileAt(tx, tz) === T.GRASS && !blocked(tx, tz) && !s.soil[kk]) { s.soil[kk] = { wet: G.wetWeather() ? 1 : 0, crop: null }; did++; burst(tx + .5, .1, tz + .5, 0x8b5a3a, 8); }
+      if (G.canFarmTile(tx,tz) && tileAt(tx, tz) === T.GRASS && !blocked(tx, tz) && !s.soil[kk]) { s.soil[kk] = { wet: G.wetWeather() ? 1 : 0, crop: null }; did++; burst(tx + .5, .1, tz + .5, 0x8b5a3a, 8); }
     }
     if (did) { G.gainXp('farm', did); G.spendSanity(2); }
-    if (!did && !inFarm(x, z)) UI.toast(null, '只能在農田範圍內翻土。');
+    if (!did && !G.canFarmTile(x,z)) UI.toast(null, '只能在農田或家園範圍內翻土。');
     refreshSoil();
   } else if (slot.id === 'can') {
     if (nearWater(x, z)) { s.water = G.canCap(); act(); burst(x + .5, 0, z + .5, 0x7fc8ec, 12); UI.toast(null, '澆水壺已裝滿。'); UI.hotbar(); return; }
@@ -639,7 +641,7 @@ function useTool() {
     so.fert = slot.id; G.removeItem(slot.id, 1); act('Interact'); refreshSoil(); burst(x + .5, .15, z + .5, slot.id === 'fert_q' ? 0x7bd88f : 0x2ec4d6, 10);
     UI.toast(it.icon, `施了${it.name}。`);
   } else if (it.type === 'sapling') {
-    if (!inFarm(x, z) || tileAt(x, z) !== T.GRASS || blocked(x, z) || s.soil[k] || G.placedKeyAt(k) || (Math.floor(player.x) === x && Math.floor(player.z) === z)) { UI.toast(it.icon, '樹苗要種在農田內的空草地上（不能種在耕地上）。'); return; }
+    if (!G.canFarmTile(x,z) || tileAt(x, z) !== T.GRASS || blocked(x, z) || s.soil[k] || G.placedKeyAt(k) || (Math.floor(player.x) === x && Math.floor(player.z) === z)) { UI.toast(it.icon, '樹苗要種在農田或家園內的空草地上（不能種在耕地上）。'); return; }
     s.placed[k] = slot.id; s.mach[k] = { age: 0 }; G.removeItem(slot.id, 1); refreshObjects(); act('Interact'); burst(x + .5, .3, z + .5, 0x6ab85a, 12);
     UI.toast(it.icon, `種下了${it.name}，${TREE_DAYS} 天後長成。`);
   } else if (it.type === 'machine') {
@@ -647,7 +649,7 @@ function useTool() {
   } else if (it.type === 'food' || G.FOOD_BUFFS[slot.id]) {
     G.eat(slot.id);
   } else if (it.type === 'place') {
-    if (blocked(x, z) || s.soil[k]?.crop || !inFarm(x, z) || (Math.floor(player.x) === x && Math.floor(player.z) === z)) { UI.toast(null, '這裡不能放置（只能放在農田內的空地）。'); return; }
+    if (blocked(x, z) || s.soil[k]?.crop || !G.canFarmTile(x,z) || (Math.floor(player.x) === x && Math.floor(player.z) === z)) { UI.toast(null, '這裡不能放置（只能放在農田或家園的空地）。'); return; }
     delete s.soil[k]; s.placed[k] = slot.id; G.removeItem(slot.id, 1); refreshObjects(); burst(x + .5, .3, z + .5, 0x2ec4d6, 10);
   } else if (it.type === 'decor') {
     const t = tileAt(x, z);
@@ -880,7 +882,7 @@ function shakeTree(o) {
 }
 function nearWater(x, z) {
   if (tileAt(x, z) === T.WATER) return true;
-  if (x >= 36 && x <= 38 && z >= 13 && z <= 15) return true; // 噴泉
+  if (Math.abs(x+.5-TOWN.hub[0])<=1.5 && Math.abs(z+.5-TOWN.hub[1])<=1.5) return true; // 噴泉
   const pid = S().placed[key(x, z)];
   if (pid === 'd_fountain' || pid === 's_fountain') return true;
   return false;
@@ -914,14 +916,14 @@ function harvest(x, z) {
 
 // ───────── 互動 ─────────
 function interactables() {
-  const list = [...G.visitorInteractions(),...G.expeditionInteractions()];
+  const list = [...G.visitorInteractions(),...G.expeditionInteractions(),...G.townInteractions()];
   list.push({x:85.5,z:8.5,label:'返回廣場（免費）',run:()=>G.teleportPlaza()});
   for (const a of G.npcs) if (a.chibi.group.visible) list.push({ x: a.x, z: a.z, label: `與 ${a.def.name} 交談`, run: () => UI.open('talk', a), npc: a });
   for (const b of BUILDINGS) list.push({ x: b.door[0], z: b.door[1], label: b.prompt, run: () => UI.open(b.id) });
   list.push({ x: SPOTS.bin.x + .5, z: SPOTS.bin.z + 1, label: SPOTS.bin.prompt, run: () => UI.open('bin') });
   list.push({ x: SPOTS.board.x + .5, z: SPOTS.board.z + 1, label: SPOTS.board.prompt, run: () => UI.open('board') });
   list.push({ x: SPOTS.museum.x + .5, z: SPOTS.museum.z + 1, label: SPOTS.museum.prompt, run: () => UI.open('museum') });
-  list.push({ x: 9.6, z: 7, ready: G.mailUnread() > 0, label: G.mailUnread() ? `查看信箱（${G.mailUnread()} 封新信）` : '查看信箱', run: () => UI.open('mail') });
+  list.push({ x: TOWN.mail[0], z: TOWN.mail[1]+.5, ready: G.mailUnread() > 0, label: G.mailUnread() ? `查看信箱（${G.mailUnread()} 封新信）` : '查看信箱', run: () => UI.open('mail') });
   if (!player.sitting) for (const [x, z] of map.benches) list.push({ x: x + .5, z: z + .5, label: '坐下休息', run: () => sitAt(x + .5, z + .72) });
   for (const def of MERCHANTS) {
     const [sx, sz] = def.m.stall, fz = def.m.face === 'n' ? sz - .3 : sz + 2.3, open = G.merchantOpen(def);
@@ -945,7 +947,7 @@ function interactables() {
     else if (SMELT[id]) list.push({ x: x + .5, z: z + .5, label: S().mach[k]?.job ? `${it.name}（熔煉中）` : `${it.name}：放入清水×1＋${ITEMS[SMELT[id][0]].name}×${SMELT[id][1]}`, run: () => G.smelt(k) });
   }
   const f = G.festOn();
-  if (f) list.push({ x: 33.5, z: 14.5, label: f.id === 'bugfest' ? `${f.name}：登記源石蟲` : `${f.name}：查看分數`, run: () => UI.open('fest') });
+  if (f) list.push({ x: TOWN.festival[0], z: TOWN.festival[1], label: f.id === 'bugfest' ? `${f.name}：登記源石蟲` : `${f.name}：查看分數`, run: () => UI.open('fest') });
   return list;
 }
 function nearest(list = interactables()) {
@@ -1221,7 +1223,7 @@ function refreshBooth() {
   if (kind === boothKind) return;
   if (booth) { scene.remove(booth); booth = null; }
   boothKind = kind;
-  if (kind) { booth = makeFestBooth(kind); booth.position.set(33.5, groundY(33.5, 13.9), 13.9); scene.add(booth); }
+  if (kind) { booth = makeFestBooth(kind); booth.position.set(TOWN.festival[0],groundY(...TOWN.festival),TOWN.festival[1]-.6); scene.add(booth); }
 }
 G.festToday = () => { const s = S(); if ((s.day - 1) % 7 !== 6) return null; return FESTIVALS[Math.floor((s.day - 1) / 7) % 2]; };
 G.festOn = () => { const f = G.festToday(), t = S().time; return f && t >= f.open && t < f.close ? f : null; };
@@ -1721,7 +1723,7 @@ G.endDay = (passout = false) => {
   }
   makeRequests();
   s.sanity = passout ? Math.round(G.maxSan() * .6) : s.time > 1440 ? Math.round(G.maxSan() * .85) : G.maxSan();
-  s.time = DAY_START; s.px = 7.5; s.pz = 7.2; s.water = s.water;
+  s.time = DAY_START; [s.px,s.pz]=TOWN.home; s.water = s.water;
   player.x = s.px; player.z = s.pz; player.fx = 0; player.fz = 1;
   refreshObjects();
   const R2 = rng(s.day * 31 + 5); for (const a of G.npcs) placeNpc(a, R2);
@@ -1758,6 +1760,7 @@ G.start = async (char, cont) => {
   G.initVisitors(s);
   G.initExpeditions(s);
   if ((s.v || 1) < 2) migrateItems(s);
+  const townChanged=G.initTown(s,!!st);
   delete s.assign.amiya;
   for (const sl of s.inv) if (sl && ITEMS[sl.id] && ITEMS[sl.id].type !== 'tool' && ITEMS[sl.id].type !== 'seed') s.seen[sl.id] ||= s.day;
   if (!G.count('rod')) G.addItem('rod', 1, true);
@@ -1765,7 +1768,7 @@ G.start = async (char, cont) => {
   player.x = s.px; player.z = s.pz;
   if (st && !s.treasure.length) placeTreasure(rng(s.day * 131 + 1));
   if (!s.tasks) { newDayEvents(rng(s.day * 53 + 9), { lines: [] }); if (G.seasonDay() !== 1) seasonLetter(); }
-  if (!mailbox) { mailbox = makeMailbox(); mailbox.position.set(9.6, 0, 6.5); scene.add(mailbox); }
+  if (!mailbox) { mailbox = makeMailbox(); mailbox.position.set(TOWN.mail[0],0,TOWN.mail[1]); scene.add(mailbox); }
   refreshObjects();
   G.prepareVisitorSites();
   UI.loading(true);
@@ -1779,6 +1782,7 @@ G.start = async (char, cont) => {
   }
   G.paused = false;
   UI.hotbar(); UI.hud(true);
+  if(townChanged){save();if(st)UI.toast(null,'中央商圈與家園已完成重排，原農田保留；搬移紀錄可在家園面板查看。');}
   if (!st) UI.open('intro');
 };
 // 舊版（v1）存檔：誤用圖示的道具換成查證過的新道具，沒有對應的依原售價退款
@@ -1805,7 +1809,7 @@ G.reset = () => { G.state = null; localStorage.removeItem(SAVE_KEY); location.re
 
 // ───────── 主迴圈 ─────────
 const clock = new THREE.Clock();
-const camTarget = new THREE.Vector3(7.5, 0, 7);
+const camTarget = new THREE.Vector3(TOWN.home[0],0,TOWN.home[1]);
 const skyKeys = [ // [分鐘, 地平線色, 天頂色, 太陽強度, 半球強度, 燈光]
   [360, 0xf6cfa8, 0x8ab4d8, 1.2, .8, .6], [450, 0xcdeaf6, 0x5aaee6, 2.0, 1.0, 0], [1020, 0xcdeaf6, 0x5aaee6, 2.0, 1.0, 0], [1110, 0xf8b07a, 0x6a88c0, 1.4, .8, .3],
   [1200, 0x5a5480, 0x2a2f5a, .5, .5, 1], [1290, 0x1e2444, 0x0c1028, .3, .4, 1], [1560, 0x141a33, 0x070a1a, .25, .36, 1],
@@ -2007,6 +2011,7 @@ function tick(dt) {
   updateCreatures(live ? dt : dt * .3, camera, viewFrustum);
   G.updateVisitors(live ? dt : dt * .3, viewFrustum);
   G.updateExpeditions();
+  G.updateTown();
   world.water.material.opacity = .74 + Math.sin(tt) * .04;
   // 家具：夜間發光、能源核心旋轉
   for (const m of placedMeshes.values()) {
@@ -2050,11 +2055,12 @@ G.travelTo=(cx,cz,label='廣場')=>{
   save();UI.toast(null,label==='廣場'?'已返回廣場。':`已抵達${label}。`);return true;
 };
 
-G.teleportPlaza=()=>G.travelTo(32.5,18.5,'廣場');
+G.teleportPlaza=()=>G.travelTo(...TOWN.arrival,'中央廣場');
 
 installLifeSystems(G, UI);
 installFood(G,UI);
 installVisitors(G,UI,{scene,camera,map,walkable});
 installExpeditions(G,UI,{scene,camera,act});
+installTown(G,UI,{scene,camera,map,walkable});
 UI.init(G);
 requestAnimationFrame(frame);
