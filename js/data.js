@@ -8,6 +8,10 @@ const SVG_ICONS = {
   paint: (c, m) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect x="6" y="8" width="52" height="46" rx="3" fill="#5a3e2a" stroke="#2c1d12" stroke-width="2"/><rect x="11" y="13" width="42" height="36" fill="#f2ead8"/><path d="M11 49 L22 ${m} L30 36 L38 ${m - 6} L53 49 Z" fill="${c}"/><circle cx="43" cy="22" r="4" fill="#e0474c" opacity=".85"/><rect x="46" y="40" width="5" height="6" fill="#c0392b"/></svg>`,
 };
 const svgURL = s => 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(s);
+// 本作自製魚餌與釣具：使用自繪圖，不借用名稱或用途不符的官方道具。
+for (const [id,color] of [['bait','#c79c64'],['baitrare','#9a8bd1']]) SVG_ICONS[id]=`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><path d="M18 18h28l7 35H11z" fill="#e9dfca" stroke="#444b55" stroke-width="3"/><path d="M18 18l5-10h18l5 10" fill="none" stroke="#444b55" stroke-width="3"/><circle cx="26" cy="34" r="6" fill="${color}"/><circle cx="39" cy="43" r="7" fill="${color}"/><circle cx="23" cy="48" r="4" fill="${color}"/></svg>`;
+SVG_ICONS.float='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><path d="M32 6v52" stroke="#424d59" stroke-width="3"/><ellipse cx="32" cy="32" rx="13" ry="19" fill="#f5ead7" stroke="#424d59" stroke-width="3"/><path d="M19 32h26c0-12-5-19-13-19s-13 7-13 19" fill="#dc7668"/></svg>';
+SVG_ICONS.hook='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><circle cx="37" cy="10" r="5" fill="none" stroke="#c0d5df" stroke-width="5"/><path d="M37 15v27c0 18-24 18-24 0V31l8 9" fill="none" stroke="#c0d5df" stroke-width="5" stroke-linejoin="round"/><rect x="32" y="24" width="10" height="8" rx="2" fill="#70c6c7"/></svg>';
 export const ICON = id => {
   if (id.startsWith('svg:')) { const [, k, c, m] = id.split(':'); return svgURL(k === 'paint' ? SVG_ICONS.paint('#' + c, +m) : SVG_ICONS[k]); }
   return `assets/item/${id}.png`;
@@ -20,7 +24,7 @@ export const ITEMS = {
   axe:   { name: '斧頭', type: 'tool', desc: '砍樹，取得木材。' },
   pick:  { name: '十字鎬', type: 'tool', desc: '敲碎礦岩，取得礦物。也能收回擺放的東西。' },
   rod:   { name: '釣竿', type: 'tool', desc: '對著水面使用來拋竿。魚上鉤（出現「！」）時再按一次使用，接著按住使用鍵讓綠色框罩住魚。' },
-  net:   { name: '捕蟲網', type: 'tool', price: 300, desc: '對著前方的小蟲使用來捕捉。慢慢靠近（Caps Lock 開啟 或輕推搖桿）比較不會嚇跑牠們；按住 Shift 跑步會更容易嚇跑。' },
+  net:   { name: '捕蟲網', type: 'tool', price: 300, desc: '對著前方的小蟲使用來捕捉。慢慢靠近（Caps Lock 開啟或輕推搖桿）比較不會嚇跑牠們；按住 Shift 跑步會更容易嚇跑。' },
 
   // 種子（圖示用作物本身的官方圖，介面加上「種」字角標）
   seed_rice:     { name: '稻穀種苗', type: 'seed', crop: 'rice', icon: 'sandbox_1_wheat', price: 25, desc: '當季：春、夏。4 天成熟。稻穀是生息演算裡最常見的食材，幾乎每道料理都用得到。' },

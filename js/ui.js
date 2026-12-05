@@ -1,4 +1,5 @@
 // 介面：HUD、快捷列、各種面板（背包、商店、製造、出貨、委託、對話、日結）、觸控操作。
+import { lifePanel, lifeAction, guideHtml } from './life-panels.js';
 import { hasCreature, creatureIdForIcon } from './creatures.js';
 let G;
 const $ = s => document.querySelector(s);
@@ -16,9 +17,10 @@ const SVG = {
 function icon(id, cls = '') {
   const it = G.ITEMS[id];
   if (!it) return '';
-  if (hasCreature(id)) return `<span class="ic creature-ic ${cls}"><canvas width="96" height="96" data-creature="${id}" role="img" aria-label="${esc(it.name)}"></canvas></span>`;
-  if (it.type === 'tool') return `<span class="ic ${cls}">${SVG[id]}</span>`;
-  return `<span class="ic ${cls}"><img src="${G.ICON(it.icon)}" alt="">${it.type === 'seed' ? '<b class="seed">種</b>' : ''}</span>`;
+  const guide=G.itemGuide?.(id),hint=esc(guide?`${it.name}｜${guide.rarityName}｜${guide.sources.join('；')}｜${guide.use}`:it.name);
+  if (hasCreature(id)) return `<span class="ic creature-ic ${cls}" title="${hint}"><canvas width="96" height="96" data-creature="${id}" role="img" aria-label="${esc(it.name)}"></canvas></span>`;
+  if (it.type === 'tool') return `<span class="ic ${cls}" title="${hint}">${SVG[id]}</span>`;
+  return `<span class="ic ${cls}" title="${hint}"><img src="${G.ICON(it.icon)}" alt="">${it.type === 'seed' ? '<b class="seed">種</b>' : ''}</span>`;
 }
 const gold = n => `<span class="lmd"><img src="assets/item/GOLD.png" alt="">${n.toLocaleString()}</span>`;
 const S = () => G.state;
@@ -30,6 +32,7 @@ export const UI = {
     buildTitle();
     setupTouch();
     $('#modal').addEventListener('click', onModalClick);
+    $('#modal').addEventListener('change', e => { const k=e.target.dataset.lifeFilter; if(k) { ui[k]=e.target.value; render(); } });
     setupWheelDrag();
     $('#hand-btn').addEventListener('click', () => !G.paused && !UI.isOpen() && UI.wheel(!UI.wheelOpen()));
     $('#wheel').addEventListener('click', e => {
@@ -61,7 +64,7 @@ export const UI = {
   hud(force) {
     const s = S(); if (!s) return;
     const t = Math.floor(s.time), hh = Math.floor(t / 60) % 24, mm = Math.floor(t % 60 / 10) * 10;
-    const sig = `${s.day}|${hh}|${mm}|${s.money}|${Math.round(s.sanity)}|${G.maxSan()}|${s.weather}`;
+    const sig = `${s.day}|${hh}|${mm}|${s.money}|${Math.round(s.sanity)}|${G.maxSan()}|${s.weather}|${G.currentBuff()?.id}|${G.sneakLocked}`;
     if (!force && sig === UI._sig) return; UI._sig = sig;
     const wk = G.WEEK?.[(s.day - 1) % 7] || ['週一', '週二', '週三', '週四', '週五', '週六', '週日'][(s.day - 1) % 7];
     $('#hud-day').textContent = `${G.SEASONS ? G.SEASONS[G.season()] + G.seasonDay() + '日 · ' : ''}第 ${s.day} 天 · ${wk} · ${s.weather === 'rain' ? '雨' : '晴'}`;
@@ -72,6 +75,8 @@ export const UI = {
     $('#san-fill').style.width = pct + '%';
     $('#san-fill').classList.toggle('low', pct < 25);
     $('#san-text').textContent = `${Math.round(s.sanity)}/${mx}`;
+    let status=$('#life-status'); if(!status){status=document.createElement('div');status.id='life-status';$('#hud').append(status);}
+    const buff=G.currentBuff(); status.textContent=[G.sneakLocked?'慢行 · Caps Lock':'',buff?`${G.FOOD_BUFFS[buff.id].name} · 剩餘 ${Math.ceil(buff.until-s.time)} 遊戲分鐘`:''].filter(Boolean).join(' ｜ ');
   },
   // 釣魚小遊戲：f＝null 時隱藏
   fishGame(f) {
@@ -96,6 +101,7 @@ export const UI = {
   },
   // 手上拿的東西（動森式：只顯示目前手持，按一下打開工具輪盤）
   hotbar() {
+    if (G.inventoryBatchDepth) return;
     const s = S(); if (!s) return;
     const sl = G.selected(), id = sl?.id;
     $('#hand-ic').innerHTML = id ? icon(id) : `<span class="ic">${SVG.hands}</span>`;
@@ -214,7 +220,7 @@ function invGrid(filter, act) {
     return `<button class="slot ${ok ? '' : 'dim'} ${ui.swap === i ? 'sel' : ''}" data-act="${act}" data-i="${i}" ${sl ? `title="${esc(G.ITEMS[sl.id].name)}"` : ''}>${sl ? icon(sl.id) : ''}${sl && sl.n > 1 ? `<i class="n">${sl.n}</i>` : ''}</button>`;
   }).join('')}</div>`;
 }
-const needHtml = need => need.map(([id, n]) => `<span class="need ${G.count(id) >= n ? 'ok' : 'no'}">${icon(id, 'sm')}${esc(G.ITEMS[id].name)} ${G.count(id)}/${n}</span>`).join('');
+const needHtml = need => { const count=id=>openName==='craft'?G.craftCount(id):G.count(id); return need.map(([id, n]) => `<span class="need ${count(id) >= n ? 'ok' : 'no'}">${icon(id, 'sm')}${esc(G.ITEMS[id].name)} ${count(id)}/${n}</span>`).join(''); };
 
 const av = id => { const n = G.NPCS.find(x => x.id === id); return `<img class="av" src="assets/avatar/${n.char}.png" alt="" title="${esc(n.name)}">`; };
 function assignHtml(id) {
@@ -260,30 +266,18 @@ function render() {
       break;
     case 'inv': {
       const tab = ui.invTab || 'bag';
-      const tabs = `<nav class="tabs">${[['bag', '口袋'], ['skill', '技能'], ['dex', '圖鑑'], ['today', '今日'], ['relic', '遺物'], ['base', '基建派駐']].map(([k, n]) => `<button class="${tab === k ? 'on' : ''}" data-act="invtab" data-t="${k}">${n}</button>`).join('')}</nav>`;
+      const tabs = `<nav class="tabs">${[['bag', '口袋'], ['skill', '技能'], ['dex', '圖鑑'], ['today', '今日'], ['relic', '遺物'], ['base', '基建派駐'], ['storage', '倉庫'], ['gear', '漁具'], ['weekly', '大型委託'], ['ranch', '畜養指引']].map(([k, n]) => `<button class="${tab === k ? 'on' : ''}" data-act="invtab" data-t="${k}">${n}</button>`).join('')}</nav>`;
       let b = '';
-      if (tab === 'bag') {
+      const life = lifePanel(tab,G,ui,icon,esc);
+      if (life !== null) b=life;
+      else if (tab === 'bag') {
         const sl = ui.pick != null ? s.inv[ui.pick] : G.selected();
         const it = sl && G.ITEMS[sl.id];
         const held = sl && s.hold === sl.id;
         b = `<div class="inventory-layout"><section><div class="grid pocket">${s.inv.map((v, i) => `<button class="slot ${v && v.id === sl?.id ? 'sel' : ''} ${v && s.hold === v.id ? 'held' : ''}" data-act="pick" data-i="${i}" ${v ? `data-drag-item="${v.id}" title="${esc(G.ITEMS[v.id].name)}"` : ''}>${v ? icon(v.id) : ''}${v && v.n > 1 ? `<i class="n">${v.n}</i>` : ''}</button>`).join('')}</div>
-        <div class="detail">${it ? `${icon(sl.id)}<div class="grow"><b>${esc(it.name)}</b>${it.sell ? ` <span class="muted">售價 ${it.sell}</span>` : ''}${it.comfort ? ` <span class="muted">舒適度 +${it.comfort}</span>` : ''}<p>${esc(it.desc || '')}</p>
+        <div class="detail">${it ? `${icon(sl.id)}<div class="grow"><b>${esc(it.name)}</b>${it.sell ? ` <span class="muted">售價 ${G.salePrice(sl.id)}</span>` : ''}${it.comfort ? ` <span class="muted">舒適度 +${it.comfort}</span>` : ''}<div>${guideHtml(G,sl.id,esc)}</div>
           <div class="row left">${held ? '<span class="tag">手上拿著</span><button data-act="unhold">收起來</button>' : `<button class="primary" data-act="hold" data-id="${sl.id}">拿在手上</button>`}${it.type === 'food' ? `<button data-act="eat" data-id="${sl.id}">吃掉（理智 +${it.food}）</button>` : ''}</div></div>` : '<p class="muted">點選口袋裡的東西，可以拿在手上或直接吃掉。按住 Q、移到物品上再放開即可裝備；手機點左下手持圖示。右側可拖曳配置輪盤。</p>'}</div>
-        <div class="stats">信賴：${G.npcs.map(a => `<span title="${esc(a.def.name)}"><img src="assets/avatar/${a.def.char}.png" alt="">${s.npc[a.def.id].trust}%</span>`).join('')}</div></section>${configWheelHtml()}</div>`;
-      } else if (tab === 'skill') {
-        const c = G.comfort();
-        b = `<div class="list">${Object.entries(G.SKILLS).map(([k, d]) => {
-          const lv = G.skillLv(k), xp = s.skills[k] || 0, lo = G.SKILL_XP[lv - 1] || 0, hi = G.SKILL_XP[lv];
-          const pct = hi == null ? 100 : (xp - lo) / (hi - lo) * 100;
-          return `<div class="li skill"><b class="lv">Lv.${lv}</b><div class="grow"><b>${esc(d.name)}</b> <span class="muted">${hi == null ? '已滿級' : `${xp}/${hi} 經驗`}</span><div class="xp"><i style="width:${pct}%"></i></div><small class="muted">${esc(d.perk)}</small></div></div>`;
-        }).join('')}</div>
-        <h3>舒適度 ${c} <span class="muted">→ 理智上限 +${Math.min(40, c * 2)}（最多 +40）</span></h3>
-        <p class="muted">在空地擺放家具可以提高舒適度。每升一級技能，理智上限 +2。目前理智上限 ${G.maxSan()}。</p>`;
-      } else if (tab === 'dex') {
-        const ids = G.dexIds(), n = G.dexCount();
-        b = `<h3>已收集 ${n}／${ids.length} 種</h3><div class="miles">${G.DEX_REWARDS.map(r => `<span class="${s.dexGot.includes(r.n) ? 'ok' : n >= r.n ? '' : 'no'}">${r.n} 種：${esc(r.text)}${s.dexGot.includes(r.n) ? ' ✓' : ''}</span>`).join('')}</div>
-        <div class="grid dex">${ids.map(id => { const it = G.ITEMS[id], seen = s.seen[id]; return `<button class="slot ${seen ? '' : 'unk'}" data-act="dexinfo" data-id="${id}" title="${seen ? esc(it.name) : '？？？'}">${icon(id)}</button>`; }).join('')}</div>
-        <div class="detail">${ui.dex && s.seen[ui.dex] ? `${icon(ui.dex)}<div><b>${esc(G.ITEMS[ui.dex].name)}</b> <span class="muted">第 ${s.seen[ui.dex]} 天首次取得</span><p>${esc(G.ITEMS[ui.dex].desc || '')}</p></div>` : '<p class="muted">收成、採礦、採集、釣魚、製造取得的物品都會登錄進圖鑑。點已登錄的物品看說明。</p>'}</div>`;
+        <div class="row left"><button data-act="sortbag">整理口袋</button><button data-act="tolifetab" data-t="storage">倉庫收納</button></div><div class="stats">信賴：${G.npcs.map(a => `<span title="${esc(a.def.name)}"><img src="assets/avatar/${a.def.char}.png" alt="">${s.npc[a.def.id].trust}%</span>`).join('')}</div></section>${configWheelHtml()}</div>`;
       } else if (tab === 'today') {
         const [lt, ld] = G.luckText(), T = s.tasks;
         b = `<div class="li"><div class="grow"><b>${G.SEASONS[G.season()]}季・第 ${G.seasonDay()} 天</b> <span class="muted">一季 28 天</span><small class="muted">當季作物：${Object.values(G.CROPS).filter(c => c.seasons?.includes(G.season())).map(c => esc(c.name)).join('、')}（非當季也能種，但長得慢一倍）</small></div></div>
@@ -303,13 +297,13 @@ function render() {
       h = panel(`派駐 · ${esc(openArg.def.name)}`, assignHtml(openArg.def.id), 'narrow');
       break;
     case 'sleep':
-      h = panel('宿舍', `<p>要休息到明天嗎？<br><span class="muted">今天放進出貨箱的物品會在睡覺後結算。</span></p><div class="row"><button class="primary" data-act="sleep">睡覺</button><button data-act="close">再等等</button></div>`, 'narrow');
+      h = panel('宿舍', `<p>要休息到明天嗎？<br><span class="muted">今天放進出貨箱的物品會在睡覺後結算。</span></p><div class="row"><button class="primary" data-act="sleep">睡覺</button><button data-act="tolifetab" data-t="storage">倉庫收納</button><button data-act="close">再等等</button></div>`, 'narrow');
       break;
     case 'clinic':
       h = panel('醫療部', `<p>凱爾希從文件中抬起頭。「理智不足？付費治療，一天一次。」</p><p class="muted">花費 100 龍門幣，回復 50 理智。</p>${ui.clinicMsg ? `<p class="say">${esc(ui.clinicMsg)}</p>` : ''}<div class="row"><button class="primary" data-act="heal">接受治療</button><button data-act="close">離開</button></div>`, 'narrow');
       break;
     case 'craft':
-      h = panel('製造站', `<div class="list">${s.craftOut?.length ? `<div class="li out"><div class="grow"><b>派駐幹員的產物</b><div class="needs">${s.craftOut.map(([id, n]) => `<span class="need ok">${icon(id, 'sm')}${esc(G.ITEMS[id].name)} ×${n}</span>`).join('')}</div></div><button class="primary" data-act="collect">領取</button></div>` : ''}${G.RECIPES.map((r, i) => { const lk = r.lock && !s.unlocked.includes(r.lock); if (lk) return `<div class="li dim">${icon(r.out)}<div class="grow"><b>${esc(G.ITEMS[r.out].name)}</b> <span class="tag lock">未學會</span><small class="muted">配方由${esc(G.NPCS.find(n => n.id === G.UNLOCKS[r.lock][1]).name)}販售（${G.UNLOCKS[r.lock][0]} 龍門幣）</small></div></div>`; return `<div class="li">${icon(r.out)}<div class="grow"><b>${esc(G.ITEMS[r.out].name)}</b>${r.n > 1 ? ' ×' + r.n : ''}<div class="needs">${needHtml(r.need)}</div><small class="muted">${esc(G.ITEMS[r.out].desc || '')}</small></div><button ${G.canCraft(r) ? '' : 'disabled'} data-act="craft" data-i="${i}">製造</button></div>`; }).join('')}</div>`, 'wide');
+      h = panel('製造站', `<p class="muted">材料數量包含口袋與倉庫，製作時自動取料。成品放入口袋。</p><div class="list">${s.craftOut?.length ? `<div class="li out"><div class="grow"><b>派駐幹員的產物</b><div class="needs">${s.craftOut.map(([id, n]) => `<span class="need ok">${icon(id, 'sm')}${esc(G.ITEMS[id].name)} ×${n}</span>`).join('')}</div></div><button class="primary" data-act="collect">領取</button></div>` : ''}${G.RECIPES.map((r, i) => { const lk = r.lock && !s.unlocked.includes(r.lock); if (lk) return `<div class="li dim">${icon(r.out)}<div class="grow"><b>${esc(G.ITEMS[r.out].name)}</b> <span class="tag lock">未學會</span><small class="muted">配方由${esc(G.NPCS.find(n => n.id === G.UNLOCKS[r.lock][1]).name)}販售（${G.UNLOCKS[r.lock][0]} 龍門幣）</small></div></div>`; return `<div class="li">${icon(r.out)}<div class="grow"><b>${esc(G.ITEMS[r.out].name)}</b>${r.n > 1 ? ' ×' + r.n : ''}<div class="needs">${needHtml(r.need)}</div><small class="muted">${esc(G.ITEMS[r.out].desc || '')}</small></div><button ${G.canCraft(r) ? '' : 'disabled'} data-act="craft" data-i="${i}">製造</button></div>`; }).join('')}</div>`, 'wide');
       break;
     case 'shop': {
       const tabs = `<nav class="tabs">${[['buy', '購買'], ['furn', '家具'], ['sell', '出售']].map(([k, n]) => `<button class="${ui.tab === k ? 'on' : ''}" data-act="tab" data-t="${k}">${n}</button>`).join('')}<span class="grow"></span>${gold(s.money)}</nav>`;
@@ -322,21 +316,22 @@ function render() {
       break;
     }
     case 'bin': {
-      const total = s.bin.reduce((a, b) => a + G.ITEMS[b.id].sell * b.n, 0);
+      const total = s.bin.reduce((a, b) => a + G.salePrice(b.id) * b.n, 0);
       h = panel('貿易站出貨箱', `<p class="muted">點背包中的物品放進一整疊（Shift＋點擊只放 1 個）。睡覺後由德克薩斯送出並結算。</p>${invGrid(sl => G.ITEMS[sl.id].sell, 'ship')}
         <h3>箱內 <span class="muted">預計收入</span> ${gold(total)}</h3><div class="binlist">${s.bin.map((b, i) => `<button class="slot" data-act="unship" data-i="${i}" title="取回">${icon(b.id)}<i class="n">${b.n}</i></button>`).join('') || '<span class="muted">空的</span>'}</div>`, 'wide');
       break;
     }
     case 'board': {
       const bt = ui.btab || 'req';
-      const tabs = `<nav class="tabs">${[['req', '幹員委託'], ['bundle', '補給委託']].map(([k, n]) => `<button class="${bt === k ? 'on' : ''}" data-act="btab" data-t="${k}">${n}</button>`).join('')}</nav>`;
+      const tabs = `<nav class="tabs">${[['req', '幹員委託'], ['bundle', '補給委託'], ['weekly', '每週大型委託']].map(([k, n]) => `<button class="${bt === k ? 'on' : ''}" data-act="btab" data-t="${k}">${n}</button>`).join('')}</nav>`;
       let b;
-      if (bt === 'req') b = `<div class="list">${s.requests.filter(q => !q.done).map(q => { const n = G.NPCS.find(x => x.id === q.npc); return `<div class="li"><img class="av" src="assets/avatar/${n.char}.png" alt=""><div class="grow"><b>${esc(n.name)}</b>：需要 ${icon(q.item, 'sm')}${esc(G.ITEMS[q.item].name)} ×${q.n} <span class="muted">（持有 ${G.count(q.item)}）</span><small class="muted">報酬 ${q.reward} 龍門幣・信賴 +6%・期限到第 ${q.until} 天</small></div></div>`; }).join('') || '<p class="muted">目前沒有委託。明天再來看看吧。</p>'}</div><p class="muted">備齊物品後，直接找委託人交談即可交付。</p>`;
+      if (bt === 'weekly') b=lifePanel('weekly',G,ui,icon,esc);
+      else if (bt === 'req') b = `<div class="list">${s.requests.filter(q => !q.done).map(q => { const n = G.NPCS.find(x => x.id === q.npc); return `<div class="li"><img class="av" src="assets/avatar/${n.char}.png" alt=""><div class="grow"><b>${esc(n.name)}</b>：需要 ${icon(q.item, 'sm')}${esc(G.ITEMS[q.item].name)} ×${q.n} <span class="muted">（持有 ${G.count(q.item)}）</span><small class="muted">報酬 ${q.reward} 龍門幣・信賴 +6%・期限到第 ${q.until} 天</small></div></div>`; }).join('') || '<p class="muted">目前沒有委託。明天再來看看吧。</p>'}</div><p class="muted">備齊物品後，直接找委託人交談即可交付。</p>`;
       else {
         const doneN = G.BUNDLES.filter(x => G.bundleState(x.id).done).length;
         b = `<p class="muted">羅德島各部門的長期補給需求。把東西交到委託板上（可以分次交），交齊一整組就能領到設施或遺物。全部完成（${doneN}/${G.BUNDLES.length}）還有特別獎勵「紀念」。</p><div class="list">${G.BUNDLES.map(x => { const st = G.bundleState(x.id); return `<div class="li bundle ${st.done ? 'dim' : ''}"><div class="grow"><b>${esc(x.name)}</b> ${st.done ? '<span class="tag">已完成</span>' : ''}<small class="muted">獎勵：${esc(x.text)}</small><div class="needs">${x.need.map(([id, n], idx) => { const got = st.got[id] || 0, full = got >= n; return `<button class="need ${full ? 'ok' : G.count(id) ? 'can' : 'no'}" ${full || !G.count(id) ? 'disabled' : ''} data-act="bgive" data-id="${x.id}" data-i="${idx}" title="${full ? '已交齊' : '點擊交付'}">${icon(id, 'sm')}${esc(G.ITEMS[id].name)} ${got}/${n}</button>`; }).join('')}</div></div></div>`; }).join('')}</div>`;
       }
-      h = panel('委託板', tabs + b, bt === 'bundle' ? 'wide' : 'narrow');
+      h = panel('委託板', tabs + b, bt !== 'req' ? 'wide' : 'narrow');
       break;
     }
     case 'note': {
@@ -388,7 +383,7 @@ function render() {
         const rows = [];
         if (m.kind === 'buyer') {
           rows.push(`<p class="muted">今天商行收購以下貨品，價格是平常的 <b>${m.mult} 倍</b>：</p>`);
-          for (const id of G.wanted(d)) { const n = G.count(id), v = G.ITEMS[id].sell * m.mult; rows.push(`<div class="li">${icon(id)}<div class="grow"><b>${esc(G.ITEMS[id].name)}</b> <span class="muted">每個 ${v} 龍門幣・持有 ${n}</span></div><button ${n ? '' : 'disabled'} data-act="msellid" data-id="${id}">全部賣出</button></div>`); }
+          for (const id of G.wanted(d)) { const n = G.count(id), v = Math.round(G.salePrice(id) * m.mult); rows.push(`<div class="li">${icon(id)}<div class="grow"><b>${esc(G.ITEMS[id].name)}</b> <span class="muted">每個 ${v} 龍門幣・持有 ${n}</span></div><button ${n ? '' : 'disabled'} data-act="msellid" data-id="${id}">全部賣出</button></div>`); }
         }
         for (const e of G.merchantStock(d)) {
           const it = G.ITEMS[e.id], one = it.type === 'tool' || it.type === 'decor' || it.type === 'place';
@@ -396,7 +391,7 @@ function render() {
         }
         for (const u of m.unlocks || []) {
           const [price] = G.UNLOCKS[u], got = s.unlocked.includes(u);
-          rows.push(`<div class="li ${got ? 'dim' : ''}">${icon(u)}<div class="grow"><b>${m.kind === 'shop' && d.id === 'mayer' ? '設計圖' : '食譜卡'}：${esc(G.ITEMS[u].name)}</b> <span class="muted">${price} 龍門幣</span><div class="needs">${needHtml(G.RECIPES.find(r => r.lock === u).need)}</div></div>${got ? '<span class="tag">已學會</span>' : `<button data-act="unlock" data-id="${u}">購買</button>`}</div>`);
+          rows.push(`<div class="li ${got ? 'dim' : ''}">${icon(u)}<div class="grow"><b>${d.id === 'skadi' ? '漁具配方' : m.kind === 'shop' && d.id === 'mayer' ? '設計圖' : '食譜卡'}：${esc(G.ITEMS[u].name)}</b> <span class="muted">${price} 龍門幣</span><div class="needs">${needHtml(G.RECIPES.find(r => r.lock === u).need)}</div></div>${got ? '<span class="tag">已學會</span>' : `<button data-act="unlock" data-id="${u}">購買</button>`}</div>`);
         }
         for (const tl of m.upgrades || []) {
           const lv = s.tools[tl] || 0, up = G.UPGRADES[tl][lv];
@@ -451,6 +446,9 @@ function onModalClick(e) {
   const b = e.target.closest('[data-act]');
   if (!b) { if (e.target.id === 'modal' && openName !== 'summary' && openName !== 'intro') UI.close(); return; }
   const s = S(), act = b.dataset.act, i = +b.dataset.i;
+  const handled=lifeAction(act,b,e,G,ui);
+  if(handled==='inv'){UI.close();UI.open('inv');return;}
+  if(handled){UI.hud(true);render();return;}
   switch (act) {
     case 'wassign': { ui.wheelSelected = +b.dataset.wheelSlot; const item = s.inv[ui.pick]?.id; if (item) G.setWheelSlot(item, ui.wheelSelected); break; }
     case 'wclear': if (ui.wheelSelected != null) G.clearWheelSlot(ui.wheelSelected); else UI.toast(null, '請先點選要移除的輪盤格。'); break;

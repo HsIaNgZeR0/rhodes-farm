@@ -332,3 +332,14 @@ button.need:disabled{cursor:default}
 .mailbox .mails .li.unread b::after { content: ' ●'; color: #e0474c; }
 .letterbox .letter { margin-top: 8px; }
 @media (max-width: 640px) { .mailbox { grid-template-columns: 1fr; } }
+/* 兩作生活系統：沿用終端配色與列表，寬螢幕並列收納與技能分支。 */
+.storage-columns,.skill-branches{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.skill-tree,.weekly-card{padding:16px;border:1px solid var(--line);border-radius:8px;background:#222a30}
+.skill-branch{display:flex;flex-direction:column;gap:8px;padding:12px;background:#303c42;border-radius:8px}
+.skill-branch.chosen{outline:2px solid #269eaa}
+.dex-filters{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0}
+.dex-filters input,.dex-filters select{padding:9px;max-width:100%;border:1px solid #a6b8b3;background:#fff;color:#253c40;border-radius:5px;font:inherit}
+.rarity.r3{color:#72d3e8}.rarity.r4{color:#d9a9ff}.rarity.r5{color:#f3ce6b}
+#life-status{position:absolute;top:145px;left:18px;max-width:70vw;color:#fff;background:#24373cdd;border-radius:4px;font-size:12px;padding:4px 8px;pointer-events:none}
+#life-status:empty{display:none}
+@media(max-width:700px){.storage-columns{grid-template-columns:1fr}.skill-branches{gap:8px}.skill-tree{padding:10px}#life-status{top:125px}}

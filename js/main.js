@@ -8,6 +8,7 @@ import { UI } from './ui.js';
 import { InteractionHints } from './interaction-hints.js';
 import { WHEEL_MAX, normalizeWheel, insertWheel } from './wheel-config.js';
 import { createCreature, updateCreatures, updateCreaturePreviews, warmCreatures } from './creatures.js';
+import { installLifeSystems } from './life-systems.js';
 
 const SAVE_KEY = 'rhodesFarm.save.v1';
 const MIN_PER_SEC = 10 / 7;          // 遊戲分鐘／現實秒
@@ -169,7 +170,9 @@ G.canAct = () => { if (S().sanity <= 0) { UI.toast('AP_GAMEPLAY', '理智耗盡�
 G.spendSanity = c => {
   const s = S();
   if (s.sanity <= 0) { UI.toast('AP_GAMEPLAY', '理智耗盡，先吃點東西或回去休息吧……'); return false; }
-  s.sanity = Math.max(0, s.sanity - c);
+  const skill = s.hold === 'pick' ? 'mine' : s.hold === 'axe' ? 'forage' : ['hoe','can'].includes(s.hold) ? 'farm' : null;
+  const reduction = Math.min(.6, (skill ? G.perk(skill,'energy') : 0) + G.foodBonus('energy'));
+  s.sanity = Math.max(0, s.sanity - c * (1 - reduction));
   if (s.sanity === 0) UI.toast('AP_GAMEPLAY', '理智見底了！動作會變慢。');
   return true;
 };
@@ -496,6 +499,7 @@ function useTool() {
   const slot = G.selected();
   if (!slot) return;
   const it = ITEMS[slot.id];
+  if (it.type === 'bait' || it.type === 'tackle') { if (G.equipFishing(slot.id)) UI.toast(it.icon, `已裝備${it.name}。`); return; }
   if (slot.id === 'net') { swingNet(); UI.hud(true); return; }
   if (slot.id === 'hoe') {
     if (!G.canAct()) return;
@@ -556,7 +560,7 @@ function useTool() {
       if (o.hp <= 0) {
         s.removed[k] = o.kind === 'pebble' ? 9999 : s.day + 3; o.removed = true; m.visible = false; burst(x + .5, .3, z + .5, r.body, 18);
         const lv = G.skillLv('mine');
-        r.drops.forEach(([id, a, b, p], i) => { if (Math.random() < p) G.addItem(id, a + Math.floor(Math.random() * (b - a + 1)) + (i === 0 && chance(lv * .05) ? 1 : 0) + (i === 0 && s.relics.includes('r_mine') && chance(.25) ? 1 : 0)); });
+        r.drops.forEach(([id, a, b, p], i) => { if (Math.random() < p) G.addItem(id, a + Math.floor(Math.random() * (b - a + 1)) + (i === 0 && chance(lv * .05 + G.perk('mine','yield')) ? 1 : 0) + (i === 0 && s.relics.includes('r_mine') && chance(.25) ? 1 : 0)); });
         G.gainXp('mine', r.hp * 3); G.task('mine');
       }
     } else if (G.placedKeyAt(k)) {
@@ -615,9 +619,9 @@ function useTool() {
 G.eat = id => {
   const s = S(), it = ITEMS[id];
   if (!it?.food || !G.count(id)) return;
-  if (s.sanity >= G.maxSan()) { UI.toast(it.icon, '理智已經是滿的。'); return; }
+  if (s.sanity >= G.maxSan() && !G.FOOD_BUFFS[id]) { UI.toast(it.icon, '理智已經是滿的。'); return; }
   G.removeItem(id, 1); s.sanity = Math.min(G.maxSan(), s.sanity + it.food);
-  UI.toast(it.icon, `吃下${it.name}，理智 +${it.food}`); UI.hud(true);
+  G.applyFoodBuff(id); UI.toast(it.icon, `吃下${it.name}，理智 +${it.food}`); UI.hud(true);
 };
 
 // ───────── 坐下休息（長椅） ─────────
@@ -655,14 +659,15 @@ function castRod(x, z) {
   if (!G.spendSanity(2)) return;
   act();
   const lv = G.skillLv('fish'), s = S();
-  const wait = (1.2 + Math.random() * (3.6 - lv * .2)) * (1 - .18 * s.tools.rod);
-  fishing = { phase: 'wait', t: wait, x: wx + .5, z: wz + .5, sea: isSea(wx, wz) };
+  const rig = G.prepareFishing();
+  const wait = (1.2 + Math.random() * (3.6 - lv * .2)) * (1 - .18 * s.tools.rod) * rig.wait;
+  fishing = { phase: 'wait', t: wait, x: wx + .5, z: wz + .5, sea: isSea(wx, wz), rig };
   bobber.position.set(fishing.x, -.12, fishing.z); bobber.visible = true; fishLine.visible = true;
   setTimeout(() => { if (fishing?.phase === 'wait') player.chibi.setAnim('Sit'); }, 450);
 }
 function pickFish() {
   const s = S(), lv = G.skillLv('fish') + s.tools.rod, night = s.time >= 1080;
-  const pool = (fishing?.sea ? SEA_FISH : FISH).filter(f => !f.lv || lv >= f.lv).map(f => ({ f, w: f.w * (night && f.night ? f.night : 1) * (s.weather === 'rain' && f.rain ? f.rain : 1) }));
+  const pool = (fishing?.sea ? SEA_FISH : FISH).filter(f => !f.lv || lv >= f.lv).map(f => ({ f, w: f.w * (f.w <= 10 ? fishing.rig.rare : 1) * (night && f.night ? f.night : 1) * (s.weather === 'rain' && f.rain ? f.rain : 1) }));
   let r = Math.random() * pool.reduce((a, p) => a + p.w, 0);
   for (const p of pool) { r -= p.w; if (r <= 0) return p.f; }
   return pool[0].f;
@@ -678,7 +683,7 @@ function fishAction() {
   if (fishing.phase === 'bite') {
     if (Math.random() < .08) { G.addItem('junk', 1); G.gainXp('fish', 2); endFishing('釣到了……一個舊零件。'); return; }
     const f = pickFish(), lv = G.skillLv('fish');
-    Object.assign(fishing, { phase: 'reel', fish: f, bar: .5, vel: 0, pos: .5, fv: 0, ft: 0, prog: .3, size: Math.min(.5, .24 + lv * .018 + S().tools.rod * .05) });
+    Object.assign(fishing, { phase: 'reel', fish: f, bar: .5, vel: 0, pos: .5, fv: 0, ft: 0, prog: .3, size: Math.min(.65, .24 + lv * .018 + S().tools.rod * .05 + fishing.rig.bar + G.perk('fish','bar') + G.foodBonus('fish')) });
     player.chibi.setAnim('Interact', true, 1.6);
     UI.fishGame(fishing);
   }
@@ -706,7 +711,7 @@ function updateFishing(dt) {
     if (f.bar < f.size / 2) { f.bar = f.size / 2; f.vel = Math.max(0, f.vel) * -.3; }
     if (f.bar > 1 - f.size / 2) { f.bar = 1 - f.size / 2; f.vel = Math.min(0, f.vel) * -.3; }
     const inside = Math.abs(f.pos - f.bar) < f.size / 2;
-    f.prog += (inside ? .28 : -(.16 + d * .035)) * dt;
+    f.prog += (inside ? .28 : -(.16 + d * .035) * f.rig.loss) * dt;
     f.inside = inside;
     bobber.position.y = -.2 + Math.sin(clock.elapsedTime * 18) * .04;
     if (f.prog >= 1) {
@@ -770,7 +775,7 @@ function updateBugs(dt) {
     const b = bugs[i], dp = Math.hypot(b.x - player.x, b.z - player.z);
     if (dp > 34 || (b.def.night && !night && !b.lured)) { removeBug(b); continue; }
     // 被嚇到
-    const scare = player.gait === 'run' ? 4.4 - lv * .12 : player.gait === 'walk' ? 3.2 - lv * .12 : player.gait === 'sneak' ? .9 : 0;
+    const scare = (player.gait === 'run' ? 4.4 - lv * .12 : player.gait === 'walk' ? 3.2 - lv * .12 : player.gait === 'sneak' ? .9 : 0) * (1 - G.perk('bug','stealth'));
     if (!b.flee && dp < scare) { b.flee = 1.6; b.mesh.userData.inner.position.y = .25; }
     if (b.flee > 0) {
       b.flee -= dt;
@@ -800,7 +805,7 @@ function swingNet() {
   const s = S(), lv = G.skillLv('bug');
   let cx = player.x + player.fx * .9, cz = player.z + player.fz * .9;
   if (hoverTile && pointerMouse) { const hx = hoverTile[0] + .5, hz = hoverTile[1] + .5; if (Math.hypot(hx - player.x, hz - player.z) <= REACH + .3) { cx = hx; cz = hz; } }
-  const range = .95 + s.tools.net * .3 + lv * .04;
+  const range = .95 + s.tools.net * .3 + lv * .04 + G.perk('bug','reach');
   let best = null, bd = range;
   for (const b of bugs) { const d = Math.hypot(b.x - cx, b.z - cz); if (d < bd) { bd = d; best = b; } }
   burst(cx, .4, cz, 0xffffff, 6, 1);
@@ -839,12 +844,12 @@ function harvest(x, z) {
   const s = S(), k = key(x, z), so = s.soil[k];
   if (s.forage[k]) {
     const id = s.forage[k];
-    if (!G.addItem(id, chance(G.skillLv('forage') * .05) ? 2 : 1)) return true;
+    if (!G.addItem(id, chance(G.skillLv('forage') * .05 + G.perk('forage','yield') + G.foodBonus('forage')) ? 2 : 1)) return true;
     delete s.forage[k]; act(); refreshObjects(); burst(x + .5, .4, z + .5, 0xffffff, 6);
     G.gainXp('forage', 4); G.task('forage'); return true;
   }
   if (so?.crop && cropStage(so.crop) === 3) {
-    const c = CROPS[so.crop.id]; const n = 1 + (Math.random() < .2 + G.skillLv('farm') * .04 ? 1 : 0) + (s.relics.includes('r_more') && chance(.2) ? 1 : 0);
+    const c = CROPS[so.crop.id]; const n = 1 + (Math.random() < .2 + G.skillLv('farm') * .04 + G.perk('farm','yield') + G.foodBonus('farm') ? 1 : 0) + (s.relics.includes('r_more') && chance(.2) ? 1 : 0);
     if (G.addItem(c.item, n) === 0) return true;
     s.stats.harvested += n; G.gainXp('farm', 3 + c.days); G.task('harvest', n);
     if (c.regrow) so.crop.age = c.days - c.regrow; else { so.crop = null; so.fert = null; }
@@ -989,6 +994,7 @@ G.smelt = k => {
 };
 // 獸欄
 G.penAdd = (k, an) => {
+  if (!ANIMALS[an] || !G.count(an) || !ITEMS[S().placed[k]]?.cap) return;
   const s = S(), pen = s.pens[k] ||= [], def = ITEMS[s.placed[k]];
   if (ITEMS[an].big && !def.big) return UI.toast(ITEMS[an].icon, `${ANIMALS[an].name}太大了，要住大型獸欄。`);
   if (pen.length >= def.cap) return UI.toast(def.icon, `${def.name}已經住滿了（${def.cap} 隻）。`);
@@ -1378,7 +1384,7 @@ G.buyMult = (def, id) => {
 G.wanted = def => pickN(WANTED, def.m.n, rng(S().day * 2027 + 11));
 G.sellTo = (def, i, n) => {
   const s = S(), sl = s.inv[i]; if (!sl) return; const k = G.buyMult(def, sl.id); if (!k) return;
-  n = Math.min(n, sl.n); const v = Math.round(ITEMS[sl.id].sell * k) * n;
+  n = Math.min(n, sl.n); const v = Math.round(G.salePrice(sl.id) * k) * n;
   G.removeItem(sl.id, n); G.money(v); s.stats.earned += v; UI.toast('GOLD', `賣出 ${ITEMS[sl.id].name} ×${n}，+${v} 龍門幣`);
 };
 G.unlock = id => {
@@ -1387,7 +1393,7 @@ G.unlock = id => {
   if (s.money < price) { UI.toast('GOLD', '龍門幣不足。'); return; }
   G.money(-price); s.unlocked.push(id); UI.toast(ITEMS[id].icon, `學會了「${ITEMS[id].name}」的做法！到製造站就能製作。`);
 };
-G.sellSlot = (i, n) => { const s = S(), sl = s.inv[i]; if (!sl || !ITEMS[sl.id].sell) return; n = Math.min(n, sl.n); const v = ITEMS[sl.id].sell * n; G.removeItem(sl.id, n); G.money(v); s.stats.earned += v; UI.toast('GOLD', `+${v} 龍門幣`); };
+G.sellSlot = (i, n) => { const s = S(), sl = s.inv[i]; if (!sl || !ITEMS[sl.id].sell) return; n = Math.min(n, sl.n); const v = G.salePrice(sl.id) * n; G.removeItem(sl.id, n); G.money(v); s.stats.earned += v; UI.toast('GOLD', `+${v} 龍門幣`); };
 G.canCraft = r => (!r.lock || S().unlocked.includes(r.lock)) && r.need.every(([id, n]) => G.count(id) >= n);
 G.craft = r => {
   if (!G.canCraft(r)) return false;
@@ -1417,7 +1423,7 @@ G.clinic = () => {
 // ───────── 一天的結束 ─────────
 G.endDay = (passout = false) => {
   const s = S(), sum = { day: s.day, items: [], total: 0, passout, lines: [] };
-  for (const b of s.bin) { const v = ITEMS[b.id].sell * b.n; sum.items.push({ id: b.id, n: b.n, v }); sum.total += v; s.stats.shipped += b.n; }
+  for (const b of s.bin) { const v = G.salePrice(b.id) * b.n; sum.items.push({ id: b.id, n: b.n, v }); sum.total += v; s.stats.shipped += b.n; }
   const tb = G.tradeBonus();
   if (tb && sum.total) { sum.bonus = Math.round(sum.total * tb / 100); sum.total += sum.bonus; sum.lines.push(`貿易站派駐加成 +${tb}%（+${sum.bonus} 龍門幣）`); }
   s.bin = []; s.money += sum.total; s.stats.earned += sum.total;
@@ -1430,6 +1436,7 @@ G.endDay = (passout = false) => {
     else so.wet = 0;
   }
   s.day++;
+  s.buff = null; G.syncWeekly();
   // 物件重生
   for (const [k, d] of Object.entries(s.removed)) if (d <= s.day) delete s.removed[k];
   // 野外採集物
@@ -1465,6 +1472,7 @@ G.endDay = (passout = false) => {
         let r = Math.random() * pool.reduce((a, b) => a + b[1], 0), got = pool[0][0];
         for (const [a, w] of pool) { r -= w; if (r <= 0) { got = a; break; } }
         if (G.addItem(got, 1, true)) sum.lines.push(`${ITEMS[id].name}抓到了${ANIMALS[got].name}！（已放進背包，對著獸欄使用就能畜養）`);
+        else { s.storage[got]=(s.storage[got]||0)+1; markSeen(got); sum.lines.push(`捕獲了${ANIMALS[got].name}，背包已滿，已送到倉庫。`); }
       } else sum.lines.push(`${ITEMS[id].name}什麼也沒抓到，壞掉了。`);
     }
     if (id === 'm_lure') { removePlaced(k); s.lured.push({ x, z: z + 1, id: LURE_BUGS[Math.floor(Math.random() * LURE_BUGS.length)] }); sum.lines.push('源石蟲引誘器I 觸發了！有稀有的源石蟲被吸引過來。'); }
@@ -1542,6 +1550,7 @@ G.start = async (char, cont) => {
   if (!G.count('net')) G.addItem('net', 1, true);
   s.seen ||= {}; s.dexGot ||= []; s.assign ||= {}; s.craftOut ||= [];
   s.relics ||= []; s.mach ||= {}; s.pens ||= {}; s.treasure ||= []; s.bundles ||= {}; s.foot ||= {};
+  G.initLifeState(s);
   if ((s.v || 1) < 2) migrateItems(s);
   delete s.assign.amiya;
   for (const sl of s.inv) if (sl && ITEMS[sl.id] && ITEMS[sl.id].type !== 'tool' && ITEMS[sl.id].type !== 'seed') s.seen[sl.id] ||= s.day;
@@ -1648,7 +1657,7 @@ function updatePlayer(dt) {
   if (moving) {
     mx /= Math.max(1, len); mz /= Math.max(1, len);
     const tired = S().sanity <= 0 ? .55 : 1;
-    const sp = 4.2 * dt * tired * (sneak ? .45 : run ? 1.6 : 1);
+    const sp = 4.2 * dt * tired * (1 + G.perk('forage','speed') + G.foodBonus('speed')) * (sneak ? .45 : run ? 1.6 : 1);
     const nx = player.x + mx * sp, nz = player.z + mz * sp;
     if (walkable(nx, player.z)) player.x = nx;
     if (walkable(player.x, nz)) player.z = nz;
@@ -1789,5 +1798,6 @@ function tick(dt) {
   post.render(scene, camera);
 }
 
+installLifeSystems(G, UI);
 UI.init(G);
 requestAnimationFrame(frame);
