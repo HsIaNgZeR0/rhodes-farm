@@ -230,6 +230,7 @@ function refreshObjects() {
   refreshPens(); refreshTreasure(); refreshBooth(); refreshBottle();
 }
 const outMarks = new Map();
+const BUG_SCALE = .55; // 野外源石蟲的顯示大小（原本 1 太大）
 function cropStage(c) { const d = CROPS[c.id].days; return c.age >= d ? 3 : c.age === 0 ? 0 : c.age < d * .5 ? 1 : 2; }
 function refreshSoil() {
   renderer.shadowMap.needsUpdate = true;
@@ -751,7 +752,7 @@ function spawnBug() {
   for (const l of s.lured || []) {
     if (Math.hypot(l.x + .5 - player.x, l.z + .5 - player.z) > 22) continue;
     s.lured.splice(s.lured.indexOf(l), 1);
-    const def = BUGS.find(b => b.id === l.id), mesh = createCreature(def.id); mesh.position.set(l.x + .5, 0, l.z + .5); scene.add(mesh);
+    const def = BUGS.find(b => b.id === l.id), mesh = createCreature(def.id); mesh.scale.setScalar(BUG_SCALE); mesh.position.set(l.x + .5, 0, l.z + .5); scene.add(mesh);
     bugs.push({ def, x: l.x + .5, z: l.z + .5, tx: l.x + .5, tz: l.z + .5, t: 3, flee: 0, mesh, ph: 0, lured: 1 });
     return;
   }
@@ -763,7 +764,7 @@ function spawnBug() {
     const a = Math.random() * Math.PI * 2, d = 7 + Math.random() * 14;
     const x = Math.floor(player.x + Math.cos(a) * d), z = Math.floor(player.z + Math.sin(a) * d);
     if (!bugSpotOk(def, x, z)) continue;
-    const mesh = createCreature(def.id); mesh.position.set(x + .5, 0, z + .5); scene.add(mesh);
+    const mesh = createCreature(def.id); mesh.scale.setScalar(BUG_SCALE); mesh.position.set(x + .5, 0, z + .5); scene.add(mesh);
     bugs.push({ def, x: x + .5, z: z + .5, tx: x + .5, tz: z + .5, t: Math.random() * 2, flee: 0, mesh, ph: Math.random() * 6 });
     return;
   }
