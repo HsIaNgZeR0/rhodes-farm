@@ -1967,7 +1967,6 @@ function tick(dt) {
   // 看板朝向鏡頭
   player.chibi.mesh.quaternion.copy(camera.quaternion);
   for (const a of G.npcs) a.chibi.mesh.quaternion.copy(camera.quaternion);
-  for (const m of placedMeshes.values()) m.userData.billboard?.quaternion.copy(camera.quaternion);
   // 鏡頭
   camTarget.lerp(new THREE.Vector3(Math.max(9, Math.min(W - 9, player.x)), 0, Math.max(6, Math.min(H - 4, player.z))), Math.min(1, dt * 5));
   const k = Math.min(1, dt * 8);

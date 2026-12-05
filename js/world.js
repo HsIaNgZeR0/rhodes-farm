@@ -1,9 +1,10 @@
 // 地圖配置與 3D 場景建構。1 格地磚＝1 單位；x 向東、z 向南，鏡頭從南方斜看。
 // 畫風：卡通著色＋後製描邊（look.js），地面是一整張手繪感的貼圖，建築走羅德島本艦的工業風。
 import * as THREE from '../vendor/three.module.min.js';
-import { ROCKS, CROPS, MERCHANTS, ITEMS, FRUITS } from './data.js';
+import { ROCKS, CROPS, MERCHANTS, ITEMS, FRUITS, NPCS, STATIONS } from './data.js';
 import { toon, gradientMap, Batch } from './look.js';
 import { expandExploration } from './expedition-data.js';
+import { TOWN,inYard,inTown,configureTown,applyTownMap } from './town-data.js';
 
 export const W = 128, H = 80;
 const MAP_SIZE = { w: W, h: H };
@@ -30,10 +31,18 @@ export const SPOTS = {
   museum: { x: 38, z: 9, prompt: '參觀羅德島資料室（捐贈收藏）' },
 };
 
+// 先保存舊版生成配置，讓重排商圈不改動外圍天然資源的亂數順序。
+const BASE_BUILDINGS=BUILDINGS.map(b=>({...b,door:[...b.door]}));
+const BASE_SPOTS=Object.fromEntries(Object.entries(SPOTS).map(([id,p])=>[id,{...p}]));
+const BASE_MERCHANTS=MERCHANTS.map(n=>({...n,m:{...n.m,stall:[...n.m.stall]}}));
+configureTown(BUILDINGS,SPOTS,MERCHANTS,NPCS,STATIONS);
+const globalBuildings=BUILDINGS,globalSpots=SPOTS,globalMerchants=MERCHANTS;
+
 // 海岸線：越往西，海越靠南（西南角是森林）
 export const isSea = (x, z) => z >= 53 + Math.max(0, 26 - x) * .5;
 // 地區（捕蟲、釣魚、捕獵籠用）
 export function regionOf(x, z) {
+  if(inTown(x,z)||inYard(x,z))return 'grass';
   if(x>=98&&z>=3&&z<=28)return 'forest';
   if(x>=103&&z>=31&&z<=45)return 'sand';
   if (isSea(x, z) || (z >= 44 && x >= 26)) return 'beach';
@@ -45,7 +54,7 @@ export function regionOf(x, z) {
 
 export function generate(seed = 20261205) {
   // 保留舊區域的亂數順序，避免擴建後樹木、礦石與舊存檔錯位。
-  const W = 80, H = 64;
+  const W = 80, H = 64, BUILDINGS=BASE_BUILDINGS,SPOTS=BASE_SPOTS,MERCHANTS=BASE_MERCHANTS;
   const R = rng(seed);
   const tiles = Array.from({ length: MAP_SIZE.h }, () => new Uint8Array(MAP_SIZE.w));
   const objs = new Map();         // 可破壞或固定物件
@@ -219,6 +228,7 @@ export function generate(seed = 20261205) {
   lamps.push([81,10],[81,22],[81,35]);
   const map={ tiles, objs, blockStatic, lamps, benches, decos, poles, lilies, buoys };
   expandExploration(map,T,key,rng);
+  applyTownMap(map,T,key,globalBuildings,globalSpots,globalMerchants,{buildings:BASE_BUILDINGS,spots:BASE_SPOTS,merchants:BASE_MERCHANTS});
   return map;
 }
 
@@ -455,7 +465,7 @@ export function buildScene(scene, map) {
   const tufts = [], flowers = [];
   const RG = rng(4242);
   for (let z = 1; z < H - 1; z++) for (let x = 1; x < W - 1; x++) {
-    if (map.tiles[z][x] !== T.GRASS || inFarm(x, z)) continue;
+    if (map.tiles[z][x] !== T.GRASS || inFarm(x, z) || inYard(x,z)) continue;
     const forest = regionOf(x, z) === 'forest';
     const n = blockedAt(x, z) ? 1 : (forest ? 3 : 2);
     for (let k = 0; k < n; k++) if (RG() < .55) tufts.push([x + .1 + RG() * .8, z + .1 + RG() * .8, .7 + RG() * .6]);
@@ -498,7 +508,7 @@ export function buildScene(scene, map) {
   root.add(makeBin(SPOTS.bin.x, SPOTS.bin.z));
   root.add(makeBoard(SPOTS.board.x, SPOTS.board.z));
   root.add(makeMuseum(SPOTS.museum.x, SPOTS.museum.z));
-  root.add(makeFountain(37.5, 14.5));
+  root.add(makeFountain(...TOWN.hub));
   root.add(makeReturnBeacon(85.5,8.5));
   for (const [x, z] of map.lamps) { const l = makeLamp(x + .5, z + .5); root.add(l); lampLights.push(l.userData.bulb); }
   for (const [x, z] of map.benches) root.add(makeBench(x + .5, z + .5));
@@ -1000,28 +1010,57 @@ export function makeRock(o) {
   return g;
 }
 
-// 官方宿舍家具（試作）：PRTS 家具圖去背後做成看板，和幹員小人一樣朝向鏡頭（main.js 每幀對齊）
-const furnTex = new Map(), furnLoader = new THREE.TextureLoader();
-function makeFurnitureSprite(id, x, z) {
-  const it = ITEMS[id], g = new THREE.Group();
-  let tex = furnTex.get(id);
-  if (!tex) { tex = furnLoader.load(`assets/item/${it.icon}.png`); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4; furnTex.set(id, tex); }
-  const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, alphaTest: .25, depthWrite: true });
-  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).translate(0, .5, 0), mat);
-  const fit = () => { const im = tex.image; if (im?.width) mesh.scale.set(it.sprite, it.sprite * im.height / im.width, 1); };
-  fit(); if (!tex.image?.width) { const t0 = tex; const iv = setInterval(() => { if (t0.image?.width) { clearInterval(iv); fit(); } }, 100); }
-  mesh.userData.billboard = true; g.userData.billboard = mesh;
-  // 地面陰影
-  const sh = new THREE.Mesh(new THREE.CircleGeometry(.5, 20).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0, transparent: true, opacity: .18, depthWrite: false }));
-  sh.scale.set(it.sprite * .9, 1, .55); sh.position.y = .02;
-  g.add(sh, mesh); g.position.set(x + .5, 0, z + .5);
+// 官方宿舍家具：遊戲資源包拆出的 3D 網格（OBJ）＋貼圖，放在 assets/furni/<道具 id>/
+// 來源：lizhiqi233-rgb/Arknights-CN-Unpacker（官方 building/diy/prefabs/furnitures 資源包）
+const furniCache = new Map(), texLoader = new THREE.TextureLoader();
+function parseObj(text, maxGroups = Infinity) {
+  const v = [], vt = [], vn = [], pos = [], uv = [], nor = [];
+  let groups = 0;
+  for (const line of text.split('\n')) {
+    const p = line.trim().split(/\s+/);
+    if (p[0] === 'g') groups++;
+    if (p[0] === 'v') v.push([+p[1], +p[2], +p[3]]);
+    else if (p[0] === 'vt') vt.push([+p[1], +p[2]]);
+    else if (p[0] === 'vn') vn.push([+p[1], +p[2], +p[3]]);
+    else if (p[0] === 'f' && groups <= maxGroups) {
+      const idx = p.slice(1).map(s => s.split('/').map(n => n ? (+n < 0 ? NaN : +n - 1) : -1));
+      for (let k = 1; k + 1 < idx.length; k++) for (const q of [idx[0], idx[k], idx[k + 1]]) {
+        // Unity 匯出的 OBJ 把 x 取反，這裡取回來
+        const a = v[q[0]]; pos.push(-a[0], a[1], a[2]);
+        const t = vt[q[1]] || [0, 0]; uv.push(t[0], t[1]);
+        const n = vn[q[2]] || [0, 1, 0]; nor.push(-n[0], n[1], n[2]);
+      }
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  g.computeBoundingBox();
   return g;
 }
-
+function loadFurni(id) {
+  if (furniCache.has(id)) return furniCache.get(id);
+  const it = ITEMS[id], base = `assets/furni/${id}/`;
+  const tex = texLoader.load(base + it.model.tex); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
+  const mat = new THREE.MeshToonMaterial({ map: tex, gradientMap, side: THREE.DoubleSide, alphaTest: .4 });
+  const p = fetch(base + 'model.obj').then(r => r.text()).then(t => {
+    const g = parseObj(t, it.model.groups), b = g.boundingBox, w = Math.max(b.max.x - b.min.x, b.max.z - b.min.z) || 1, s = it.model.size / w;
+    g.translate(-(b.min.x + b.max.x) / 2, -b.min.y, -(b.min.z + b.max.z) / 2); g.scale(s, s, s);
+    return g;
+  });
+  const rec = { mat, geo: p }; furniCache.set(id, rec); return rec;
+}
+function makeFurniModel(id, x, z) {
+  const g = new THREE.Group(), rec = loadFurni(id);
+  rec.geo.then(geo => { const m = new THREE.Mesh(geo, rec.mat); m.castShadow = true; m.receiveShadow = true; m.rotation.y = ITEMS[id].model.rot || 0; g.add(m); });
+  g.position.set(x + .5, 0, z + .5);
+  return g;
+}
 // 可放置物：灌溉裝置、家具、生息演算設施。glow＝夜間發光材質（交給主程式調亮度）
 export function makePlaced(id, x, z, stage = 0) {
   if (id === 'sprinkler') return makeSprinkler(x, z);
-  if (ITEMS[id]?.sprite) return makeFurnitureSprite(id, x, z);
+  if (ITEMS[id]?.model) return makeFurniModel(id, x, z);
   const g = new THREE.Group(), add = (geo, mat, px, py, pz, sx = 1, sy = 1, sz = 1) => { const m = new THREE.Mesh(geo, mat); m.position.set(px, py, pz); m.scale.set(sx, sy, sz); m.castShadow = true; m.receiveShadow = true; g.add(m); return m; };
   const B = GEO.box, C = GEO.cyl, S = GEO.ball;
   const planterBox = (px, pz, w, rice) => {

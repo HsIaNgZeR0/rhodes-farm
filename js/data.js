@@ -8,6 +8,8 @@ const SVG_ICONS = {
   paint: (c, m) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect x="6" y="8" width="52" height="46" rx="3" fill="#5a3e2a" stroke="#2c1d12" stroke-width="2"/><rect x="11" y="13" width="42" height="36" fill="#f2ead8"/><path d="M11 49 L22 ${m} L30 36 L38 ${m - 6} L53 49 Z" fill="${c}"/><circle cx="43" cy="22" r="4" fill="#e0474c" opacity=".85"/><rect x="46" y="40" width="5" height="6" fill="#c0392b"/></svg>`,
 };
 const svgURL = s => 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(s);
+// 擴充模組的自繪道具圖示；名稱與用途仍由各模組明確定義。
+export const registerItemIcon = (id, svg) => { SVG_ICONS[id] = svg; };
 // 本作自製魚餌與釣具：使用自繪圖，不借用名稱或用途不符的官方道具。
 for (const [id,color] of [['bait','#c79c64'],['baitrare','#9a8bd1']]) SVG_ICONS[id]=`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><path d="M18 18h28l7 35H11z" fill="#e9dfca" stroke="#444b55" stroke-width="3"/><path d="M18 18l5-10h18l5 10" fill="none" stroke="#444b55" stroke-width="3"/><circle cx="26" cy="34" r="6" fill="${color}"/><circle cx="39" cy="43" r="7" fill="${color}"/><circle cx="23" cy="48" r="4" fill="${color}"/></svg>`;
 SVG_ICONS.float='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><path d="M32 6v52" stroke="#424d59" stroke-width="3"/><ellipse cx="32" cy="32" rx="13" ry="19" fill="#f5ead7" stroke="#424d59" stroke-width="3"/><path d="M19 32h26c0-12-5-19-13-19s-13 7-13 19" fill="#dc7668"/></svg>';
@@ -143,14 +145,14 @@ export const ITEMS = {
   d_pot:      { name: '清幽盆栽', type: 'decor', icon: 'trap_611_xb2oppt', comfort: 2, price: 250, sell: 80, desc: '舒適度 +2。' },
   d_planter:  { name: '便攜式種植槽', type: 'decor', icon: 'trap_400_xbfarm', comfort: 3, price: 420, sell: 140, desc: '種滿花草的種植槽。舒適度 +3。' },
   d_pylon:    { name: '能源增幅裝置', type: 'decor', icon: 'trap_609_xb2opwr', comfort: 4, price: 850, sell: 280, desc: '晚上會發光。舒適度 +4。' },
-  // 宿舍家具（試作）：圖取自 PRTS「家具_○○.png」，去背後在場景裡以朝向鏡頭的看板顯示；sprite＝看板寬度（格）
-  fu_bench:     { name: '共享長椅', type: 'decor', icon: 'furn_bench', sprite: 1.9, comfort: 3, price: 900, sell: 300, desc: '基建宿舍的家具。舒適度 +3。（試作：官方家具圖做成看板）' },
-  fu_grill:     { name: '戶外明火燒烤架', type: 'decor', icon: 'furn_grill', sprite: 1.4, comfort: 4, price: 1200, sell: 400, desc: '基建宿舍的家具。舒適度 +4。（試作：官方家具圖做成看板）' },
-  fu_sunflower: { name: '向日葵花盆', type: 'decor', icon: 'furn_sunflower', sprite: .7, comfort: 1, price: 400, sell: 130, desc: '基建宿舍的家具。舒適度 +1。（試作：官方家具圖做成看板）' },
-  fu_plant:     { name: '厚葉盆栽', type: 'decor', icon: 'furn_plant', sprite: .75, comfort: 1, price: 450, sell: 150, desc: '基建宿舍的家具。舒適度 +1。（試作：官方家具圖做成看板）' },
-  fu_brazier:   { name: '蘭賽拉爾火盆', type: 'decor', icon: 'furn_brazier', sprite: 1.3, comfort: 3, price: 1000, sell: 330, desc: '基建宿舍的家具。舒適度 +3。（試作：官方家具圖做成看板）' },
-  fu_table:     { name: '原木餐桌', type: 'decor', icon: 'furn_table', sprite: 1.9, comfort: 3, price: 1100, sell: 360, desc: '基建宿舍的家具。舒適度 +3。（試作：官方家具圖做成看板）' },
-  fu_planter:   { name: '「常青培育員」', type: 'decor', icon: 'furn_planter', sprite: 1.8, comfort: 4, price: 1300, sell: 430, desc: '基建宿舍的家具，長椅兼花台。舒適度 +4。（試作：官方家具圖做成看板）' },
+  // 宿舍家具：場景用官方 3D 模型（assets/furni/<id>/），圖示用 PRTS「家具_○○.png」；model.size＝最長邊（格）
+  fu_bench:     { name: '共享長椅', type: 'decor', icon: 'furn_bench', model: { tex: 'TX_molKitchen_furni_01.png', size: 1.9 }, comfort: 3, price: 900, sell: 300, desc: '基建宿舍的家具。舒適度 +3。（官方宿舍家具 3D 模型）' },
+  fu_grill:     { name: '戶外明火燒烤架', type: 'decor', icon: 'furn_grill', model: { tex: 'TX_act36d0_furni_01.png', size: 1.2 }, comfort: 4, price: 1200, sell: 400, desc: '基建宿舍的家具。舒適度 +4。（官方宿舍家具 3D 模型）' },
+  fu_sunflower: { name: '向日葵花盆', type: 'decor', icon: 'furn_sunflower', model: { tex: 'TX_fNearl_furni_01.png', size: 0.6 }, comfort: 1, price: 400, sell: 130, desc: '基建宿舍的家具。舒適度 +1。（官方宿舍家具 3D 模型）' },
+  fu_plant:     { name: '厚葉盆栽', type: 'decor', icon: 'furn_plant', model: { tex: 'TX_specimen_furni_01.png', size: 0.7 }, comfort: 1, price: 450, sell: 150, desc: '基建宿舍的家具。舒適度 +1。（官方宿舍家具 3D 模型）' },
+  fu_brazier:   { name: '蘭賽拉爾火盆', type: 'decor', icon: 'furn_brazier', model: { tex: 'TX_rococo_furni_01.png', size: 1 }, comfort: 3, price: 1000, sell: 330, desc: '基建宿舍的家具。舒適度 +3。（官方宿舍家具 3D 模型）' },
+  fu_table:     { name: '原木餐桌', type: 'decor', icon: 'furn_table', model: { tex: 'TX_wooden_furni_01.png', size: 1.8 }, comfort: 3, price: 1100, sell: 360, desc: '基建宿舍的家具。舒適度 +3。（官方宿舍家具 3D 模型）' },
+  fu_planter:   { name: '「常青培育員」', type: 'decor', icon: 'furn_planter', model: { tex: 'TX_coastCottage_furni_01.png', size: 1.8 }, comfort: 4, price: 1300, sell: 430, desc: '基建宿舍的家具，長椅兼花台。舒適度 +4。（官方宿舍家具 3D 模型）' },
   d_bbq:      { name: '食品加工廠', type: 'decor', icon: 'trap_562_xb2bbq', comfort: 5, price: 1300, sell: 420, desc: '戶外烤爐，站在旁邊也能製作料理。舒適度 +5。' },
   d_fountain: { name: '澄澈清泉', type: 'decor', icon: 'trap_610_xb2ofnt', comfort: 8, price: 3200, sell: 1000, desc: '小型噴泉，也能替澆水壺裝水。舒適度 +8。' },
   d_lamp:     { name: '無主的礦燈', type: 'decor', icon: 'main16_minelamp', comfort: 3, price: 680, sell: 220, desc: '不知道是誰留在礦坑裡的舊礦燈，入夜後會亮起暖光。舒適度 +3。' },

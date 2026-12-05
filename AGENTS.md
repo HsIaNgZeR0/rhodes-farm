@@ -80,4 +80,4 @@
 - **新作物與狩獵物**：亞麻（調香師賣種子，乾亞麻×3＝布匹）；絨絨獸、靈絨獸（毛線、皮毛，皮毛×2＋清水×2＝防水革）、啄奔羽獸（蛋、鮮羽末）、香草翼獸、遊砂獸、擬南獸。
 - **官方素材來源**：道具圖取自 PRTS 檔案「生息演算_资源_<名>.png」「生息演算_动物_<名>.png」，網址 `https://media.prts.wiki/<md5[0]>/<md5[0:2]>/<檔名>`（md5 為檔名 UTF-8 雜湊），存成 `assets/item/<官方 itemId>.png`。生物 Spine 取自 `torappu.prts.wiki/assets/enemy_spine/<enemyId>/`；落沙晶蹄獸（enemy_7007_xbbird）在 PRTS 沒有模型，所以沒加。
 - PRTS 網頁有防機器人驗證，要由使用者在瀏覽器通過後才能查檔名；media 與 torappu 子網域可直接下載。
-- **官方家具（試作）**：PRTS「家具_<名>.png」是帶灰白漸層底的斜角圖。去背方式：用 28 張家具圖逐像素取中位數得到共用底圖，再依色差算透明度（偏灰且不比底暗的像素視為底）；白色物件會被一起去掉，挑圖時要避開。成品存 `assets/item/furn_*.png`，道具 `fu_*` 帶 `sprite`（看板寬度，格），`world.js` 的 `makeFurnitureSprite` 做成朝向鏡頭的看板。雜貨店賣 4 件、可頌型錄輪替 3 件。
+- **官方家具（3D）**：模型取自 GitHub `lizhiqi233-rgb/Arknights-CN-Unpacker` 的 furniture release（`building/diy/prefabs/furnitures/furni_<套>/objects/Mesh` 的 OBJ ＋ `Texture2D` 的 `TX_<套>_furni_0N.png`）。放在 `assets/furni/fu_*/model.obj`＋貼圖；道具 `fu_*` 帶 `model:{tex,size}`，`world.js` 的 `parseObj/loadFurni/makeFurniModel` 載入（Unity 匯出 x 軸要取負，OBJ 的第一個 g 只有頂點、面都在 `_0`）。PRTS「家具_<名>.png」原圖只當背包圖示 `assets/item/furn_*.png`。向日葵花盆的官方 mesh 只有花籃（花不在模型內）。雜貨店賣 4 件、可頌型錄輪替 3 件。
