@@ -363,7 +363,13 @@ addEventListener('keydown', e => {
     else if (k === 'escape' || k === 'tab') UI.wheel(false);
     e.preventDefault(); return;
   }
-  if (UI.isOpen()) { if (k === 'escape' || ((k === 'i' || k === 'tab' || k === 'b') && UI.current() === 'inv') || (k === 'm' && UI.current() === 'map')) { UI.close(); e.preventDefault(); } return; }
+  // 功能列快捷鍵（同一鍵再按關閉；開著終端時按別的分類鍵直接切換）
+  const HOT = { i: 'bag', tab: 'bag', b: 'bag', l: 'quest', o: 'crew', u: 'skill', n: 'dex', g: 'guide', m: 'map', h: 'help', '?': 'help' }[k];
+  if (UI.isOpen()) {
+    if (k === 'escape') { UI.close(); e.preventDefault(); }
+    else if (HOT && ['inv', 'map', 'help'].includes(UI.current())) { UI.hudOpen(HOT); e.preventDefault(); }
+    return;
+  }
   if (G.paused) return;
   if (fishing && (k === ' ' || k === 'j' || k === 'e' || k === 'k')) {
     e.preventDefault(); G.hold = true;
@@ -374,9 +380,7 @@ addEventListener('keydown', e => {
   if (e.ctrlKey || e.metaKey || e.altKey) return;
   if (k === ' ' || k === 'j') { useTool(); e.preventDefault(); }
   else if (k === 'e' || k === 'k' || k === 'enter') interact();
-  else if (k === 'i' || k === 'tab' || k === 'b') { UI.open('inv'); e.preventDefault(); }
-  else if (k === 'h' || k === '?') UI.open('help');
-  else if (k === 'm') UI.open('map');
+  else if (HOT) { UI.hudOpen(HOT); e.preventDefault(); }
   else if (k === 'escape') UI.open('menu');
   else if (/^[0-9]$/.test(k)) { const w = G.wheelItems(), i = (Number(k) + 9) % 10; if (i < w.length) G.holdItem(w[i]); }
   else if (k === 'q' && !e.repeat) { UI.wheel(true, true); e.preventDefault(); }

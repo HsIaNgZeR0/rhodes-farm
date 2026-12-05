@@ -14,6 +14,54 @@ const SVG = {
   net: '<svg viewBox="0 0 48 48"><path d="M10 42 L28 20" stroke="#a0734a" stroke-width="4.5" stroke-linecap="round"/><ellipse cx="34" cy="14" rx="10" ry="8" fill="rgba(255,255,255,.35)" stroke="#e8e8e8" stroke-width="2.5" transform="rotate(-40 34 14)"/><path d="M27 10 L41 18 M30 6 L38 22 M26 15 L40 12" stroke="#e8e8e8" stroke-width="1"/></svg>',
   hands: '<svg viewBox="0 0 48 48"><path d="M16 40 Q10 30 12 22 L14 14 Q16 11 18 14 L19 22 L20 10 Q22 7 24 10 L25 21 L26 9 Q28 6 30 9 L31 21 L32 12 Q34 9 36 12 L36 28 Q36 38 28 42 Z" fill="#f2d2b6" stroke="#8a6a52" stroke-width="2" stroke-linejoin="round"/></svg>',
 };
+// ───────── 右上角功能列（開放世界二遊式：圖示橫排＋快捷鍵） ─────────
+const g = d => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
+const ICO = {
+  bag: g('<path d="M5 8h14l-1.2 12H6.2z"/><path d="M9 8V6.5a3 3 0 0 1 6 0V8"/>'),
+  quest: g('<rect x="5" y="4" width="14" height="17" rx="1.5"/><path d="M9 4v2h6V4"/><path d="M8.5 11l1.5 1.5 3-3M8.5 16.5h7"/>'),
+  crew: g('<circle cx="12" cy="8" r="3.5"/><path d="M5 20c.8-4 3.6-6 7-6s6.2 2 7 6"/>'),
+  skill: g('<path d="M12 3l2.6 5.6 6 .7-4.5 4.1 1.2 6L12 16.4 6.7 19.4l1.2-6L3.4 9.3l6-.7z"/>'),
+  dex: g('<path d="M4 5.5C6.5 4.5 9.5 4.5 12 6c2.5-1.5 5.5-1.5 8-.5V19c-2.5-1-5.5-1-8 .5-2.5-1.5-5.5-1.5-8-.5z"/><path d="M12 6v13.5"/>'),
+  guide: g('<circle cx="12" cy="12" r="8.5"/><path d="M15.5 8.5l-2 5-5 2 2-5z"/>'),
+  map: g('<path d="M3.5 6.5l5.5-2 6 2 5.5-2v13l-5.5 2-6-2-5.5 2z"/><path d="M9 4.5v13M15 6.5v13"/>'),
+  help: g('<circle cx="12" cy="12" r="8.5"/><path d="M9.6 9.4a2.5 2.5 0 0 1 4.8 1c0 1.7-2.4 2-2.4 3.6"/><path d="M12 17h.01"/>'),
+  menu: g('<circle cx="12" cy="12" r="3"/><path d="M12 3v2.5M12 18.5V21M3 12h2.5M18.5 12H21M5.6 5.6l1.8 1.8M16.6 16.6l1.8 1.8M5.6 18.4l1.8-1.8M16.6 7.4l1.8-1.8"/>'),
+  full: g('<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>'),
+};
+// 終端分類：原本十個分頁擠在一排，改成六類，各類底下才有子分頁
+export const CATS = [
+  { k: 'bag', n: '背包', key: 'I', tabs: [['bag', '口袋'], ['storage', '倉庫'], ['relic', '遺物']] },
+  { k: 'quest', n: '任務', key: 'L', tabs: [['today', '每日目標'], ['req', '幹員委託'], ['weekly', '大型委託']] },
+  { k: 'crew', n: '幹員', key: 'O', tabs: [['base', '基建派駐']] },
+  { k: 'skill', n: '技能', key: 'U', tabs: [['skill', '技能專精']] },
+  { k: 'dex', n: '圖鑑', key: 'N', tabs: [['dex', '收藏圖鑑']] },
+  { k: 'guide', n: '指南', key: 'G', tabs: [['ranch', '畜養指引'], ['gear', '漁具']] },
+];
+const catOf = t => CATS.find(c => c.tabs.some(x => x[0] === t)) || CATS[0];
+const HUD_BTNS = [...CATS.map(c => [c.k, c.n, c.key]), ['map', '地圖', 'M'], ['help', '說明', 'H'], ['menu', '選單', 'Esc']];
+function buildCorner() {
+  const c = $('#hud .corner');
+  c.innerHTML = HUD_BTNS.map(([k, n, key]) => `<button data-hud="${k}" ${{ bag: 'id="btn-bag"', map: 'id="btn-map"', menu: 'id="btn-menu"' }[k] || ''} title="${n}（${key}）" aria-label="${n}">${ICO[k]}<span class="lb">${n}</span><kbd>${key}</kbd><i class="badge" hidden></i></button>`).join('')
+    + `<button id="btn-full" title="全螢幕" aria-label="全螢幕">${ICO.full}<span class="lb">全螢幕</span></button>`;
+  c.addEventListener('click', e => { const b = e.target.closest('[data-hud]'); if (b && !G.paused) UI.hudOpen(b.dataset.hud); });
+  const tr = document.createElement('div'); tr.id = 'tracker'; $('#hud').append(tr);
+  tr.addEventListener('click', e => {
+    if (G.paused) return;
+    if (e.target.closest('[data-fold]')) { ui.trackFold = !ui.trackFold; localStorage.setItem('rhodesFarm.trackFold', ui.trackFold ? '1' : ''); ui.trackSig = ''; UI.hud(true); return; }
+    UI.hudOpen('quest');
+  });
+}
+// 任務追蹤（畫面右上，像開放世界遊戲的任務欄）
+function drawTracker(s) {
+  const T = s.tasks?.list || [], req = s.requests.filter(q => !q.done);
+  const sig = T.map(t => t.got).join() + '|' + req.length + '|' + ui.trackFold + '|' + s.day;
+  if (sig === ui.trackSig) return; ui.trackSig = sig;
+  const left = T.filter(t => t.got < t.n);
+  const qb = $('[data-hud="quest"] .badge'); if (qb) { qb.hidden = !left.length; qb.textContent = left.length; }
+  $('#tracker').innerHTML = `<header><b>任務</b><span class="muted">每日 ${T.length - left.length}/${T.length}</span><button data-fold aria-label="${ui.trackFold ? '展開' : '收合'}">${ui.trackFold ? '＋' : '－'}</button></header>`
+    + (ui.trackFold ? '' : (left.map(t => `<div class="tq"><i></i><span>${esc(t.text)}</span><em>${t.got}/${t.n}</em></div>`).join('') || '<div class="tq done"><i></i><span>今天的目標都完成了</span></div>')
+      + (req.length ? `<div class="tq req"><i></i><span>幹員委託</span><em>${req.length} 件</em></div>` : ''));
+}
 function icon(id, cls = '') {
   const it = G.ITEMS[id];
   if (!it) return '';
@@ -29,6 +77,8 @@ let openName = null, openArg = null;
 export const UI = {
   init(g) {
     G = g;
+    ui.trackFold = !!localStorage.getItem('rhodesFarm.trackFold');
+    buildCorner();
     buildTitle();
     setupTouch();
     $('#modal').addEventListener('click', onModalClick);
@@ -45,9 +95,16 @@ export const UI = {
       wheelHover(b ? +b.dataset.w : -1);
     });
     $('#wheel').addEventListener('pointerleave', () => wheelHover(-1));
-    $('#btn-map').addEventListener('click', () => !G.paused && !UI.isOpen() && UI.open('map'));
-    $('#btn-menu').addEventListener('click', () => !G.paused && !UI.isOpen() && UI.open('menu'));
-    $('#btn-bag').addEventListener('click', () => !G.paused && !UI.isOpen() && UI.open('inv'));
+  },
+  // 功能列／快捷鍵：同一個鍵再按一次關閉，按別的分類直接切換
+  hudOpen(k) {
+    const cat = CATS.find(c => c.k === k);
+    if (openName === 'inv' && cat && catOf(ui.invTab || 'bag') === cat) { UI.close(); return; }
+    if (openName === k) { UI.close(); return; }
+    if (openName && !['inv', 'map', 'help', 'menu'].includes(openName)) return; // 交談、商店中不切換
+    if (openName) UI.close();
+    if (cat) { ui.invTab = ui.lastTab?.[k] || cat.tabs[0][0]; UI.open('inv'); }
+    else UI.open(k);
   },
   isOpen: n => n ? openName === n : !!openName,
   current: () => openName,
@@ -63,6 +120,7 @@ export const UI = {
   },
   hud(force) {
     const s = S(); if (!s) return;
+    drawTracker(s);
     const t = Math.floor(s.time), hh = Math.floor(t / 60) % 24, mm = Math.floor(t % 60 / 10) * 10;
     const sig = `${s.day}|${hh}|${mm}|${s.money}|${Math.round(s.sanity)}|${G.maxSan()}|${s.weather}|${G.currentBuff()?.id}|${G.sneakLocked}`;
     if (!force && sig === UI._sig) return; UI._sig = sig;
@@ -211,6 +269,7 @@ function setupWheelDrag() {
   modal.addEventListener('contextmenu', e => { const slot = e.target.closest('[data-wheel-slot]'); if (slot) { e.preventDefault(); G.clearWheelSlot(+slot.dataset.wheelSlot); } });
 }
 
+const reqHtml = s => `<div class="list">${s.requests.filter(q => !q.done).map(q => { const n = G.NPCS.find(x => x.id === q.npc); return `<div class="li"><img class="av" src="assets/avatar/${n.char}.png" alt=""><div class="grow"><b>${esc(n.name)}</b>：需要 ${icon(q.item, 'sm')}${esc(G.ITEMS[q.item].name)} ×${q.n} <span class="muted">（持有 ${G.count(q.item)}）</span><small class="muted">報酬 ${q.reward} 龍門幣・信賴 +6%・期限到第 ${q.until} 天</small></div></div>`; }).join('') || '<p class="muted">目前沒有委託。明天再來看看吧。</p>'}</div><p class="muted">備齊物品後，直接找委託人交談即可交付。</p>`;
 function panel(title, body, cls = '') {
   return `<div class="panel ${cls}"><header><h2>${title}</h2><button class="x" data-act="close" aria-label="關閉">✕</button></header><div class="body">${body}</div></div>`;
 }
@@ -243,11 +302,11 @@ function render() {
   switch (openName) {
     case 'intro':
       h = panel('抵達試驗田', `<p class="story">「${esc(G.playerName())}，這片位於本艦停泊點旁的荒地，從今天起就交給你了。」<br><br>博士留下一張字條和一些工具。羅德島需要穩定的補給，而大家也需要一個能喘口氣的地方——<br>翻土、播種、澆水，和幹員們聊聊天，慢慢把這裡經營成大家的家吧。</p>
-        <ul class="tips"><li><b>移動</b>：WASD／方向鍵；按住 Shift 跑步、Caps Lock 切換慢行（手機橫放，按住螢幕左半邊拖曳，輕推＝慢慢走）</li><li><b>使用工具</b>：空白鍵或滑鼠左鍵（對準前方一格）</li><li><b>互動／交談／收成</b>：E 或滑鼠右鍵</li><li><b>轉動視角</b>：滑鼠拖曳（手機在螢幕右半邊滑動）；<b>縮放</b>：滾輪（手機雙指）；Z／C 轉 45°、X 回到預設視角</li><li><b>切換工具</b>：按住 Q 開啟工具輪盤，放開裝備選中的物品（手機點右邊的手持泡泡）；終端 I；地圖 M；說明 H</li><li>到池塘或噴泉旁使用澆水壺可裝水；作物要<b>每天澆水</b>才會長大</li><li>把收成放進宿舍旁的<b>貿易站出貨箱</b>，隔天早上結算龍門幣</li><li>拿<b>釣竿</b>面向池塘使用可以釣魚；在背包（I）查看<b>技能、圖鑑、基建派駐</b></li></ul>
+        <ul class="tips"><li><b>移動</b>：WASD／方向鍵；按住 Shift 跑步、Caps Lock 切換慢行（手機橫放，按住螢幕左半邊拖曳，輕推＝慢慢走）</li><li><b>使用工具</b>：空白鍵或滑鼠左鍵（對準前方一格）</li><li><b>互動／交談／收成</b>：E 或滑鼠右鍵</li><li><b>轉動視角</b>：滑鼠拖曳（手機在螢幕右半邊滑動）；<b>縮放</b>：滾輪（手機雙指）；Z／C 轉 45°、X 回到預設視角</li><li><b>切換工具</b>：按住 Q 開啟工具輪盤，放開裝備選中的物品（手機點右邊的手持泡泡）；右上角功能列：背包 I、任務 L、幹員 O、技能 U、圖鑑 N、指南 G、地圖 M、說明 H</li><li>到池塘或噴泉旁使用澆水壺可裝水；作物要<b>每天澆水</b>才會長大</li><li>把收成放進宿舍旁的<b>貿易站出貨箱</b>，隔天早上結算龍門幣</li><li>拿<b>釣竿</b>面向池塘使用可以釣魚；在背包（I）查看<b>技能、圖鑑、基建派駐</b></li></ul>
         <button class="primary wide" data-act="close">開始工作！</button>`, 'narrow');
       break;
     case 'help':
-      h = panel('操作說明', `<ul class="tips"><li><b>移動</b>：WASD／方向鍵；按住 <b>Shift 跑步</b>、<b>Caps Lock 切換慢行</b>（捕蟲用）；手機橫放，按住螢幕<b>左半邊</b>任意位置拖曳（浮動搖桿）</li><li><b>手機按鈕</b>：右下「使用」＝使用工具、「互動」＝交談／收成；右上「全螢幕」可切換全螢幕</li><li><b>使用工具</b>：空白鍵／J／滑鼠左鍵。滑鼠指向身邊的格子可以直接指定目標</li><li><b>互動</b>：E／K／滑鼠右鍵——交談、開門、收成、出貨</li><li><b>轉動視角</b>：按住滑鼠拖曳（左右轉、上下調俯角）；手機在螢幕<b>右半邊</b>滑動</li><li><b>鏡頭遠近</b>：滾輪或 －／＝；手機雙指縮放</li><li><b>Z／C</b>：視角左右轉 45°；<b>X</b>：回到預設視角。移動方向會跟著鏡頭</li><li><b>工具輪盤</b>：按住 Q 開啟、移到物品、放開裝備（手機點手持泡泡選擇）；數字鍵 1～9、Shift＋滾輪快速切換</li><li><b>終端（口袋／技能／圖鑑／派駐）</b>：I／Tab；<b>地圖</b>：M；<b>選單</b>：Esc</li><li><b>躡手躡腳</b>：Caps Lock 開啟慢行（手機輕推搖桿），捕蟲時不容易嚇跑</li></ul>
+      h = panel('操作說明', `<ul class="tips"><li><b>移動</b>：WASD／方向鍵；按住 <b>Shift 跑步</b>、<b>Caps Lock 切換慢行</b>（捕蟲用）；手機橫放，按住螢幕<b>左半邊</b>任意位置拖曳（浮動搖桿）</li><li><b>手機按鈕</b>：右下「使用」＝使用工具、「互動」＝交談／收成；右上「全螢幕」可切換全螢幕</li><li><b>使用工具</b>：空白鍵／J／滑鼠左鍵。滑鼠指向身邊的格子可以直接指定目標</li><li><b>互動</b>：E／K／滑鼠右鍵——交談、開門、收成、出貨</li><li><b>轉動視角</b>：按住滑鼠拖曳（左右轉、上下調俯角）；手機在螢幕<b>右半邊</b>滑動</li><li><b>鏡頭遠近</b>：滾輪或 －／＝；手機雙指縮放</li><li><b>Z／C</b>：視角左右轉 45°；<b>X</b>：回到預設視角。移動方向會跟著鏡頭</li><li><b>工具輪盤</b>：按住 Q 開啟、移到物品、放開裝備（手機點手持泡泡選擇）；數字鍵 1～9、Shift＋滾輪快速切換</li><li><b>右上角功能列</b>：背包 I（或 Tab）、任務 L、幹員 O、技能 U、圖鑑 N、指南 G、地圖 M、說明 H、選單 Esc；同一個鍵再按一次關閉，開著時按別的鍵直接切換。功能列下方的任務欄會顯示還沒完成的每日目標，點一下就能打開</li><li><b>躡手躡腳</b>：Caps Lock 開啟慢行（手機輕推搖桿），捕蟲時不容易嚇跑</li></ul>
         <h3>農務</h3><ul class="tips"><li>鋤頭翻土 → 選種子對耕地使用 → 每天澆水 → 成熟後按互動收成</li><li>雨天會自動澆水；自動灑水器每天早上澆上下左右 4 格，營養液噴灑器澆周圍 8 格</li><li>作物都是生息演算的食材：稻穀、魔甘草、木屑菌、野紅角；森林的灌木叢還能採到羽獸蛋，運氣好有乳香腺</li><li>沒種東西又乾著的耕地，過夜可能變回草地</li></ul>
         <h3>理智</h3><ul class="tips"><li>使用工具會消耗理智，吃料理可以回復；理智耗盡時無法使用工具</li><li>只有真的有效果的動作才扣理智：揮空、敲不動的岩石、防風林、已經濕的耕地都不會扣</li><li>凌晨 2:00 前一定要回宿舍睡覺，否則會昏倒並被扣醫療費</li><li>醫療部可以付 100 龍門幣回復 50 理智（每天一次）</li></ul>
         <h3>幹員</h3><ul class="tips"><li>每天交談一次 +3% 信賴；送喜歡的禮物信賴大增</li><li>信賴達 50%／100%／150%／200% 會收到回禮</li><li>委託板上的委託可以直接找本人交付</li><li>信賴 ${G.ASSIGN_MIN_TRUST}% 以上可以<b>派駐</b>到農場（自動澆水）、製造站（每天產出材料）、貿易站（出貨加價）</li></ul>
@@ -265,11 +324,14 @@ function render() {
         <p class="note">遊戲會在每晚睡覺時與每 30 秒自動存檔（存在這台裝置的瀏覽器內）。<br>美術素材 © Hypergryph／鷹角網絡，取自 PRTS 與 ArknightsGameResource，本作為非營利同人作品。</p>`, 'narrow');
       break;
     case 'inv': {
-      const tab = ui.invTab || 'bag';
-      const tabs = `<nav class="tabs">${[['bag', '口袋'], ['skill', '技能'], ['dex', '圖鑑'], ['today', '今日'], ['relic', '遺物'], ['base', '基建派駐'], ['storage', '倉庫'], ['gear', '漁具'], ['weekly', '大型委託'], ['ranch', '畜養指引']].map(([k, n]) => `<button class="${tab === k ? 'on' : ''}" data-act="invtab" data-t="${k}">${n}</button>`).join('')}</nav>`;
+      const tab = ui.invTab || 'bag', cat = catOf(tab);
+      (ui.lastTab ||= {})[cat.k] = tab;
+      const tabs = `<nav class="cats">${CATS.map(c => `<button class="${c === cat ? 'on' : ''}" data-act="invcat" data-t="${c.k}" title="${c.n}（${c.key}）">${ICO[c.k]}<span>${c.n}</span><kbd>${c.key}</kbd></button>`).join('')}</nav>`
+        + (cat.tabs.length > 1 ? `<nav class="tabs">${cat.tabs.map(([k, n]) => `<button class="${tab === k ? 'on' : ''}" data-act="invtab" data-t="${k}">${n}</button>`).join('')}</nav>` : '');
       let b = '';
-      const life = lifePanel(tab,G,ui,icon,esc);
+      const life = tab === 'req' ? null : lifePanel(tab,G,ui,icon,esc);
       if (life !== null) b=life;
+      else if (tab === 'req') b = reqHtml(s);
       else if (tab === 'bag') {
         const sl = ui.pick != null ? s.inv[ui.pick] : G.selected();
         const it = sl && G.ITEMS[sl.id];
@@ -290,7 +352,7 @@ function render() {
       } else {
         b = assignHtml(null);
       }
-      h = panel('羅德島終端', tabs + b, 'wide');
+      h = panel(`羅德島終端 · ${cat.n}`, tabs + b, 'wide');
       break;
     }
     case 'assign':
@@ -326,7 +388,7 @@ function render() {
       const tabs = `<nav class="tabs">${[['req', '幹員委託'], ['bundle', '補給委託'], ['weekly', '每週大型委託']].map(([k, n]) => `<button class="${bt === k ? 'on' : ''}" data-act="btab" data-t="${k}">${n}</button>`).join('')}</nav>`;
       let b;
       if (bt === 'weekly') b=lifePanel('weekly',G,ui,icon,esc);
-      else if (bt === 'req') b = `<div class="list">${s.requests.filter(q => !q.done).map(q => { const n = G.NPCS.find(x => x.id === q.npc); return `<div class="li"><img class="av" src="assets/avatar/${n.char}.png" alt=""><div class="grow"><b>${esc(n.name)}</b>：需要 ${icon(q.item, 'sm')}${esc(G.ITEMS[q.item].name)} ×${q.n} <span class="muted">（持有 ${G.count(q.item)}）</span><small class="muted">報酬 ${q.reward} 龍門幣・信賴 +6%・期限到第 ${q.until} 天</small></div></div>`; }).join('') || '<p class="muted">目前沒有委託。明天再來看看吧。</p>'}</div><p class="muted">備齊物品後，直接找委託人交談即可交付。</p>`;
+      else if (bt === 'req') b = reqHtml(s);
       else {
         const doneN = G.BUNDLES.filter(x => G.bundleState(x.id).done).length;
         b = `<p class="muted">羅德島各部門的長期補給需求。把東西交到委託板上（可以分次交），交齊一整組就能領到設施或遺物。全部完成（${doneN}/${G.BUNDLES.length}）還有特別獎勵「紀念」。</p><div class="list">${G.BUNDLES.map(x => { const st = G.bundleState(x.id); return `<div class="li bundle ${st.done ? 'dim' : ''}"><div class="grow"><b>${esc(x.name)}</b> ${st.done ? '<span class="tag">已完成</span>' : ''}<small class="muted">獎勵：${esc(x.text)}</small><div class="needs">${x.need.map(([id, n], idx) => { const got = st.got[id] || 0, full = got >= n; return `<button class="need ${full ? 'ok' : G.count(id) ? 'can' : 'no'}" ${full || !G.count(id) ? 'disabled' : ''} data-act="bgive" data-id="${x.id}" data-i="${idx}" title="${full ? '已交齊' : '點擊交付'}">${icon(id, 'sm')}${esc(G.ITEMS[id].name)} ${got}/${n}</button>`; }).join('')}</div></div></div>`; }).join('')}</div>`;
@@ -477,6 +539,7 @@ function onModalClick(e) {
     case 'mailsel': ui.mail = i; break;
     case 'mailtake': G.takeMail(i); break;
     case 'invtab': ui.invTab = b.dataset.t; ui.swap = null; break;
+    case 'invcat': { const c = CATS.find(x => x.k === b.dataset.t); ui.invTab = ui.lastTab?.[c.k] || c.tabs[0][0]; ui.swap = null; break; }
     case 'dexinfo': ui.dex = b.dataset.id; break;
     case 'collect': G.collectCraft(); break;
     case 'toassign': { const a = openArg; UI.close(); UI.open('assign', a); return; }

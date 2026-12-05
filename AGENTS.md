@@ -24,7 +24,7 @@
 | `js/data.js` | 所有資料：道具 `ITEMS`、作物 `CROPS`（含 `seasons`）、礦岩、配方、商店、幹員 `NPCS`（台詞、喜好、商人設定）、蟲魚、獸欄動物、補給委託、節慶、舊存檔轉換表 |
 | `js/world.js` | 地圖（80×64 格）生成、3D 場景建構、建築／裝飾／作物／設施模型、季節配色 `setSeason` |
 | `js/main.js` | 遊戲邏輯：玩家、工具、NPC、釣魚、捕蟲、設施、獸欄、挖寶、委託、節慶、季節、每日目標、搖樹、金錢石、漂流瓶、流星、信箱、過夜結算 `G.endDay`、存檔 |
-| `js/ui.js` | 所有面板（`UI.open(name)` 的 switch）與按鈕動作（`onModalClick` 的 switch） |
+| `js/ui.js` | 所有面板（`UI.open(name)` 的 switch）與按鈕動作（`onModalClick` 的 switch）；右上角功能列與終端分類 `CATS`（新增終端分頁要放進某一類，快捷鍵在 `main.js` 的 `HOT`）、任務欄 `drawTracker` |
 | `js/look.js` | 畫風：卡通材質 `toon()`、合批 `Batch`、後製描邊 `Post`、天空 `makeSky` |
 | `js/chibi.js` | Spine 小人渲染成看板 |
 | `js/creatures.js` | 原版生物 Spine 的場景實例、動畫與背包／圖鑑模型預覽 |
