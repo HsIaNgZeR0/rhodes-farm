@@ -13,6 +13,7 @@
 - 操作角色固定為阿米婭，其他幹員都是 NPC。
 - GitHub：https://github.com/HsIaNgZeR0/rhodes-farm （main 分支）。GitHub Pages 直接發佈 main 根目錄：https://hsiangzer0.github.io/rhodes-farm/ ，推送到 main 就等於上線，約 1 分鐘生效。
 - 推送前先 `git pull --rebase`，避免覆蓋另一邊的提交；不要 force push。
+- **每次推送前都要換 `index.html` 裡的版本標籤**（`?v=日期-序號`，importmap、main.js、style.css 共用同一個，全部一起換）。GitHub Pages 會讓瀏覽器快取 10 分鐘，不換的話玩家會讀到新舊混雜的檔案。新增 JS 模組時也要加進 importmap。
 - commit 結尾附上各自的 Co-Authored-By。
 
 ## 檔案結構
