@@ -124,3 +124,6 @@
 ## 主線與加深路線圖（2026-12-06，Claude）
 - `story-data.js`／`story-systems.js`：主線「試驗區復興計畫」五章，目標只讀既有存檔欄位、進度只增不減（`s.story.best`），達成自動發獎並寄下一章信；任務面板「主線」分頁、任務欄第一行顯示目前目標。測試 `tests/story.html`。
 - 之後的加深順序見 `docs/depth-roadmap.md`。
+
+## 幹員好感劇情（2026-12-06，Claude）
+- `heart-data.js`：六位幹員各三段，信賴 25／50／75 依序、隔天才接下一段；`heart-systems.js` 在 `UI.open('talk')` 時改播劇情（`heart` 面板），選擇後信賴 +5 並寫入相處日誌。狀態 `s.heart[id]={n,day,picks}`。新增幹員劇情前先依 `docs/operator-reference.md` 查證。測試 `tests/hearts.html`；`G.UI` 為測試掛鉤。

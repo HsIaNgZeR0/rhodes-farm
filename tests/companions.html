@@ -34,7 +34,7 @@ s.time=720;const day=s.day;g.endDay();close();g.step(1,0);test('過夜正常且�
 // 每項活動的兩種選項都驗證，不受商店週休日阻擋測試資料準備。
 for(const[id,a]of Object.entries(g.COMPANION_ACTIVITIES))for(let choice=0;choice<2;choice++){s.day+=1;s.time=720;s.companions.day=s.day;s.companions.shared=[];const actor=near(id);actor.chibi.group.visible=true;test(id+' 活動選項 '+choice,()=>{const trust=s.npc[id].trust,before=s.inv.map(x=>x&&({...x}));const r=g.shareWith(id,choice);ok(r&&s.npc[id].trust===trust+2&&JSON.stringify(before)===JSON.stringify(s.inv))})}
 s.day++;s.time=720;near('spot');g.npcById('spot').chibi.group.visible=true;s.npc.spot.trust=200;s.npc.spot.got=[50,100,150,200];test('信賴已滿時不虛報增加量',()=>{const r=g.shareWith('spot',0);ok(r&&r.msgs[0].includes('+0%')&&s.npc.spot.trust===200)});
-g.companionTalk('spot');f.contentDocument.querySelector('[data-act="companionopen"]')?.click();test('切換共同活動面板會解除NPC交談鎖定',()=>ok(!g.npcById('spot').talking));close();
+g.state.heart={...(g.state.heart||{}),spot:{n:3,day:0,picks:[]}};g.companionTalk('spot');f.contentDocument.querySelector('[data-act="companionopen"]')?.click();test('切換共同活動面板會解除NPC交談鎖定',()=>ok(!g.npcById('spot').talking));close();
 }catch(e){out.textContent+='\n致命錯誤：'+e.stack}};
 document.querySelector('#talk').onclick=()=>{const g=get();close();g.state.day=1;g.state.time=720;g.step(1,0);const a=near('spot');a.chibi.group.visible=true;g.paused=false;g.companionTalk('spot');};
 document.querySelector('#journal').onclick=()=>{close();f.contentDocument.querySelector('[data-hud="crew"]').click();f.contentDocument.querySelector('[data-act="invtab"][data-t="companions"]')?.click();};

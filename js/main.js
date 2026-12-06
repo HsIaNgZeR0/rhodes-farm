@@ -21,6 +21,7 @@ import { installOutings } from './outing-systems.js';
 import { installCompanions } from './companion-systems.js';
 import { installMoments } from './moment-systems.js';
 import { installStory } from './story-systems.js';
+import { installHearts } from './heart-systems.js';
 import { installDorm } from './dorm-systems.js';
 
 const SAVE_KEY = 'rhodesFarm.save.v1';
@@ -1791,6 +1792,7 @@ G.start = async (char, cont) => {
   const companionAdded=G.initCompanions(s);
   G.initMoments?.(s);
   G.initStory?.(s);
+  G.initHearts?.(s);
   G.initOutings(s);
   delete s.assign.amiya;
   for (const sl of s.inv) if (sl && ITEMS[sl.id] && ITEMS[sl.id].type !== 'tool' && ITEMS[sl.id].type !== 'seed') s.seen[sl.id] ||= s.day;
@@ -2113,6 +2115,8 @@ installCompanions(G,UI,{scene,sitAt});
 installOutings(G,UI,{sitAt,groundY,screenSign});
 installMoments(G,UI);
 installStory(G,UI);
+installHearts(G,UI);
+G.UI = UI; // 測試掛鉤
 installRoomRenderer(G,{scene,hemi,sun,cursor,hints:interactionHints,placedMeshes});
 UI.init(G);
 requestAnimationFrame(frame);

@@ -205,7 +205,7 @@ export const UI = {
     UI.wheel(false);
   },
   open(name, arg) {
-    if(openName==='talk'&&name!=='talk')G.endTalk();
+    if((openName==='talk'||openName==='heart')&&name!=='talk')G.endTalk();
     if (name === 'house') name = 'sleep';
     if (name === 'storage') { ui.invTab = 'storage'; name = 'inv'; }
     G.joyReset?.();
@@ -215,7 +215,7 @@ export const UI = {
     render(); $('#modal').hidden = false;
   },
   close() {
-    if (openName === 'talk') G.endTalk();
+    if (openName === 'talk' || openName === 'heart') G.endTalk();
     const was = openName; openName = null; $('#modal').hidden = true; $('#modal').innerHTML = '';
     if (was === 'summary') UI.hud(true);
   },
@@ -601,6 +601,7 @@ function render() {
     case 'sharedmeal': {h=panel('一起用餐',mealPanel(G,openArg,esc,icon),'wide');break;}
     case 'mealconfirm': {h=panel('確認分享餐點',mealConfirmPanel(G,openArg,esc,icon),'narrow');break;}
     case 'companion': {h=panel('一起度過一段時間',companionPanel(G,openArg,esc),'wide');break;}
+    case 'heart': {h=panel(openArg.title,G.heartHtml(openArg,esc),'narrow');break;}
     case 'companions': {h=panel('相處記錄 · 一起生活',companionJournal(G,esc),'wide');break;}
     case 'companionresult': {h=panel(openArg.name,`<p class="say">${esc(openArg.result.text)}</p><p>${esc(openArg.result.note)}</p>${openArg.result.msgs.map(m=>'<p class="muted">'+esc(m)+'</p>').join('')}<div class="row"><button data-act="companiontalk" data-id="${esc(openArg.id)}">再聊兩句</button><button data-act="open" data-n="companions">查看相處記錄</button><button data-act="close">繼續今天的生活</button></div>`,'narrow');break;}
     case 'dorm': {h=panel('宿舍',dormPanel(G,{icon,esc,needHtml,gold}),'wide');break;}
@@ -773,6 +774,8 @@ function onModalClick(e) {
     case 'companionopen': UI.open('companion',b.dataset.id);return;
     case 'companionshare': {const r=G.shareWith(b.dataset.id,Number(b.dataset.choice));if(r)UI.open('companionresult',{id:b.dataset.id,name:G.NPCS.find(n=>n.id===b.dataset.id).name,result:r});else UI.toast(null,G.companionAvailability(b.dataset.id).reason||'暫時無法進行活動。');return;}
     case 'more': ui.talk = G.talkLine(openArg); break;
+    case 'heartnext': openArg.step++; break;
+    case 'heartpick': openArg.result = G.heartChoose(openArg.id, Number(b.dataset.c)); if (!openArg.result) { UI.close(); return; } break;
   }
   UI.hud(true); render();
 }
