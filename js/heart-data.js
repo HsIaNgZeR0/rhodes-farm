@@ -1,3 +1,4 @@
+import { MORE_HEART_EVENTS } from './heart-data-more.js';
 // ───────── 幹員好感劇情（星露谷心事件） ─────────
 // 信賴 25／50／75 依序觸發，隔天才會接下一段。依據 docs/operator-reference.md 的人格約束改寫，
 // 皆為本作原創生活情境，不是官方劇情；玩家是阿米婭，不搬用博士專屬稱呼與關係。
@@ -90,3 +91,5 @@ export const HEART_EVENTS = {
         { label: '請她把大家都寫上', reply: '……嗯，你說得對。幫忙敲礦、搬樣本的大家，都應該寫上。我來列名單。', note: '艾雅法拉整理了試驗區地質觀測紀錄，你提議把幫忙的大家都寫上。' }] },
   ],
 };
+
+Object.assign(HEART_EVENTS, MORE_HEART_EVENTS);
