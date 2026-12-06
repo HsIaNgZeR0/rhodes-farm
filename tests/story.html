@@ -1,0 +1,15 @@
+<!doctype html><meta charset="utf-8"><style>body{margin:0;background:#202831;color:white}button{padding:8px}iframe{width:100%;height:73vh}pre{white-space:pre-wrap;max-height:110px;overflow:auto}</style><button id="run">驗收主線</button><button id="finish">還原並結束</button><pre id="out">尚未執行</pre><iframe src="../index.html"></iframe><script type="module">
+const f=document.querySelector('iframe'),out=document.querySelector('#out'),key='rhodesFarm.save.v1',original=localStorage.getItem(key);let done=false;const get=()=>f.contentWindow.RF,close=()=>f.contentDocument.querySelector('#modal [data-act=close]')?.click();function finish(){if(done)return;done=true;f.remove();original===null?localStorage.removeItem(key):localStorage.setItem(key,original);}document.querySelector('#finish').onclick=finish;addEventListener('pagehide',finish);
+document.querySelector('#run').onclick=async()=>{try{while(!get()?.start)await new Promise(r=>setTimeout(r,30));const g=get(),rows=[],ok=(v,m='條件不符')=>{if(!v)throw Error(m)},test=(name,fn)=>{try{fn();rows.push({name,ok:true})}catch(e){rows.push({name,ok:false,reason:e.message})}out.textContent=JSON.stringify(rows,null,2)};localStorage.removeItem(key);await g.start('amiya',false);close();g.paused=true;const s=g.state;
+ test('新存檔從第一章開始並收到委託信',()=>{ok(s.story.ch===0);ok(s.mail.some(m=>m.text.includes('第一章')))});
+ test('所有獎勵道具存在、補給委託數與第五章一致',()=>{for(const c of g.STORY)if(c.reward.item)ok(g.ITEMS[c.reward.item[0]],c.reward.item[0]);ok(g.BUNDLES.length===6,'補給委託數 '+g.BUNDLES.length)});
+ test('每個目標函式都能在新存檔執行',()=>{for(const c of g.STORY)for(const[,n,fn]of c.goals)ok(Number.isFinite(fn(s,g))&&n>0)});
+ test('未達成不會發獎',()=>{const m=s.money;ok(!g.storyCheck()&&s.money===m&&s.story.ch===0)});
+ test('進度只增不減',()=>{for(let i=0;i<6;i++)s.soil['1'+i+',1']={crop:{id:'rice',age:0}};g.storyGoals();for(let i=0;i<6;i++)delete s.soil['1'+i+',1'];ok(g.storyGoals()[0].done)});
+ test('第一章達成自動發獎並寄第二章',()=>{for(const id of ['spot','chen','texas'])s.npc[id].talk=1;s.stats.harvested=3;s.stats.shipped=5;const m=s.money,fert=g.count('fert_q')+g.storageCount('fert_q');ok(g.storyCheck());ok(s.story.ch===1&&s.money===m+600&&g.count('fert_q')+g.storageCount('fert_q')===fert+5);ok(s.mail.some(m=>m.text.includes('第二章')))});
+ test('已完成的章節不會重複發獎',()=>{const m=s.money;g.storyCheck();ok(s.money===m&&s.story.done.filter(x=>x==='c1').length===1)});
+ test('任務欄顯示目前主線目標',()=>{const t=g.storyTrack();ok(t&&t.title.includes('第二章'))});
+ test('面板可產生內容',()=>{ok(g.storyHtml(x=>String(x)).includes('第二章'))});
+ test('舊存檔已達成多章會連續推進',()=>{s.story={ch:1,done:['c1'],best:{}};s.stats.bugs=5;s.skills.farm=99999;s.npc.spot.gift=1;const fish=Object.keys(g.ITEMS).filter(id=>g.ITEMS[id].type==='fish').slice(0,2);for(const id of fish)s.seen[id]=1;ok(g.storyCheck()&&s.story.ch>=2)});
+ test('存檔保留主線狀態',()=>{g.save();ok(JSON.parse(localStorage.getItem(key)).story.ch===s.story.ch)});
+}catch(e){out.textContent+='致命錯誤：'+e.stack}};</script>

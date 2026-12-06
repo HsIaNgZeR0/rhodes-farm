@@ -40,7 +40,7 @@ const ICO = {
 // 終端分類：原本十個分頁擠在一排，改成六類，各類底下才有子分頁
 export const CATS = [
   { k: 'bag', n: '背包', key: 'I', tabs: [['bag', '口袋'], ['storage', '倉庫'], ['relic', '遺物']] },
-  { k: 'quest', n: '任務', key: 'L', tabs: [['today', '每日目標'], ['req', '幹員委託'], ['weekly', '大型委託']] },
+  { k: 'quest', n: '任務', key: 'L', tabs: [['story', '主線'], ['today', '每日目標'], ['req', '幹員委託'], ['weekly', '大型委託']] },
   { k: 'crew', n: '幹員', key: 'O', tabs: [['base', '基建派駐'], ['companions', '相處記錄']] },
   { k: 'skill', n: '技能', key: 'U', tabs: [['skill', '技能專精']] },
   { k: 'dex', n: '圖鑑', key: 'N', tabs: [['dex', '收藏圖鑑']] },
@@ -76,12 +76,13 @@ function buildCorner() {
 // 任務追蹤（畫面右上，像開放世界遊戲的任務欄）
 function drawTracker(s) {
   const T = s.tasks?.list || [], req = s.requests.filter(q => !q.done);
-  const sig = T.map(t => t.got).join() + '|' + req.length + '|' + ui.trackFold + '|' + s.day;
+  const story = G.storyTrack?.();
+  const sig = T.map(t => t.got).join() + '|' + req.length + '|' + ui.trackFold + '|' + s.day + '|' + (story?.sig || '');
   if (sig === ui.trackSig) return; ui.trackSig = sig;
   const left = T.filter(t => t.got < t.n);
   const qb = $('[data-hud="quest"] .badge'); if (qb) { qb.hidden = !left.length; qb.textContent = left.length; }
   $('#tracker').innerHTML = `<header><b>任務</b><span class="muted">每日 ${T.length - left.length}/${T.length}</span><button data-fold aria-label="${ui.trackFold ? '展開' : '收合'}">${ui.trackFold ? '＋' : '－'}</button></header>`
-    + (ui.trackFold ? '' : (left.map(t => `<div class="tq"><i></i><span>${esc(t.text)}</span><em>${t.got}/${t.n}</em></div>`).join('') || '<div class="tq done"><i></i><span>今天的目標都完成了</span></div>')
+    + (ui.trackFold ? '' : (story ? `<div class="tq req"><i></i><span>${esc(story.title)}：${esc(story.text)}</span><em>${story.got.toLocaleString()}/${story.n.toLocaleString()}</em></div>` : '') + (left.map(t => `<div class="tq"><i></i><span>${esc(t.text)}</span><em>${t.got}/${t.n}</em></div>`).join('') || '<div class="tq done"><i></i><span>今天的目標都完成了</span></div>')
       + (req.length ? `<div class="tq req"><i></i><span>幹員委託</span><em>${req.length} 件</em></div>` : ''));
 }
 function icon(id, cls = '') {
@@ -437,6 +438,8 @@ function render() {
         <div class="detail">${it ? `${icon(sl.id)}<div class="grow"><b>${esc(it.name)}</b>${it.sell ? ` <span class="muted">售價 ${G.salePrice(sl.id)}</span>` : ''}${it.comfort ? ` <span class="muted">舒適度 +${it.comfort}</span>` : ''}<div>${guideHtml(G,sl.id,esc)}${foodInline(G,sl.id,esc)}</div>
           <div class="row left">${held ? '<span class="tag">手上拿著</span><button data-act="unhold">收起來</button>' : `<button class="primary" data-act="hold" data-id="${sl.id}">拿在手上</button>`}${it.type==='food'||G.FOOD_BUFFS[sl.id]?foodButton(G,sl.id,esc):''}</div></div>` : '<p class="muted">點選口袋裡的東西，可以拿在手上或直接吃掉。按住 Q、移到物品上再放開即可裝備；手機點左下手持圖示。右側可拖曳配置輪盤。</p>'}</div>
         <div class="row left"><button data-act="sortbag">整理口袋</button><button data-act="tolifetab" data-t="storage">倉庫收納</button></div><div class="stats">信賴：${G.npcs.map(a => `<span title="${esc(a.def.name)}"><img src="assets/avatar/${a.def.char}.png" alt="">${s.npc[a.def.id].trust}%</span>`).join('')}</div></section>${configWheelHtml()}</div>`;
+      } else if (tab === 'story') {
+        b = G.storyHtml(esc);
       } else if (tab === 'today') {
         const [lt, ld] = G.luckText(), T = s.tasks;
         b = `<div class="li"><div class="grow"><b>${G.SEASONS[G.season()]}季・第 ${G.seasonDay()} 天</b> <span class="muted">一季 28 天</span><small class="muted">當季作物：${Object.values(G.CROPS).filter(c => c.seasons?.includes(G.season())).map(c => esc(c.name)).join('、')}（非當季也能種，但長得慢一倍）</small></div></div>
