@@ -12,11 +12,6 @@ export function buildDormArt(scene){
  for(const x of [206,212,218]){b(dark,x,1.9,10.17,3.3,1.5,.08);b(cyan,x,1.92,10.23,3.05,1.27,.03);b(wall,x,1.92,10.26,.06,1.3,.04);b(wall,x,1.92,10.27,3.05,.06,.03);}
  // 入口門框與地毯，家具禁放區在 dorm-data 共用。
  for(const x of [210.8,214.2])b(dark,x,1.3,29.85,.16,2.6,.2);b(dark,212.5,2.65,29.85,3.55,.18,.2);b(cyan,212.5,.06,28.7,2.7,.04,1.5);
- // 上下兩座樓梯以不同方向箭頭及青色邊條辨識，從前方互動切層。
- for(const cx of [218.5,221.5]){for(let i=0;i<5;i++){b(i%2?0xa9b3b2:0x98a5a5,cx,.12+i*.15,12.7-i*.36,1.7,.24+i*.3,.38);}b(dark,cx-.95,.75,11.9,.07,1.5,2.6);b(cyan,cx+.95,.75,11.9,.07,1.5,2.6);}
- // 管理台和收納櫃，其他大面積留白供後續家具系統使用。
- b(wood,202.5,.6,12.8,2.3,1.2,1.1);b(dark,202.5,1.25,12.8,2.4,.1,1.25);b(cyan,202.5,1.6,12.65,.9,.6,.08);
- b(dark,201.5,.9,19.5,1,1.8,2.8);b(wood,202.02,.9,19.5,.06,1.65,2.55);for(const z of [18.7,19.5,20.3])b(cyan,202.07,1.1,z,.06,.12,.2);
  for(const x of [201,223])for(const z of [10.8,28.8]){b(dark,x,.2,z,.7,.4,.7);batch.add(ball,0x6f9b68,new THREE.Matrix4().compose(new THREE.Vector3(x,.72,z),new THREE.Quaternion(),new THREE.Vector3(.9,.9,.9)));}
  batch.build(root);box.dispose();ball.dispose();
  const floor=new THREE.InstancedMesh(new THREE.PlaneGeometry(.995,.995).rotateX(-Math.PI/2),toon(0xffffff),24*20);let n=0;for(let z=10;z<30;z++)for(let x=200;x<224;x++){floor.setMatrixAt(n,new THREE.Matrix4().makeTranslation(x+.5,.005,z+.5));floor.setColorAt(n,new THREE.Color((x+z)%2?0xd3c4a7:0xe0d2b5));n++;}floor.receiveShadow=true;root.add(floor);

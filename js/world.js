@@ -546,7 +546,9 @@ export function buildScene(scene, map) {
   for (let k = 0; k < 16; k++) {
     const ang = k / 16 * Math.PI * 2, r = 45 + (k % 3) * 18; // 依地圖大小放在邊界外，地圖擴大後才不會壓到農田
     const m = new THREE.Mesh(new THREE.CylinderGeometry(6 + k % 4 * 3, 10 + k % 5 * 3, 8 + (k * 7) % 12, 7), mesaMat);
-    m.position.set(W / 2 + Math.cos(ang) * (W / 2 + r), 3, H / 2 + Math.sin(ang) * (H / 2 + r)); root.add(m);
+    m.position.set(W / 2 + Math.cos(ang) * (W / 2 + r), 3, H / 2 + Math.sin(ang) * (H / 2 + r));
+    if (Math.hypot(m.position.x - 212, m.position.z - 20) < 50) continue; // 避開地圖外的宿舍室內
+    root.add(m);
   }
 
   return {

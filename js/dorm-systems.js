@@ -13,7 +13,7 @@ export function installDorm(G, UI, { scene, T, refreshObjects }) {
     // 開局（含舊存檔）送一張最基礎的床「實用氣墊」，擺在 1 樓原本固定床的位置；睡覺要用床
     if (!d.bedGiven) { d.bedGiven = 1; const k = key(BED[0], BED[1]), fl = d.cur === 0 ? s.placed : d.store[0].placed; if (!fl[k]) fl[k] = 'fx_warehouse_bed_01'; else G.addItem?.('fx_warehouse_bed_01', 1, true); }
     return d; };
-  G.initDorm = s => { ensure(); };
+  G.initDorm = s => { ensure(); syncFoot(); };
   // 地形：室內地板可走，牆外圍不可走
   G.dormTile = (x, z) => inBox(x, z) ? (dormInside(x, z) || door(x, z) ? T.FLOOR : -1) : null;
   G.dormBlocked = (x, z) => inBox(x, z) && dormFixed(x, z);
@@ -81,16 +81,9 @@ export function installDorm(G, UI, { scene, T, refreshObjects }) {
   G.dormInteractions = () => {
     const d = ensure(); if (!d || !G.inDorm()) return [];
     if (!art) { art = buildDormArt(scene); art.setFloor(d.cur, d.floors); }
-    syncFoot();
-    const P = DORM_POINTS, list = [
-      { x: P.exit[0], z: P.exit[1] - .4, label: '走出宿舍', run: leave },
-      { x: P.desk[0], z: P.desk[1] + .3, label: '宿舍管理台（擴建樓層）', run: () => UI.open('dorm') },
-      { x: P.storage[0] + 1, z: P.storage[1], label: '打開倉庫', run: () => UI.open('storage') },
-    ];
-    if (d.cur > 0) list.push({ x: P.down[0], z: P.down[1], label: `下樓（到 ${d.cur} 樓）`, run: () => setFloor(d.cur - 1) });
-    if (d.cur < d.floors - 1) list.push({ x: P.up[0], z: P.up[1], label: `上樓（到 ${d.cur + 2} 樓）`, run: () => setFloor(d.cur + 1) });
-    else list.push({ x: P.up[0], z: P.up[1], label: d.floors < DORM.maxFloors ? '樓梯上鎖中（到管理台擴建）' : '已經是頂樓了', run: () => UI.toast(null, d.floors < DORM.maxFloors ? '在管理台擴建下一層後才能上樓。' : '這裡是頂樓。') });
+    const P = DORM_POINTS, list = [{x:P.exit[0],z:P.exit[1]-.4,label:'走出宿舍',run:leave}];
     return list;
   };
-  G.updateDorm = () => { if (art) art.labels.forEach(l => l.visible = G.inDorm()); };
+  G.dormLeave = leave;
+  G.updateDorm = () => {if(G.inDorm()&&!art){art=buildDormArt(scene);art.setFloor(ensure().cur,ensure().floors);}if(art){G.dormRoot=art.root;art.labels.forEach(l=>l.visible=false);}};
 }

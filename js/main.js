@@ -16,6 +16,7 @@ import { TOWN } from './town-data.js';
 import { installFrontier } from './frontier-systems.js';
 import { installTown } from './town-systems.js';
 import { installFurniture } from './furniture-systems.js';
+import { installRoomRenderer } from './room-renderer.js';
 import { installDorm } from './dorm-systems.js';
 
 const SAVE_KEY = 'rhodesFarm.save.v1';
@@ -228,7 +229,7 @@ function refreshObjects() {
     }
   }
   refreshSoil();
-  for (const [k, m] of placedMeshes) if (!s.placed[k]) { scene.remove(m); placedMeshes.delete(k); }
+  for (const [k, m] of placedMeshes) if (!s.placed[k]) { m.removeFromParent(); placedMeshes.delete(k); }
   for (const [k, id] of Object.entries(s.placed)) {
     const st = ITEMS[id]?.type === 'sapling' ? treeStage(k) : 0, old = placedMeshes.get(k);
     if (old && old.userData.stage !== st) { scene.remove(old); placedMeshes.delete(k); }
@@ -391,6 +392,9 @@ addEventListener('keydown', e => {
     e.preventDefault(); return;
   }
   // 功能列快捷鍵（同一鍵再按關閉；開著終端時按別的分類鍵直接切換）
+  if (k === 'p' && !e.repeat && (UI.isFrozen?.() || !G.paused)) { UI.togglePause?.(); e.preventDefault(); return; }
+  if (UI.isFrozen?.()) return;
+  if (k === 't' && !G.paused && !UI.isOpen() && G.inDorm?.()) { UI.open('dorm'); return; }
   const HOT = { i: 'bag', tab: 'bag', b: 'bag', l: 'quest', o: 'crew', u: 'skill', n: 'dex', g: 'guide', m: 'map', h: 'help', '?': 'help' }[k];
   if (UI.isOpen()) {
     if (k === 'escape') { UI.close(); e.preventDefault(); }
@@ -515,7 +519,8 @@ function targetTile() {
     const [hx, hz] = hoverTile;
     if (Math.hypot(hx + .5 - player.x, hz + .5 - player.z) <= REACH && !(hx === px && hz === pz)) return [hx, hz];
   }
-  return [px + player.fx, pz + player.fz];
+  // 斜向移動時 fx/fz 可能是小數，取整數方向，否則目標格不是整數（宿舍擺家具會失敗）
+  return [px + Math.round(player.fx), pz + Math.round(player.fz)];
 }
 
 // ───────── 工具使用 ─────────
@@ -923,6 +928,7 @@ function harvest(x, z) {
 
 // ───────── 互動 ─────────
 function interactables() {
+  if(G.inDorm?.())return [...G.dormInteractions(),...G.furniInteractions()];
   const list = [...G.visitorInteractions(),...G.expeditionInteractions(),...G.townInteractions(),...G.frontierInteractions(),...G.furniInteractions()];
   for (const a of G.npcs) if (a.chibi.group.visible) list.push({ x: a.x, z: a.z, label: `與 ${a.def.name} 交談`, run: () => UI.open('talk', a), npc: a });
   for (const b of BUILDINGS) list.push({ x: b.door[0], z: b.door[1], label: b.id === 'house' ? '進入宿舍' : b.prompt, run: () => G.buildingDoor?.(b) || UI.open(b.id) });
@@ -1746,6 +1752,7 @@ addEventListener('pagehide', save);
 setInterval(() => { if (!G.paused) save(); }, 30000);
 
 G.start = async (char, cont) => {
+  G.resetRoomRenderer?.();
   let st = null;
   if (cont) { try { st = JSON.parse(localStorage.getItem(SAVE_KEY)); } catch (e) { } }
   G.state = st?.v ? st : newState(char);
@@ -1970,13 +1977,13 @@ function tick(dt) {
     post.render(scene, camera); return;
   }
   const s = S();
+  const indoors=!!G.inDorm?.();
   const live = !G.paused && !UI.isOpen();
   if (live) {
     updatePlayer(dt);
-    updateFishing(dt);
-    updateBugs(dt);
+    if(!indoors){updateFishing(dt);updateBugs(dt);}
   } else if (player.lock <= 0 && !UI.isOpen('talk') && !player.sitting) player.chibi.setAnim('Relax');
-  if (live || UI.isOpen('talk')) updateNpcs(dt);
+  if (!indoors&&(live || UI.isOpen('talk'))) updateNpcs(dt);
   updateCreaturePreviews(dt);
   // 看板朝向鏡頭
   player.chibi.mesh.quaternion.copy(camera.quaternion);
@@ -1994,10 +2001,10 @@ function tick(dt) {
   viewFrustum.setFromProjectionMatrix(viewProjection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
   for (const a of G.npcs) { actorBounds.center.copy(a.chibi.group.position); a.chibi.setCulled(!viewFrustum.intersectsSphere(actorBounds)); }
   playerAtlas?.update(dt);
-  atlas?.update(live || UI.isOpen('talk') ? dt : dt * .3);
-  fadeOccluders();
+  if(!indoors)atlas?.update(live || UI.isOpen('talk') ? dt : dt * .3);
+  if(!indoors)fadeOccluders();
   sun.position.set(camTarget.x + 12, 26, camTarget.z + 8); sun.target.position.copy(camTarget);
-  lighting();
+  if(indoors){hemi.intensity=1.7;sun.intensity=1.7;post.mat.uniforms.night.value=0;}else lighting();
   // 靜態場景陰影保留快取；移動與物件變化最遲在下一次更新反映。
   shadowElapsed += dt;
   if (shadowElapsed >= .2) { renderer.shadowMap.needsUpdate = true; shadowElapsed = 0; }
@@ -2012,19 +2019,23 @@ function tick(dt) {
   updateInteractionHints(available, n, tx, tz, live && !fishing, dt);
   const so = s.soil[key(tx, tz)];
   const p = fishing ? (fishing.phase === 'wait' ? '等待魚上鉤……（按使用收竿）' : fishing.phase === 'bite' ? '！ 上鉤了！按使用' : '') : player.sitting ? '休息中・理智回復' : so?.crop && cropStage(so.crop) === 3 ? `收成 ${CROPS[so.crop.id].name}` : s.forage[key(tx, tz)] ? `採集 ${ITEMS[s.forage[key(tx, tz)]].name}` : s.treasure?.some(t => t.x === tx && t.z === tz && treasureMeshes.get(key(tx, tz))?.visible) ? '用鋤頭挖開埋沒金屬箱' : s.bottle && s.bottle.x === tx && s.bottle.z === tz ? '撿起漂流瓶' : G.starNow ? '★ 流星！按「互動」許願' : n?.npc ? n.label : (live && objAt(tx, tz)?.type === 'tree' && !s.shook?.includes(key(tx, tz))) ? '搖一搖樹' : n ? n.label : '';
-  updateSeasonFx(dt, live);
+  if(!indoors)updateSeasonFx(dt, live);
   if (p !== promptText) { promptText = p; UI.prompt(p); }
   // 搖晃與漂浮
   for (const m of rockMeshes.values()) if (m.userData.shake > 0) { m.userData.shake -= dt; m.position.x = Math.floor(m.position.x) + .5 + Math.sin(m.userData.shake * 80) * .05; }
   const tt = clock.elapsedTime;
   for (const sp of forageMeshes.values()) sp.position.y = .5 + Math.sin(tt * 2 + sp.userData.ph) * .08;
   for (const [k, sp] of outMarks) sp.position.y = (sizeOf(s.placed[k]) > 1 ? 2.2 : 1.6) + Math.sin(tt * 2.5 + sp.userData.ph) * .1;
+  if(!indoors){
   updatePens(dt); updateTreasure();
   updateCreatures(live ? dt : dt * .3, camera, viewFrustum);
   G.updateVisitors(live ? dt : dt * .3, viewFrustum);
   G.updateExpeditions();
   G.updateTown();
   G.updateFrontier();
+  }
+  G.updateDorm();
+  G.syncRoomRenderer();
   world.water.material.opacity = .74 + Math.sin(tt) * .04;
   // 家具：夜間發光、能源核心旋轉
   for (const m of placedMeshes.values()) {
@@ -2046,7 +2057,7 @@ function tick(dt) {
     rainGeo.attributes.position.needsUpdate = true;
   }
   UI.hud();
-  post.render(scene, camera);
+  post.render(G.renderScene||scene,camera);
 }
 
 // ───────── 廣場傳送（擴大地圖的往返便利功能） ─────────
@@ -2078,5 +2089,6 @@ installTown(G,UI,{scene,camera,map,walkable});
 installFrontier(G,UI,{scene,camera,act});
 installFurniture(G,UI,{scene,iconTex,sitAt});
 installDorm(G,UI,{scene,T,refreshObjects});
+installRoomRenderer(G,{scene,hemi,sun,cursor,hints:interactionHints,placedMeshes});
 UI.init(G);
 requestAnimationFrame(frame);

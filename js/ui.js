@@ -51,6 +51,19 @@ function buildCorner() {
   c.innerHTML = HUD_BTNS.map(([k, n, key]) => `<button data-hud="${k}" ${{ bag: 'id="btn-bag"', map: 'id="btn-map"', menu: 'id="btn-menu"' }[k] || ''} title="${n}（${key}）" aria-label="${n}">${ICO[k]}<span class="lb">${n}</span><kbd>${key}</kbd><i class="badge" hidden></i></button>`).join('')
     + `<button id="btn-full" title="全螢幕" aria-label="全螢幕">${ICO.full}<span class="lb">全螢幕</span></button>`;
   c.addEventListener('click', e => { const b = e.target.closest('[data-hud]'); if (b && !G.paused) UI.hudOpen(b.dataset.hud); });
+  // 右側按鈕：暫停（凍結畫面與時間）、宿舍管理（只在宿舍內出現，取代室內的管理台／倉庫／樓梯裝置）
+  const side = document.createElement('div'); side.id = 'sidebtns';
+  side.innerHTML = '<button id="btn-pause" title="暫停（P）">⏸<span>暫停</span></button><button id="btn-dorm" hidden title="宿舍（T）">🏠<span>宿舍</span></button>';
+  $('#hud').append(side);
+  const ov = document.createElement('div'); ov.id = 'pausefx'; ov.hidden = true; ov.innerHTML = '<b>暫停中</b><small>點右側按鈕或按 P 繼續</small>'; document.body.append(ov);
+  UI.togglePause = () => {
+    if (ui.frozen) { ui.frozen = false; G.paused = ui.frozenPrev; ov.hidden = true; $('#btn-pause').innerHTML = '⏸<span>暫停</span>'; }
+    else { if (G.paused || UI.isOpen()) return; ui.frozen = true; ui.frozenPrev = G.paused; G.paused = true; ov.hidden = false; $('#btn-pause').innerHTML = '▶<span>繼續</span>'; }
+  };
+  UI.isFrozen = () => !!ui.frozen;
+  $('#btn-pause').addEventListener('click', () => UI.togglePause());
+  $('#btn-dorm').addEventListener('click', () => { if (!G.paused && G.inDorm?.()) UI.open('dorm'); });
+  setInterval(() => { const b = $('#btn-dorm'); if (b) b.hidden = !G.inDorm?.(); }, 300);
   const tr = document.createElement('div'); tr.id = 'tracker'; $('#hud').append(tr);
   tr.addEventListener('click', e => {
     if (G.paused) return;
@@ -578,7 +591,7 @@ function render() {
     }
     case 'plazatravel': {h=panel('傳送至中央廣場？','<p>是否返回中央生活商圈的廣場？免費，不會推進遊戲時間。其他地區目前不開放傳送。</p><div class="row"><button class="primary" data-act="confirmplaza">確認傳送</button><button data-act="open" data-n="map">取消，回到地圖</button></div>','narrow');break;}
     case 'frontier': {h=panel(G.FRONTIER.find(a=>a.id===openArg)?.name||'東部功能地區',frontierPanel(G,openArg,icon,esc),'wide');break;}
-    case 'dorm': {h=panel('宿舍管理台',dormPanel(G,{icon,esc,needHtml,gold}),'wide');break;}
+    case 'dorm': {h=panel('宿舍',dormPanel(G,{icon,esc,needHtml,gold}),'wide');break;}
     case 'home': {h=panel('我的家園 · 自由布景',homePanel(G,ui,icon,esc),'wide');break;}
     case 'food': {h=panel('食用前確認',foodPanel(G,openArg,icon,esc),'narrow');break;}
     case 'expedition': {
@@ -683,6 +696,8 @@ function onModalClick(e) {
     case 'heal': ui.clinicMsg = G.clinic(); break;
     case 'craft': if (G.craft(G.RECIPES[i])) UI.toast(G.ITEMS[G.RECIPES[i].out].icon, `製造了 ${G.ITEMS[G.RECIPES[i].out].name}`); break;
     case 'tab': ui.tab = b.dataset.t; break;
+    case 'dormgo': UI.close(); G.dormFloor(+b.dataset.i); return;
+    case 'dormleave': UI.close(); G.dormLeave(); return;
     case 'dormup': G.dormUpgrade(); break;
     case 'fxset': ui.fxset = b.dataset.id; if (ui.store?.fx) ui.store.fx.sel = null; break;
     case 'mtab': ui.mtab = b.dataset.t; ui.msg = ''; break;
