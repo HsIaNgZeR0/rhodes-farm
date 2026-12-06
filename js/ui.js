@@ -1,3 +1,4 @@
+import { outingPanel,mealPanel,mealConfirmPanel } from './outing-panels.js';
 // 介面：HUD、快捷列、各種面板（背包、商店、製造、出貨、委託、對話、日結）、觸控操作。
 import { lifePanel, lifeAction, guideHtml } from './life-panels.js';
 import { visitorPanel,visitorLegend } from './visitor-panels.js';
@@ -548,7 +549,7 @@ function render() {
       let body;
       if (ui.giftMode) body = `<p class="muted">選擇要送給${esc(d.name)}的禮物（每位幹員每天一次）：原料基礎＋2%、加工品＋4%、料理＋6%；喜歡再＋2%、最喜歡再＋4%，不喜歡固定－2%。品質與售價不額外加分，信賴上限 200%。工具、設施、藍圖等功能道具不能送。</p>${pickHtml('gift', sl => G.giftPreview(a,sl.id).allowed, sl => {const p=G.giftPreview(a,sl.id);return `×${sl.n} · ${p.label} · 預計信賴 ${p.delta>=0?'+':''}${p.delta}%`;}, (sl, i) => {const p=G.giftPreview(a,sl.id);return `<p class="dlabel">${p.label} · 預計信賴 ${p.delta>=0?'+':''}${p.delta}%</p><button class="primary wide" data-act="gift" data-i="${i}">送給${esc(d.name)}（${p.delta>=0?'+':''}${p.delta}%）</button>`;})}<div class="row"><button data-act="nogift">算了</button></div>`;
       else body = `<p class="say">${esc(t.text)}</p>${(t.msgs || []).map(x => `<p class="reward">★ ${esc(x)}</p>`).join('')}
-        <div class="row">${r.gift !== s.day ? '<button data-act="giftmode">送禮</button>' : '<span class="tag">今日已送禮 · 過夜後可再送</span>'}${q ? `<button ${G.countAny(q.item) >= q.n ? '' : 'disabled'} data-act="deliver">交付委託（${esc(G.ITEMS[q.item].name)} ${G.countAny(q.item)}/${q.n}）</button>` : ''}${d.shop ? '<button data-act="open" data-n="shop">看看商品</button>' : ''}${d.m ? (G.merchantOpen(d) ? '<button class="primary" data-act="tomerchant">看看商品</button>' : '') : ''}${d.id === 'kaltsit' ? '<button data-act="open" data-n="clinic">接受治療</button>' : ''}${!d.shop && !d.m && d.id !== 'kaltsit' ? `<button data-act="toassign">派駐${s.assign[d.id] ? '（' + esc(G.STATIONS[s.assign[d.id]].name) + '）' : ''}</button>` : ''}${G.COMPANION_ACTIVITIES[d.id]?'<button data-act="companionopen" data-id="'+d.id+'">一起做點事</button>':''}<button data-act="open" data-n="companions">相處記錄</button><button data-act="more">聊聊</button><button class="primary" data-act="close">再見</button></div>`;
+        <div class="row">${r.gift !== s.day ? '<button data-act="giftmode">送禮</button>' : '<span class="tag">今日已送禮 · 過夜後可再送</span>'}${q ? `<button ${G.countAny(q.item) >= q.n ? '' : 'disabled'} data-act="deliver">交付委託（${esc(G.ITEMS[q.item].name)} ${G.countAny(q.item)}/${q.n}）</button>` : ''}${d.shop ? '<button data-act="open" data-n="shop">看看商品</button>' : ''}${d.m ? (G.merchantOpen(d) ? '<button class="primary" data-act="tomerchant">看看商品</button>' : '') : ''}${d.id === 'kaltsit' ? '<button data-act="open" data-n="clinic">接受治療</button>' : ''}${!d.shop && !d.m && d.id !== 'kaltsit' ? `<button data-act="toassign">派駐${s.assign[d.id] ? '（' + esc(G.STATIONS[s.assign[d.id]].name) + '）' : ''}</button>` : ''}${G.COMPANION_ACTIVITIES[d.id]?'<button data-act="companionopen" data-id="'+d.id+'">一起做點事</button>':''}${G.OUTING_PERSONAS[d.id]?'<button data-act="outingopen" data-id="'+d.id+'">邀請同行／互動</button>':''}<button data-act="mealopen" data-id="${d.id}">一起用餐</button><button data-act="open" data-n="companions">相處記錄</button><button data-act="more">聊聊</button><button class="primary" data-act="close">再見</button></div>`;
       h = `<div class="panel talk"><div class="who"><img src="assets/avatar/${d.char}.png" alt=""><b>${esc(d.name)}</b><div class="trust"><i style="width:${r.trust / 2}%"></i></div><small>信賴 ${r.trust}%</small></div><div class="body">${body}</div></div>`;
       break;
     }
@@ -593,6 +594,9 @@ function render() {
     }
     case 'plazatravel': {h=panel('傳送至中央廣場？','<p>是否返回中央生活商圈的廣場？免費，不會推進遊戲時間。其他地區目前不開放傳送。</p><div class="row"><button class="primary" data-act="confirmplaza">確認傳送</button><button data-act="open" data-n="map">取消，回到地圖</button></div>','narrow');break;}
     case 'frontier': {h=panel(G.FRONTIER.find(a=>a.id===openArg)?.name||'東部功能地區',frontierPanel(G,openArg,icon,esc),'wide');break;}
+    case 'outing': {h=panel('一起散步與家園互動',outingPanel(G,openArg,esc),'wide');break;}
+    case 'sharedmeal': {h=panel('一起用餐',mealPanel(G,openArg,esc,icon),'wide');break;}
+    case 'mealconfirm': {h=panel('確認分享餐點',mealConfirmPanel(G,openArg,esc,icon),'narrow');break;}
     case 'companion': {h=panel('一起度過一段時間',companionPanel(G,openArg,esc),'wide');break;}
     case 'companions': {h=panel('相處記錄 · 一起生活',companionJournal(G,esc),'wide');break;}
     case 'companionresult': {h=panel(openArg.name,`<p class="say">${esc(openArg.result.text)}</p><p>${esc(openArg.result.note)}</p>${openArg.result.msgs.map(m=>'<p class="muted">'+esc(m)+'</p>').join('')}<div class="row"><button data-act="companiontalk" data-id="${esc(openArg.id)}">再聊兩句</button><button data-act="open" data-n="companions">查看相處記錄</button><button data-act="close">繼續今天的生活</button></div>`,'narrow');break;}
@@ -754,6 +758,14 @@ function onModalClick(e) {
     case 'nogift': ui.giftMode = false; break;
     case 'gift': { const r = G.giftReact(openArg, i); if (r) { ui.talk = r; ui.giftMode = false; } break; }
     case 'deliver': { const r = G.deliver(openArg); if (r) ui.talk = r; break; }
+    case 'outingopen': UI.open('outing',b.dataset.id);return;
+    case 'outinginvite': if(!G.inviteOuting(b.dataset.id))UI.toast(null,G.outingAvailability(b.dataset.id).reason);return;
+    case 'outingend': G.endOuting();UI.close();return;
+    case 'outingrest': G.restWithOuting();return;
+    case 'outingtour': {const r=G.tourOuting(),c=G.outingCurrent();if(r&&c)UI.open('companionresult',{id:c.id,name:G.NPCS.find(n=>n.id===c.id).name,result:r});else UI.toast(null,'先帶幹員走進家園；每天可留下一次參觀記錄。');return;}
+    case 'mealopen': UI.open('sharedmeal',b.dataset.id);return;
+    case 'mealpreview': UI.open('mealconfirm',{id:b.dataset.id,item:b.dataset.item});return;
+    case 'mealshare': {const r=G.shareMeal(b.dataset.id,b.dataset.item,true);if(r)UI.open('companionresult',{id:b.dataset.id,name:G.NPCS.find(n=>n.id===b.dataset.id).name,result:r});else UI.toast(null,G.sharedMealPreview(b.dataset.id,b.dataset.item).reason);return;}
     case 'companiontalk': G.companionTalk(b.dataset.id);return;
     case 'companionopen': UI.open('companion',b.dataset.id);return;
     case 'companionshare': {const r=G.shareWith(b.dataset.id,Number(b.dataset.choice));if(r)UI.open('companionresult',{id:b.dataset.id,name:G.NPCS.find(n=>n.id===b.dataset.id).name,result:r});else UI.toast(null,G.companionAvailability(b.dataset.id).reason||'暫時無法進行活動。');return;}

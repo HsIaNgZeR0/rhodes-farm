@@ -17,6 +17,7 @@ import { installFrontier } from './frontier-systems.js';
 import { installTown } from './town-systems.js';
 import { installFurniture } from './furniture-systems.js';
 import { installRoomRenderer } from './room-renderer.js';
+import { installOutings } from './outing-systems.js';
 import { installCompanions } from './companion-systems.js';
 import { installDorm } from './dorm-systems.js';
 
@@ -343,7 +344,7 @@ const npcPresent = a => { if (a.def.m) return G.merchantOpen(a.def); const t = S
 
 function updateNpcs(dt) {
   for (const a of G.npcs) {
-    if(G.companionActor?.(a))continue;
+    if(G.companionActor?.(a,dt))continue;
     const here = npcPresent(a);
     a.chibi.show(here);
     if (!here) { continue; }
@@ -1782,6 +1783,7 @@ G.start = async (char, cont) => {
   G.initFrontier(s);
   G.initDorm?.(s);
   const companionAdded=G.initCompanions(s);
+  G.initOutings(s);
   delete s.assign.amiya;
   for (const sl of s.inv) if (sl && ITEMS[sl.id] && ITEMS[sl.id].type !== 'tool' && ITEMS[sl.id].type !== 'seed') s.seen[sl.id] ||= s.day;
   if (!G.count('rod')) G.addItem('rod', 1, true);
@@ -1983,6 +1985,7 @@ function tick(dt) {
     post.render(scene, camera); return;
   }
   const s = S();
+  G.outingsContext();
   const indoors=!!G.inDorm?.();
   const live = !G.paused && !UI.isOpen();
   if (live) {
@@ -2041,6 +2044,7 @@ function tick(dt) {
   G.updateTown();
   G.updateFrontier();
   G.updateCompanions();
+  G.updateOutings();
   }
   G.updateDorm();
   G.syncRoomRenderer();
@@ -2098,6 +2102,7 @@ installFrontier(G,UI,{scene,camera,act});
 installFurniture(G,UI,{scene,iconTex,sitAt});
 installDorm(G,UI,{scene,T,refreshObjects});
 installCompanions(G,UI,{scene,sitAt});
+installOutings(G,UI,{sitAt,groundY,screenSign});
 installRoomRenderer(G,{scene,hemi,sun,cursor,hints:interactionHints,placedMeshes});
 UI.init(G);
 requestAnimationFrame(frame);
