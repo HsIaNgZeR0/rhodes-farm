@@ -1,10 +1,11 @@
 // 新區域自製低面數場景；沿用羅德島的灰白艙體、深色鋼架、青色指示燈與黃黑警戒線。
 // 三區各自合批，保留視錐剔除，不新增燈光、動態陰影貼圖或動畫圖集。
 import * as THREE from '../vendor/three.module.min.js';
+import { rockGeo } from './nature-art.js';
 import { Batch } from './look.js';
 import { EXPEDITION_SCENERY } from './expedition-data.js';
 export function buildExpeditionArt(scene,map){
- const boxes=new THREE.BoxGeometry(1,1,1),cyl=new THREE.CylinderGeometry(.5,.5,1,8),rock=new THREE.DodecahedronGeometry(.5,0),cone=new THREE.CylinderGeometry(.85,.42,.9,6);
+ const boxes=new THREE.BoxGeometry(1,1,1),cyl=new THREE.CylinderGeometry(.5,.5,1,8),rock=rockGeo(4,.85).clone().scale(1.3,1.3,1.3),cone=new THREE.CylinderGeometry(.85,.42,.9,6);
  const batches=new Map(),dark=0x34424a,wall=0xdce1d9,wood=0x93704c,cyan=0x49c4c8,yellow=0xddb34d;
  const part=(zone,geo,color,x,y,z,sx=1,sy=1,sz=1,rx=0,ry=0,rz=0)=>{if(!batches.has(zone))batches.set(zone,new Batch());const q=new THREE.Quaternion().setFromEuler(new THREE.Euler(rx,ry,rz));batches.get(zone).add(geo,color,new THREE.Matrix4().compose(new THREE.Vector3(x,y,z),q,new THREE.Vector3(sx,sy,sz)));};
  const text=(name,x,y,z,w)=>{if(1)return new THREE.Object3D(); /* 環境文字招牌一律不顯示（使用者要求） */const cv=document.createElement('canvas');cv.width=512;cv.height=128;const c=cv.getContext('2d');c.fillStyle='#263c47';c.fillRect(0,0,512,128);c.fillStyle='#66ced0';c.fillRect(12,12,9,104);c.fillStyle='#f0f4eb';c.textAlign='center';c.font='bold 39px sans-serif';c.fillText(name,268,60);c.font='26px sans-serif';c.fillStyle='#a9c7cc';c.fillText('羅德島 · 野外調查',268,103);const t=new THREE.CanvasTexture(cv);t.colorSpace=THREE.SRGBColorSpace;const m=new THREE.Mesh(new THREE.PlaneGeometry(w,w/4),new THREE.MeshBasicMaterial({map:t,side:THREE.DoubleSide}));m.position.set(x,y,z);scene.add(m);};

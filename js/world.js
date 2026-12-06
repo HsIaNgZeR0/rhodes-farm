@@ -2,8 +2,9 @@
 // 畫風：卡通著色＋後製描邊（look.js），地面是一整張手繪感的貼圖，建築走羅德島本艦的工業風。
 import * as THREE from '../vendor/three.module.min.js';
 import { ROCKS, CROPS, MERCHANTS, ITEMS, FRUITS, NPCS, STATIONS } from './data.js';
-import { toon, gradientMap, Batch } from './look.js';
+import { toon, gradientMap, Batch, artColor } from './look.js';
 import { makeCropMesh } from './crop-art.js';
+import { leafyCrown, pineTier, trunkGeo, rockGeo, crystalGeo } from './nature-art.js';
 import { FRONTIER_W,FRONTIER_H,expandFrontier,isGreenBed } from './frontier-data.js';
 import { expandExploration } from './expedition-data.js';
 import { TOWN,inYard,inTown,configureTown,applyTownMap } from './town-data.js';
@@ -242,14 +243,14 @@ const GEO = {
   trunk: new THREE.CylinderGeometry(.11, .16, .8, 7).translate(0, .4, 0),
   crown: new THREE.SphereGeometry(.62, 12, 8),
   cone: new THREE.LatheGeometry([[0, -.6], [.50, -.58], [.62, -.49], [.45, -.25], [.30, .03], [.16, .32], [0, .6]].map(([x, y]) => new THREE.Vector2(x, y)), 12),
-  rock: new THREE.DodecahedronGeometry(.36, 0),
+  rock: rockGeo(2, .9),
   crystal: new THREE.OctahedronGeometry(.16, 0),
   post: new THREE.BoxGeometry(.12, .62, .12).translate(0, .31, 0),
   rail: new THREE.BoxGeometry(1, .07, .06),
-  cyl: new THREE.CylinderGeometry(.5, .5, 1, 12),
-  cyl6: new THREE.CylinderGeometry(.5, .5, 1, 6),
-  sphere: new THREE.SphereGeometry(.5, 12, 8),
-  ball: new THREE.IcosahedronGeometry(.5, 1),
+  cyl: new THREE.CylinderGeometry(.5, .5, 1, 16),
+  cyl6: new THREE.CylinderGeometry(.5, .5, 1, 8),
+  sphere: new THREE.SphereGeometry(.5, 16, 12),
+  ball: leafyCrown(.36, 3).scale(1.1, 1.1, 1.1),
   coneS: new THREE.ConeGeometry(.5, 1, 10),
 };
 const MAT = {
@@ -384,9 +385,17 @@ export function buildScene(scene, map) {
   farL.rotation.x = -Math.PI / 2; farL.position.set(-150, -.03, 65); root.add(farL);
   for (const [x, w] of [[-150, 300], [W + 150, 300]]) { const s = new THREE.Mesh(new THREE.PlaneGeometry(w, x > W ? 56 : 70), farMat); s.rotation.x = -Math.PI / 2; s.position.set(x, -.03, x > W ? 25 : 32); root.add(s); }
   // 池塘水面
+  // 水面：手繪波光條紋貼圖，主迴圈緩慢平移（world.waterTex）
+  const ripple = (() => { const S = 256, cv = document.createElement('canvas'); cv.width = cv.height = S; const c = cv.getContext('2d'), R2 = rng(5); c.fillStyle = '#cfd6da'; c.fillRect(0, 0, S, S); c.lineCap = 'round';
+    for (let i = 0; i < 70; i++) { const x = R2() * S, y = R2() * S, w = 14 + R2() * 36; c.strokeStyle = `rgba(255,255,255,${.35 + R2() * .5})`; c.lineWidth = 1.5 + R2() * 2.2; c.beginPath(); c.moveTo(x, y); c.quadraticCurveTo(x + w / 2, y - 3 - R2() * 3, x + w, y); c.stroke(); for (const dx of [-S, S]) { c.beginPath(); c.moveTo(x + dx, y); c.quadraticCurveTo(x + dx + w / 2, y - 3, x + dx + w, y); c.stroke(); } }
+    for (let i = 0; i < 40; i++) { c.fillStyle = 'rgba(150,170,180,.25)'; c.beginPath(); c.ellipse(R2() * S, R2() * S, 10 + R2() * 20, 3 + R2() * 4, 0, 0, 6.3); c.fill(); }
+    const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; return t; })();
+  const pondTex = ripple.clone(); pondTex.repeat.set(5, 4); pondTex.needsUpdate = true;
+  MAT.water.map = pondTex; MAT.water.color.setHex(0x4cc0e4); MAT.water.opacity = .82; MAT.water.needsUpdate = true;
   const water = new THREE.Mesh(new THREE.PlaneGeometry(20, 16, 20, 16), MAT.water);
   water.rotation.x = -Math.PI / 2; water.position.set(11, -.16, 31.5); root.add(water);
-  const seaMat = new THREE.MeshLambertMaterial({ color: 0x2b9ac8, transparent: true, opacity: .8 });
+  const seaTex = ripple.clone(); seaTex.repeat.set(120, 55); seaTex.needsUpdate = true;
+  const seaMat = new THREE.MeshLambertMaterial({ color: 0x38aedc, map: seaTex, transparent: true, opacity: .97 });
   const sea = new THREE.Mesh(new THREE.PlaneGeometry(700, 320), seaMat);
   sea.rotation.x = -Math.PI / 2; sea.position.set(W / 2, -.16, 50 + 160); root.add(sea);
 
@@ -401,7 +410,10 @@ export function buildScene(scene, map) {
 
   // 樹木依 12×12 區域合批，畫面外區塊可剔除；松樹不再占用闊葉樹的空白實例。
   const trees = [...map.objs.values()].filter(o => o.type === 'tree');
-  const crownMat = new THREE.MeshToonMaterial({ color: 0xffffff, gradientMap });
+  // 樹冠用凹凸葉團、松樹用鋸齒裙層、樹幹有根部外擴；頂點色做底暗頂亮的遮蔽感
+  const crownMat = new THREE.MeshToonMaterial({ color: 0xffffff, gradientMap, vertexColors: true });
+  const trunkMat = new THREE.MeshToonMaterial({ color: artColor(0x7a5236), gradientMap, vertexColors: true });
+  const NG = { crown: leafyCrown(.62, 1), top: leafyCrown(.62, 7), side: leafyCrown(.62, 13), pine: pineTier(0), trunk: trunkGeo() };
   const chunks = new Map(), treeLayers = [], cc = new THREE.Color();
   for (const o of trees) {
     const tile = key(Math.floor(o.x / 12), Math.floor(o.z / 12));
@@ -418,11 +430,11 @@ export function buildScene(scene, map) {
       mesh.userData.treeTiles = chunk.members.map(o => key(o.x, o.z));
       treeLayers.push(mesh); root.add(mesh); return mesh;
     };
-    chunk.trunk = layer('樹幹', GEO.trunk, MAT.trunk, chunk.members.length);
-    chunk.crown = layer('樹冠', GEO.crown, crownMat, leaves.length);
-    chunk.top = layer('樹冠上層', GEO.crown, crownMat, leaves.length);
-    chunk.side = layer('樹冠側層', GEO.crown, crownMat, leaves.length);
-    chunk.pine = layer('松樹冠', GEO.cone, crownMat, pines.length * 3);
+    chunk.trunk = layer('樹幹', NG.trunk, trunkMat, chunk.members.length);
+    chunk.crown = layer('樹冠', NG.crown, crownMat, leaves.length);
+    chunk.top = layer('樹冠上層', NG.top, crownMat, leaves.length);
+    chunk.side = layer('樹冠側層', NG.side, crownMat, leaves.length);
+    chunk.pine = layer('松樹冠', NG.pine, crownMat, pines.length * 3);
     chunk.members.forEach((o, i) => { o.ti = i; o.chunk = chunk; o.v = R(); });
     leaves.forEach((o, i) => o.li = i); pines.forEach((o, i) => o.li = i);
   }
@@ -455,8 +467,11 @@ export function buildScene(scene, map) {
 
   // 柵欄
   const fences = [...map.objs.values()].filter(o => o.type === 'fence');
-  const fPost = new THREE.InstancedMesh(GEO.post, MAT.fence, fences.length);
-  const fRail = new THREE.InstancedMesh(GEO.rail, MAT.fence, fences.length * 4);
+  // 木柵欄：尖頂方柱（帶頂部倒角）＋圓角橫木
+  const postGeo = (() => { const g = new THREE.CylinderGeometry(.075, .085, .6, 4, 1).rotateY(Math.PI / 4).translate(0, .3, 0), t = new THREE.ConeGeometry(.075 * Math.SQRT2, .12, 4).rotateY(Math.PI / 4).translate(0, .66, 0); const a = g.toNonIndexed(), b = t.toNonIndexed(), out = new THREE.BufferGeometry(); out.setAttribute('position', new THREE.Float32BufferAttribute([...a.attributes.position.array, ...b.attributes.position.array], 3)); out.computeVertexNormals(); return out; })();
+  const railGeo = new THREE.CapsuleGeometry(.035, .96, 2, 6).rotateZ(Math.PI / 2).scale(1, 1, .8);
+  const fPost = new THREE.InstancedMesh(postGeo, MAT.fence, fences.length);
+  const fRail = new THREE.InstancedMesh(railGeo, M(0xc8ad84), fences.length * 4);
   let ri = 0;
   const fset = new Set(fences.map(o => key(o.x, o.z)));
   fences.forEach((o, n) => {
@@ -529,8 +544,12 @@ export function buildScene(scene, map) {
   root.add(mergeByMaterial(props));
   root.add(makeLandship());
   // 棧橋
-  const pier = new THREE.Mesh(GEO.box, M(0x9a7350)); pier.scale.set(2, .18, 10); pier.position.set(61, .02, 55); pier.receiveShadow = pier.castShadow = true; root.add(pier);
-  for (let z = 50.5; z < 60; z += 2) for (const x of [60.05, 61.95]) { const p = new THREE.Mesh(GEO.box, MAT.trunk); p.scale.set(.16, 1.2, .16); p.position.set(x, -.4, z); root.add(p); }
+  // 棧橋：一片片木板（深淺交錯、留縫）、底下橫樑與圓木樁、樁頂繩圈
+  const pb = new Batch(), PB = (col, x, y, z, sx, sy, sz, geo = GEO.box) => pb.add(geo, col, new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion(), new THREE.Vector3(sx, sy, sz)));
+  { let i = 0; for (let z = 50.1; z < 59.95; z += .33, i++) PB([0x9a7350, 0xa98058, 0x8e6a49][i % 3], 61 + ((i * 7) % 3 - 1) * .02, .07, z + .15, 2.02, .08, .3); }
+  for (const x of [60.25, 61.75]) PB(0x6e5038, x, -.02, 55, .14, .1, 10);
+  for (let z = 50.3; z < 60; z += 2) for (const x of [60.02, 61.98]) { PB(0x7a5a3c, x, -.25, z, .2, 1.1, .2, GEO.cyl); PB(0xd8c8a0, x, .26, z, .23, .05, .23, GEO.cyl); }
+  pb.build(root);
   // 商人攤位
   const stalls = {};
   for (const m of MERCHANTS) { const g = mergeByMaterial(makeStall(m)); root.add(g); stalls[m.id] = g; } // 攤位是靜態造型，合併後招牌貼圖保留
@@ -565,7 +584,7 @@ export function buildScene(scene, map) {
   }
 
   return {
-    root, ground, soil, water, sea, stalls, lampLights, buildings, trees, fires, setSeason,
+    root, ground, soil, water, sea, waterTex: [pondTex, seaTex], stalls, lampLights, buildings, trees, fires, setSeason,
     hideTree: o => treeMatrix(o, false), showTree: o => treeMatrix(o, true), shakeTree: (o, s) => treeMatrix(o, true, s),
     setSoil(list) {
       const c = new THREE.Color();
@@ -640,6 +659,9 @@ function makeBuilding(b, glows) {
   add(GEO.box, darkM, cx, .15, cz, b.w, .3, b.d);
   add(GEO.box, wallM, cx, b.h / 2 + .15, cz, b.w - .2, b.h, b.d - .2);
   add(GEO.box, midM, cx, .55, cz, b.w - .16, .5, b.d - .16);
+  // 轉角立柱與腰線：替方盒加上結構感
+  for (const px of [b.x + .1, b.x + b.w - .1]) for (const pz of [b.z + .1, front]) add(GEO.box, darkM, px, b.h / 2 + .15, pz, .2, b.h + .02, .2);
+  add(GEO.box, midM, cx, b.h * .62 + .15, front + .02, b.w - .3, .07, .05, false);
   // 正面直向面板縫
   for (let px = b.x + 1; px < b.x + b.w - .5; px += 1) add(GEO.box, M(0xb8bcc4), px, b.h / 2 + .4, front + .01, .04, b.h - .6, .02, false);
   // 警示斜紋帶
@@ -662,6 +684,8 @@ function makeBuilding(b, glows) {
     if (Math.abs(wx - b.door[0]) < 1.1) continue;
     add(GEO.box, darkM, wx, 1.5, front + .02, .95, .72, .05);
     add(GEO.box, MAT.window, wx, 1.5, front + .05, .8, .58, .03, false);
+    add(GEO.box, darkM, wx, 1.5, front + .07, .04, .58, .02, false); add(GEO.box, darkM, wx, 1.52, front + .07, .8, .04, .02, false);
+    add(GEO.box, M(0xeaf6ff), wx - .22, 1.66, front + .068, .18, .05, .01, false);
     add(GEO.box, midM, wx, 1.1, front + .08, 1, .06, .12);
   }
   // 側面窗
@@ -706,8 +730,9 @@ function makeBuilding(b, glows) {
     const c = document.createElement('canvas'); c.width = 128; c.height = 16; const x = c.getContext('2d');
     for (let k = 0; k < 8; k++) { x.fillStyle = k % 2 ? '#ffffff' : hex(b.accent); x.fillRect(k * 16, 0, 16, 16); }
     const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
-    const aw = new THREE.Mesh(new THREE.PlaneGeometry(b.w - .3, 1), new THREE.MeshToonMaterial({ map: tex, side: THREE.DoubleSide, gradientMap }));
+    const aw = new THREE.Mesh(awningGeo(b.w - .3, 1), new THREE.MeshToonMaterial({ map: tex, side: THREE.DoubleSide, gradientMap }));
     aw.position.set(cx, 2.1, front + .4); aw.rotation.x = -1.0; aw.castShadow = true; g.add(aw);
+    const val = new THREE.Mesh(new THREE.PlaneGeometry(b.w - .3, .26), valanceMat(b.accent)); val.position.set(cx, 1.68, front + .82); g.add(val);
     add(GEO.box, MAT.window, b.x + 1.25, 1.25, front + .05, 1.7, 1, .03, false);
     for (let k = 0; k < 4; k++) add(GEO.box, M([0xf4c430, 0xe0474c, 0x7bd88f, 0x2ec4d6][k]), b.x + .65 + k * .4, .95, front - .05, .26, .3, .2, false);
     add(GEO.box, darkM, b.x + b.w - .5, .55, front + .5, .5, .8, .06).rotation.x = -.15;
@@ -772,6 +797,7 @@ function makeFountain(x, z) {
   const top = put(new THREE.OctahedronGeometry(.2, 0), glowMat(0x2ec4d6), 1.72); top.userData.spin = true;
   void w; return g;
 }
+const LAMP_IRON = M(0x2f3a40);
 const LAMP_BULB = new THREE.MeshToonMaterial({ color: 0xfff1c8, emissive: 0xffc860, emissiveIntensity: 0, gradientMap });
 // 把群組內的網格依材質合併（只保留位置與法線，適用沒有貼圖的靜態小物件）
 function mergeByMaterial(group) {
@@ -792,19 +818,27 @@ function mergeByMaterial(group) {
 }
 function makeLamp(x, z) {
   const g = new THREE.Group();
-  const pole = new THREE.Mesh(new THREE.CylinderGeometry(.05, .07, 2, 6), MAT.dark); pole.position.set(x, 1, z); pole.castShadow = true; g.add(pole);
-  const arm = new THREE.Mesh(GEO.box, MAT.dark); arm.scale.set(.06, .06, .4); arm.position.set(x, 2, z + .15); g.add(arm);
-  const bulbMat = LAMP_BULB;
-  const bulb = new THREE.Mesh(new THREE.BoxGeometry(.26, .22, .26), bulbMat); bulb.position.set(x, 1.92, z + .3); g.add(bulb);
-  const cap = new THREE.Mesh(new THREE.BoxGeometry(.34, .06, .34), MAT.dark); cap.position.set(x, 2.05, z + .3); g.add(cap);
+  // 鑄鐵燈柱：線腳底座、收細燈桿、裝飾環，頂端四角燈籠＋屋頂與尖飾
+  const L = (pts, seg) => new THREE.LatheGeometry(pts.map(([r, y]) => new THREE.Vector2(r, y)), seg);
+  const iron = LAMP_IRON, bulbMat = LAMP_BULB;
+  const add = (geo, mat, y, sh = true) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = sh; g.add(m); return m; };
+  add(L([[.2, 0], [.2, .06], [.15, .1], [.15, .22], [.09, .28], [.07, .34], [0, .34]], 10), iron, 0);
+  add(new THREE.CylinderGeometry(.04, .055, 1.6, 8), iron, 1.12);
+  add(L([[.075, 0], [.1, .04], [.075, .08], [0, .08]], 10), iron, .9, false);
+  add(L([[.04, 0], [.12, .05], [.13, .08], [0, .08]], 10), iron, 1.9, false);
+  add(new THREE.CylinderGeometry(.13, .09, .3, 4, 1).rotateY(Math.PI / 4), bulbMat, 2.13, false);
+  add(new THREE.ConeGeometry(.21, .16, 4).rotateY(Math.PI / 4), iron, 2.36);
+  add(new THREE.SphereGeometry(.035, 6, 4), iron, 2.47, false);
   g.userData.bulb = bulbMat;
   return g;
 }
 function makeBench(x, z) {
   const g = new THREE.Group();
-  const seat = new THREE.Mesh(GEO.box, M(0xa77b52)); seat.scale.set(.95, .08, .4); seat.position.set(x, .38, z); seat.castShadow = true; g.add(seat);
-  const back = new THREE.Mesh(GEO.box, M(0xa77b52)); back.scale.set(.95, .22, .05); back.position.set(x, .62, z - .18); back.castShadow = true; g.add(back);
-  for (const dx of [-.38, .38]) { const l = new THREE.Mesh(GEO.box, MAT.dark); l.scale.set(.08, .36, .36); l.position.set(x + dx, .18, z); g.add(l); }
+  // 公園長椅：分條木板座面與椅背、鑄鐵側架與扶手
+  const wood = [M(0xb5875a), M(0xa77b52)], box = (mat, px, py, pz, sx, sy, sz, rx = 0) => { const m = new THREE.Mesh(GEO.box, mat); m.scale.set(sx, sy, sz); m.position.set(x + px, py, z + pz); m.rotation.x = rx; m.castShadow = true; g.add(m); };
+  for (let i = 0; i < 3; i++) box(wood[i % 2], 0, .4, .13 - i * .13, 1, .045, .11);
+  for (let i = 0; i < 2; i++) box(wood[(i + 1) % 2], 0, .58 + i * .14, -.22 - i * .02, 1, .1, .04, -.18);
+  for (const dx of [-.42, .42]) { box(LAMP_IRON, dx, .2, .1, .05, .4, .05); box(LAMP_IRON, dx, .2, -.12, .05, .4, .05); box(LAMP_IRON, dx, .56, -.2, .05, .5, .05, -.18); box(LAMP_IRON, dx, .55, -.02, .05, .04, .32); box(LAMP_IRON, dx, .38, 0, .05, .04, .36); }
   return g;
 }
 
@@ -930,6 +964,17 @@ function mergeStallParts(parent){
 }
 
 // 商人攤位：3×2 格，櫃台在正面，條紋遮陽棚＋招牌
+// 遮陽棚：中段微微下垂的布面；垂邊：條紋＋波浪下緣（透明裁切）
+function awningGeo(w, d) { const g = new THREE.PlaneGeometry(w, d, 12, 8), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const u = p.getX(i) / w + .5, v = p.getY(i) / d + .5; p.setZ(i, -Math.sin(Math.PI * v) * .1 - Math.abs(Math.sin(Math.PI * u * 4)) * .03); } g.computeVertexNormals(); return g; }
+const valanceCache = new Map();
+function valanceMat(col) {
+  if (valanceCache.has(col)) return valanceCache.get(col);
+  const c = document.createElement('canvas'); c.width = 256; c.height = 32; const x = c.getContext('2d');
+  for (let k = 0; k < 8; k++) { x.fillStyle = k % 2 ? '#ffffff' : hex(col); x.beginPath(); x.moveTo(k * 32, 0); x.lineTo(k * 32 + 32, 0); x.lineTo(k * 32 + 32, 18); x.quadraticCurveTo(k * 32 + 16, 40, k * 32, 18); x.fill(); }
+  x.fillStyle = 'rgba(0,0,0,.18)'; x.fillRect(0, 0, 256, 3);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+  const m = new THREE.MeshToonMaterial({ map: t, alphaTest: .5, side: THREE.DoubleSide, gradientMap }); valanceCache.set(col, m); return m;
+}
 function makeStall(def) {
   const m = def.m, g = new THREE.Group(), inner = new THREE.Group(); g.add(inner);
   const col = m.color, add = (geo, mat, x, y, z, sx, sy, sz) => { const o = new THREE.Mesh(geo, mat); o.position.set(x, y, z); o.scale.set(sx, sy, sz); o.castShadow = o.receiveShadow = true; inner.add(o); return o; };
@@ -948,8 +993,9 @@ function makeStall(def) {
   const c = document.createElement('canvas'); c.width = 128; c.height = 16; const x2 = c.getContext('2d');
   for (let k = 0; k < 8; k++) { x2.fillStyle = k % 2 ? '#ffffff' : hex(col); x2.fillRect(k * 16, 0, 16, 16); }
   const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
-  const aw = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 1.9), new THREE.MeshToonMaterial({ map: tex, side: THREE.DoubleSide, gradientMap }));
+  const aw = new THREE.Mesh(awningGeo(3.2, 1.9), new THREE.MeshToonMaterial({ map: tex, side: THREE.DoubleSide, gradientMap }));
   aw.position.set(0, 2.25, .05); aw.rotation.x = -1.25; aw.castShadow = true; inner.add(aw);
+  const val = new THREE.Mesh(new THREE.PlaneGeometry(3.2, .3), valanceMat(col)); val.position.set(0, 1.83, .97); inner.add(val);
   const sign = new THREE.Mesh(new THREE.PlaneGeometry(2.6, .55), new THREE.MeshBasicMaterial({ map: labelTex(m.title.length > 7 ? m.title.slice(0, 7) : m.title, '#24282f', '#fff', hex(col)) }));
   sign.position.set(0, 2.65, .95); sign.rotation.x = -.2; inner.add(sign);
   // 背面也掛一塊招牌（從另一側看也認得出是誰的攤位）
@@ -985,18 +1031,23 @@ export function makeCrop(id, stage) {
   if (!c) return g;
   g.add(makeCropMesh(id, stage, c)); return g;
 }
+const rockMats = new Map();
+const rockMat = c => { if (!rockMats.has(c)) rockMats.set(c, new THREE.MeshToonMaterial({ color: artColor(c), gradientMap, vertexColors: true })); return rockMats.get(c); };
 export function makeRock(o) {
   const r = ROCKS[o.kind], g = new THREE.Group();
   const s = r.small ? .55 : o.kind === 'big' ? 1.25 : 1;
-  const body = new THREE.Mesh(GEO.rock, M(r.body));
-  body.scale.set(1.15 * s, .85 * s, 1 * s); body.position.y = .24 * s; body.rotation.y = o.rot || 0; body.castShadow = body.receiveShadow = true; g.add(body);
-  if (o.kind === 'big') { const b2 = new THREE.Mesh(GEO.rock, M(0x9a948a)); b2.scale.set(.7, .55, .6); b2.position.set(.22, .5, .1); b2.rotation.y = 1; g.add(b2); }
+  // 雜訊塑形的圓潤岩塊（形狀依座標變化）＋六角晶簇；頂點色帶出底部陰影與石面斑駁
+  const seed = (o.x * 7 + o.z * 13) % 6, rm = rockMat(r.body);
+  const body = new THREE.Mesh(rockGeo(seed, .78), rm);
+  body.scale.set(1.15 * s, 1 * s, 1 * s); body.position.y = .2 * s; body.rotation.y = o.rot || 0; body.castShadow = body.receiveShadow = true; g.add(body);
+  const pb = new THREE.Mesh(rockGeo((seed + 3) % 6, .7), rm); pb.scale.setScalar(.38 * s); pb.position.set(-.3 * s, .06, .22 * s); pb.rotation.y = seed; pb.castShadow = true; g.add(pb);
+  if (o.kind === 'big') { const b2 = new THREE.Mesh(rockGeo((seed + 1) % 6, .8), rockMat(0x9a948a)); b2.scale.set(.75, .7, .65); b2.position.set(.22, .5, .1); b2.rotation.y = 1; b2.castShadow = true; g.add(b2); }
   else {
-    const cm = new THREE.MeshToonMaterial({ color: r.crystal, emissive: r.crystal, emissiveIntensity: .35, gradientMap });
-    const n = r.small ? 1 : 3;
+    const cm = new THREE.MeshToonMaterial({ color: r.crystal, emissive: r.crystal, emissiveIntensity: .45, gradientMap, vertexColors: true });
+    const n = r.small ? 2 : 4;
     for (let k = 0; k < n; k++) {
-      const c = new THREE.Mesh(GEO.crystal, cm); const a = (o.rot || 0) + k * 2.1;
-      c.scale.set(.8 * s, (1.6 + k * .4) * s, .8 * s); c.position.set(Math.cos(a) * .18 * s, .45 * s, Math.sin(a) * .18 * s); c.rotation.set(Math.cos(a) * .4, a, Math.sin(a) * .4); c.castShadow = true; g.add(c);
+      const c = new THREE.Mesh(crystalGeo, cm); const a = (o.rot || 0) + k * 1.7, big = (r.small ? .55 : 1) * (k === 0 ? 1.25 : .7 + (k % 2) * .25);
+      c.scale.set(.75 * s * big, (1.3 + (k === 0 ? .5 : 0)) * s * big, .75 * s * big); const rr = (k ? .24 : .04) * s; c.position.set(Math.cos(a) * rr, .26 * s, Math.sin(a) * rr); c.rotation.set(Math.sin(a) * (k ? .7 : .15), 0, -Math.cos(a) * (k ? .7 : .15)); c.castShadow = true; g.add(c);
     }
   }
   g.position.set(o.x + .5, 0, o.z + .5);

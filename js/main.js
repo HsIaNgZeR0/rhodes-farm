@@ -2070,7 +2070,8 @@ function tick(dt) {
   }
   G.updateDorm();
   G.syncRoomRenderer();
-  world.water.material.opacity = .74 + Math.sin(tt) * .04;
+  world.water.material.opacity = .8 + Math.sin(tt) * .03;
+  if (world.waterTex) { const [a, b] = world.waterTex; a.offset.set(tt * .012, Math.sin(tt * .3) * .02); b.offset.set(tt * .02, Math.sin(tt * .25) * .03); }
   // 家具：夜間發光、能源核心旋轉
   for (const m of placedMeshes.values()) {
     if (m.userData.glow) m.userData.glow.emissiveIntensity = .3 + lampLevel * 1.4 + Math.sin(tt * 3) * .1;
