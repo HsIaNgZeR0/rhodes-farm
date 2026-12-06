@@ -3,6 +3,7 @@
 import * as THREE from '../vendor/three.module.min.js';
 import { ROCKS, CROPS, MERCHANTS, ITEMS, FRUITS, NPCS, STATIONS } from './data.js';
 import { toon, gradientMap, Batch } from './look.js';
+import { makeCropMesh } from './crop-art.js';
 import { FRONTIER_W,FRONTIER_H,expandFrontier,isGreenBed } from './frontier-data.js';
 import { expandExploration } from './expedition-data.js';
 import { TOWN,inYard,inTown,configureTown,applyTownMap } from './town-data.js';
@@ -390,7 +391,11 @@ export function buildScene(scene, map) {
   sea.rotation.x = -Math.PI / 2; sea.position.set(W / 2, -.16, 50 + 160); root.add(sea);
 
   // 耕地
-  const soil = new THREE.InstancedMesh(new THREE.BoxGeometry(.96, .07, .96), new THREE.MeshToonMaterial({ color: 0xffffff, gradientMap }), 600);
+  // 耕地：微隆起的畦面＋三道犁溝、土粒貼圖（星露谷的翻土質感）
+  const soilGeo = new THREE.PlaneGeometry(1, 1, 16, 18).rotateX(-Math.PI / 2);
+  { const p = soilGeo.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i), z = p.getZ(i), e = Math.min(1, (.49 - Math.abs(x)) / .07, (.49 - Math.abs(z)) / .07), ed = e * e * (3 - 2 * e); p.setY(i, .012 + ed * (.05 + .022 * Math.cos(z / .98 * Math.PI * 6))); } soilGeo.computeVertexNormals(); }
+  const soilTex = (() => { const cv = document.createElement('canvas'); cv.width = cv.height = 64; const g = cv.getContext('2d'), R2 = rng(31); g.fillStyle = '#e6e0da'; g.fillRect(0, 0, 64, 64); for (const v of [0, 21.3, 42.7, 64]) { const gr = g.createLinearGradient(0, v - 6, 0, v + 6); gr.addColorStop(0, 'rgba(60,40,28,0)'); gr.addColorStop(.5, 'rgba(60,40,28,.38)'); gr.addColorStop(1, 'rgba(60,40,28,0)'); g.fillStyle = gr; g.fillRect(0, v - 6, 64, 12); } for (let i = 0; i < 260; i++) { const v = R2(); g.fillStyle = v < .5 ? `rgba(70,50,35,${.18 + R2() * .2})` : `rgba(255,245,230,${.25 + R2() * .25})`; g.beginPath(); g.ellipse(R2() * 64, R2() * 64, .6 + R2() * 1.8, .5 + R2() * 1.2, R2() * 3, 0, 6.3); g.fill(); } const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; return t; })();
+  const soil = new THREE.InstancedMesh(soilGeo, new THREE.MeshToonMaterial({ color: 0xffffff, map: soilTex, gradientMap }), 600);
   soil.count = 0; soil.receiveShadow = true; soil.frustumCulled = false; root.add(soil);
   soil.setColorAt(0, new THREE.Color(0x8b5a3a)); // 先建立 instanceColor，讓著色器編譯時就帶顏色
 
@@ -566,8 +571,8 @@ export function buildScene(scene, map) {
       const c = new THREE.Color();
       soil.count = Math.min(600, list.length);
       list.slice(0, 600).forEach((s, n) => {
-        soil.setMatrixAt(n, new THREE.Matrix4().makeTranslation(s.x + .5, .02, s.z + .5));
-        soil.setColorAt(n, c.set(s.wet ? 0x5a3a24 : 0x9a6a42));
+        soil.setMatrixAt(n, new THREE.Matrix4().makeTranslation(s.x + .5, 0, s.z + .5));
+        soil.setColorAt(n, c.set(s.wet ? 0x6a4630 : 0xa87a52));
       });
       soil.instanceMatrix.needsUpdate = true; if (soil.instanceColor) soil.instanceColor.needsUpdate = true;
     },
@@ -750,13 +755,22 @@ function makeMuseum(x, z) {
   return g;
 }
 function makeFountain(x, z) {
-  const g = new THREE.Group();
-  const rim = new THREE.Mesh(new THREE.CylinderGeometry(1.45, 1.5, .4, 20), MAT.stone); rim.position.set(x, .2, z); rim.castShadow = rim.receiveShadow = true; g.add(rim);
-  const w = new THREE.Mesh(new THREE.CylinderGeometry(1.3, 1.3, .05, 20), MAT.water); w.position.set(x, .38, z); g.add(w);
-  const bowl = new THREE.Mesh(new THREE.CylinderGeometry(.6, .4, .2, 16), MAT.stone); bowl.position.set(x, .95, z); g.add(bowl);
-  const pillar = new THREE.Mesh(new THREE.CylinderGeometry(.18, .25, 1.1, 8), MAT.stone); pillar.position.set(x, .7, z); pillar.castShadow = true; g.add(pillar);
-  const top = new THREE.Mesh(new THREE.OctahedronGeometry(.3, 0), glowMat(0x2ec4d6)); top.position.set(x, 1.45, z); g.add(top);
-  return g;
+  // 兩層石造噴泉：線腳收邊的外池、雕花柱、上層水盤與溢流水幕
+  const g = new THREE.Group(), L = (pts, seg = 40) => new THREE.LatheGeometry(pts.map(([r, y]) => new THREE.Vector2(r, y)), seg);
+  const trim = toon(0xc9c2b4), stone = toon(0xe2dccf), teal = toon(0x2a8f9c);
+  const put = (geo, mat, y = 0, shadow = true) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = shadow; m.receiveShadow = true; g.add(m); return m; };
+  put(L([[1.62, 0], [1.66, .06], [1.6, .1], [1.55, .14], [1.55, .36], [1.6, .4], [1.62, .46], [1.5, .5], [1.36, .5], [1.34, .44], [1.3, .1], [0, .1]]), stone);
+  put(L([[1.7, 0], [1.72, .03], [1.66, .05], [0, .05]]), trim, 0);
+  const w = put(new THREE.CircleGeometry(1.33, 40).rotateX(-Math.PI / 2), MAT.water, .38, false);
+  put(L([[.34, 0], [.3, .12], [.22, .2], [.2, .5], [.24, .56], [.2, .62], [.16, .9], [.22, .96], [.12, 1.02], [0, 1.02]], 16), trim, .1);
+  put(L([[0, 0], [.18, .02], [.5, .12], [.72, .26], [.76, .3], [.7, .32], [.5, .24], [0, .2]], 32), stone, 1.0);
+  put(new THREE.CircleGeometry(.66, 32).rotateX(-Math.PI / 2), MAT.water, 1.27, false);
+  // 溢流水幕：上層水盤邊緣往下落的半透明水
+  const sheet = new THREE.MeshBasicMaterial({ color: 0xbfeaf2, transparent: true, opacity: .45, side: THREE.DoubleSide, depthWrite: false });
+  put(new THREE.CylinderGeometry(.74, .95, .86, 32, 1, true), sheet, .86, false);
+  put(L([[.08, 0], [.11, .14], [.06, .26], [0, .3]], 12), teal, 1.24);
+  const top = put(new THREE.OctahedronGeometry(.2, 0), glowMat(0x2ec4d6), 1.72); top.userData.spin = true;
+  void w; return g;
 }
 const LAMP_BULB = new THREE.MeshToonMaterial({ color: 0xfff1c8, emissive: 0xffc860, emissiveIntensity: 0, gradientMap });
 // 把群組內的網格依材質合併（只保留位置與法線，適用沒有貼圖的靜態小物件）
@@ -966,58 +980,11 @@ function makeLandship() {
 }
 
 // 作物模型：stage 0 種下、1 發芽、2 生長、3 成熟
-const cropGeo = { sphere: new THREE.SphereGeometry(.12, 8, 6), leaf: new THREE.ConeGeometry(.07, .3, 4), stem: new THREE.CylinderGeometry(.02, .03, .5, 5).translate(0, .25, 0), cap: new THREE.SphereGeometry(.2, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2) };
-const cmat = c => M(c);
 export function makeCrop(id, stage) {
   const c = CROPS[id], g = new THREE.Group();
   if (!c) return g;
-  if (stage === 0) {
-    for (const [dx, dz] of [[-.12, -.08], [.1, .06], [0, .14]]) { const s = new THREE.Mesh(cropGeo.sphere, cmat(0x6b4a2e)); s.scale.setScalar(.35); s.position.set(dx, .08, dz); g.add(s); }
-    return g;
-  }
-  const big = stage === 1 ? .5 : stage === 2 ? .85 : 1;
-  if (c.shape === 'mush') {
-    const n = stage === 1 ? 1 : 3;
-    // 木屑菌長在一小截木頭上
-    if (stage >= 2) { const log = new THREE.Mesh(new THREE.CylinderGeometry(.09, .09, .5, 7), cmat(0x7a5236)); log.rotation.z = Math.PI / 2; log.position.y = .1; g.add(log); }
-    for (let k = 0; k < n; k++) {
-      const a = k * 2.1, r = n > 1 ? .14 : 0;
-      const stem = new THREE.Mesh(new THREE.CylinderGeometry(.04, .05, .22 * big, 6).translate(0, .11 * big, 0), cmat(0xe8dcc4)); stem.position.set(Math.cos(a) * r, .12, Math.sin(a) * r); g.add(stem);
-      const cap = new THREE.Mesh(cropGeo.cap, cmat(stage === 3 ? c.fruit : 0xc9a27a)); cap.scale.setScalar(big * (k ? .7 : 1)); cap.position.set(Math.cos(a) * r, .12 + .22 * big, Math.sin(a) * r); g.add(cap);
-    }
-    return g;
-  }
-  if (c.shape === 'grain') {
-    const n = stage === 1 ? 4 : 9;
-    for (let k = 0; k < n; k++) {
-      const a = k * 2.4, r = .05 + (k % 3) * .06, hgt = (.35 + (k % 2) * .1) * big;
-      const st = new THREE.Mesh(new THREE.CylinderGeometry(.012, .018, hgt, 4).translate(0, hgt / 2, 0), cmat(stage === 3 ? 0xc8a850 : c.leaf)); st.position.set(Math.cos(a) * r, .04, Math.sin(a) * r); st.rotation.z = Math.cos(a) * .15; g.add(st);
-      if (stage >= 2) { const ear = new THREE.Mesh(cropGeo.leaf, cmat(stage === 3 ? c.fruit : 0xb8c86a)); ear.scale.set(.7, .6, .7); ear.position.set(Math.cos(a) * r, .04 + hgt + .05, Math.sin(a) * r); ear.rotation.z = .5; g.add(ear); }
-    }
-    g.traverse(m => { if (m.isMesh) m.castShadow = true; });
-    return g;
-  }
-  const leaves = c.shape === 'bush' ? 7 : 5;
-  for (let k = 0; k < leaves; k++) {
-    const l = new THREE.Mesh(cropGeo.leaf, cmat(c.leaf));
-    const a = k / leaves * Math.PI * 2;
-    l.scale.set(big, big * (c.shape === 'bush' ? 1.4 : 1.1), big);
-    l.position.set(Math.cos(a) * .1 * big, .17 * big + .04, Math.sin(a) * .1 * big);
-    l.rotation.set(Math.sin(a) * .5, 0, -Math.cos(a) * .5);
-    g.add(l);
-  }
-  if (c.shape === 'bush' && stage >= 2) { const b = new THREE.Mesh(new THREE.IcosahedronGeometry(.26 * big, 1), cmat(c.leaf)); b.position.y = .32 * big; g.add(b); }
-  if (stage === 3) {
-    if (c.shape === 'root') { const r = new THREE.Mesh(cropGeo.sphere, cmat(c.fruit)); r.scale.set(1.3, 1, 1.3); r.position.y = .08; g.add(r); }
-    else {
-      // 野紅角：彎彎的紅色角狀果實
-      for (let k = 0; k < 5; k++) { const f = new THREE.Mesh(new THREE.ConeGeometry(.045, .2, 6), cmat(c.fruit)); const a = k / 5 * Math.PI * 2 + .4; f.position.set(Math.cos(a) * .17, .3 + (k % 2) * .12, Math.sin(a) * .17); f.rotation.set(Math.PI + Math.sin(a) * .4, 0, Math.cos(a) * .4); g.add(f); }
-    }
-  }
-  g.traverse(m => { if (m.isMesh) m.castShadow = true; });
-  return g;
+  g.add(makeCropMesh(id, stage, c)); return g;
 }
-
 export function makeRock(o) {
   const r = ROCKS[o.kind], g = new THREE.Group();
   const s = r.small ? .55 : o.kind === 'big' ? 1.25 : 1;

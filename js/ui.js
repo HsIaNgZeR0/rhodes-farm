@@ -726,9 +726,9 @@ function onModalClick(e) {
     case 'unlock': G.unlock(b.dataset.id); break;
     case 'donate': G.donate(b.dataset.id); break;
     case 'donateall': for (const id of G.museumAll()) G.donate(id); break;
-    case 'penrecover': if(G.dismantle(openArg)){UI.close();return;}break;
+    case 'penrecover': if(s.pens?.[openArg]?.length&&!confirm('欄裡的動物會一起收回背包，好感會歸零。確定回收獸欄？'))break; if(G.dismantle(openArg)){UI.close();return;}break;
     case 'penpet': G.penPet(openArg, i); break;
-    case 'penrel': G.penRelease(openArg, i); break;
+    case 'penrel': if(confirm('放出後這隻動物的好感會歸零，確定？')) G.penRelease(openArg, i); break;
     case 'penfeed': G.penFeed(openArg); break;
     case 'penup': G.penUpgrade(openArg); break;
     case 'pencol': G.collectMach(openArg); break;

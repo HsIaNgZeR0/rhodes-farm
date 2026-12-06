@@ -519,7 +519,7 @@ canvas.addEventListener('wheel', e => {
   if (e.shiftKey) { const w = G.wheelItems(), i = w.indexOf(S().hold || null); G.holdItem(w[(i + (e.deltaY > 0 ? 1 : w.length - 1)) % w.length]); return; }
   cam.tDist = Math.max(CAM_LIMIT.dMin, Math.min(CAM_LIMIT.dMax, cam.tDist * (e.deltaY > 0 ? 1.1 : .9)));
 }, { passive: true });
-G.cam = cam; G.world = world; G.mapInfo = { map, W, H, T, BUILDINGS };
+G.refreshSoil = () => refreshSoil(); G.cam = cam; G.world = world; G.mapInfo = { map, W, H, T, BUILDINGS };
 G.FESTIVALS = FESTIVALS;
 G.joyReset = joyReset;
 G.joy = joy; G.useTool = () => useTool(); G.interact = () => interact();
@@ -604,7 +604,11 @@ function useTool() {
       }
     } else if (o?.type === 'tree') UI.toast(null, '這是外圍的防風林，不能砍。');
   } else if (slot.id === 'pick') {
-    if(G.placedKeyAt(k)){act('pick');G.dismantle(k);return;}
+    if(G.placedKeyAt(k)){
+      // 防誤拆：加工中或欄裡有動物時，3 秒內再揮一次才回收
+      const pk=G.placedKeyAt(k),busy=s.mach[pk]?.proc||s.pens?.[pk]?.length;
+      if(busy&&!(G._armDis?.k===pk&&performance.now()-G._armDis.t<3000)){G._armDis={k:pk,t:performance.now()};UI.toast(null,s.pens?.[pk]?.length?'欄裡還有動物，3 秒內再揮一次才會回收。':'正在加工中，3 秒內再揮一次才會回收（進度會消失）。');return;}
+      G._armDis=null;act('pick');G.dismantle(k);return;}
     const o = objAt(x, z);
     if (!G.canAct()) return;
     act();
@@ -632,7 +636,7 @@ function useTool() {
     } else if (G.placedKeyAt(k)) {
       G.dismantle(k);
     }
-    else if (s.soil[k] && !s.soil[k].crop) { G.spendSanity(1); delete s.soil[k]; refreshSoil(); burst(x + .5, .1, z + .5, 0x6aa84f, 8); }
+    else if (s.soil[k] && !s.soil[k].crop) { delete s.soil[k]; refreshSoil(); burst(x + .5, .1, z + .5, 0x6aa84f, 8); UI.toast(null, '已把這格耕地填平。'); }
   } else if (it.type === 'seed') {
     const so = s.soil[k];
     if (!so) { UI.toast(null, '要先用鋤頭翻土才能播種。'); return; }
@@ -976,7 +980,7 @@ function interactables() {
   return list;
 }
 function nearest(list = interactables()) {
-  let best = null, bd = 1.7;
+  let best = null, bd = 2.2;
   for (const it of list) { const d = Math.hypot(it.x - player.x, it.z - player.z); if (d < bd) { bd = d; best = it; } }
   return best;
 }
@@ -1651,7 +1655,7 @@ G.endDay = (passout = false) => {
   if (tb && sum.total) { sum.bonus = Math.round(sum.total * tb / 100); sum.total += sum.bonus; sum.lines.push(`貿易站派駐加成 +${tb}%（+${sum.bonus} 龍門幣）`); }
   s.bin = []; s.money += sum.total; s.stats.earned += sum.total;
   if (fishing) endFishing(); standUp(); clearBugs();
-  if (passout) { const lost = Math.min(1000, Math.floor(s.money * .1)); s.money -= lost; sum.lines.push(`你在外面昏倒了，被巡邏的幹員送回宿舍。醫療費 ${lost} 龍門幣。`); }
+  if (passout) { const lost = Math.min(300, Math.floor(s.money * .05)); s.money -= lost; sum.lines.push(`你在外面昏倒了，被巡邏的幹員送回宿舍。醫療費 ${lost} 龍門幣。`); }
   // 作物生長
   for (const [k, so] of Object.entries(s.soil)) {
     if (so.crop && so.wet && (G.isGreenBed(...k.split(',').map(Number)) || G.cropInSeason(so.crop.id) || s.day % 2 === 0)) so.crop.age++;
@@ -1751,7 +1755,7 @@ G.endDay = (passout = false) => {
     }
   }
   makeRequests();
-  s.sanity = passout ? Math.round(G.maxSan() * .6) : s.time > 1440 ? Math.round(G.maxSan() * .85) : G.maxSan();
+  s.sanity = passout ? Math.round(G.maxSan() * .8) : s.time > 1440 ? Math.round(G.maxSan() * .9) : G.maxSan();
   s.time = DAY_START; [s.px,s.pz]=TOWN.home; s.water = s.water;
   player.x = s.px; player.z = s.pz; player.fx = 0; player.fz = 1;
   refreshObjects();
