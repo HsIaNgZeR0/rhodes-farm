@@ -14,7 +14,8 @@ export class ChibiAtlas {
   // opts.path(ch) → { base, file }；opts.size 圖集邊長（格數＝size/256）
   constructor(opts = {}) {
     this.path = opts.path || (ch => ({ base: `assets/spine/${ch}/`, file: `build_${ch}` }));
-    this.fitBounds = !!opts.fitBounds;
+    this.fitBounds = !!opts.fitBounds || !!opts.iconFit;
+    this.iconFit = !!opts.iconFit;
     this.fps = opts.fps || 24;
     const cell = this.CELL = opts.cell || CELL;
     const SIZE = this.SIZE = opts.size || 1280; this.COLS = SIZE / cell; this.free = [];
@@ -100,10 +101,11 @@ export class ChibiAtlas {
     const has = n => !!info.data.findAnimation(n);
     const pick = n => has(n) ? n : (ALIAS[n] || []).find(has) || ALIAS.Relax.find(has) || info.data.animations[0].name;
     // 以 256px 格中的 190px 高為基準，場景小圖集按比例縮放。
-    const scale = Math.min(190 / Math.max(80, info.h), 230 / Math.max(60, info.w)) * CELL / 256;
+    // 收藏預覽以最長邊佔格子八成；場景小人維持腳底與世界比例。
+    const scale = this.iconFit ? .8 * CELL / Math.max(1,info.h,info.w) : Math.min(190 / Math.max(80, info.h), 230 / Math.max(60, info.w)) * CELL / 256;
     sk.scaleX = sk.scaleY = scale;
     const col = idx % COLS, row = Math.floor(idx / COLS);
-    const slot = { sk, st, col, row, scale, ox: this.fitBounds ? info.ox + info.w / 2 : 0, oy: this.fitBounds ? info.oy : 0, face: 1, anim: '', has, visible: true };
+    const slot = { sk, st, col, row, scale, ox: this.fitBounds ? info.ox + info.w / 2 : 0, oy: this.fitBounds ? info.oy + (this.iconFit ? info.h / 2 : 0) : 0, face: 1, anim: '', has, visible: true };
     this.slots.push(slot);
 
     // 看板平面：底邊對齊腳底
@@ -175,7 +177,7 @@ export class ChibiAtlas {
       s.st.apply(s.sk);
       poseAction(s);
       s.sk.scaleX = s.scale * s.face; s.sk.scaleY = s.scale;
-      s.sk.x = x0 + CELL / 2 - s.ox * s.scale * s.face; s.sk.y = y0 + FOOT - s.oy * s.scale;
+      s.sk.x = x0 + CELL / 2 - s.ox * s.scale * s.face; s.sk.y = y0 + (this.iconFit ? CELL / 2 : FOOT) - s.oy * s.scale;
       s.sk.updateWorldTransform();
       r.begin(); r.drawSkeleton(s.sk, true); drawAction(r,s,CELL); r.end();
     }

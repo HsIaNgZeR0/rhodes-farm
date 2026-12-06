@@ -1,3 +1,4 @@
+import { itemIconArt } from './icon-layout.js';
 import { outingPanel,mealPanel,mealConfirmPanel } from './outing-panels.js';
 // 介面：HUD、快捷列、各種面板（背包、商店、製造、出貨、委託、對話、日結）、觸控操作。
 import { lifePanel, lifeAction, guideHtml } from './life-panels.js';
@@ -91,7 +92,7 @@ function icon(id, cls = '') {
   const guide=G.itemGuide?.(id),hint=esc(guide?`${it.name}｜${guide.rarityName}｜${guide.sources.join('；')}｜${guide.use}`:it.name);
   if (hasCreature(id)) return `<span class="ic creature-ic ${cls}" title="${hint}"><canvas width="96" height="96" data-creature="${id}" role="img" aria-label="${esc(it.name)}"></canvas></span>`;
   if (it.type === 'tool') return `<span class="ic ${cls}" title="${hint}">${SVG[id]}</span>`;
-  return `<span class="ic ${cls}" title="${hint}"><img src="${G.ICON(it.icon)}" alt="">${it.type === 'seed' ? '<b class="seed">種</b>' : ''}${it.q ? `<b class="star q${it.q}">★</b>` : ''}</span>`;
+  return `<span class="ic ${cls}" title="${hint}">${itemIconArt(it.icon,G.ICON(it.icon))}${it.type === 'seed' ? '<b class="seed">種</b>' : ''}${it.q ? `<b class="star q${it.q}">★</b>` : ''}</span>`;
 }
 const gold = n => `<span class="lmd"><img src="assets/item/GOLD.png" alt="">${n.toLocaleString()}</span>`;
 const S = () => G.state;
@@ -136,7 +137,7 @@ export const UI = {
   toast(ic, text) {
     const el = document.createElement('div'); el.className = 'toast';
     const creature = ic && creatureIdForIcon(ic);
-    el.innerHTML = (creature ? icon(creature) : ic ? `<img src="${G.ICON(ic)}" alt="">` : '') + `<span>${esc(text)}</span>`;
+    el.innerHTML = (creature ? icon(creature) : ic ? `<span class="ic toast-icon">${itemIconArt(ic,G.ICON(ic))}</span>` : '') + `<span>${esc(text)}</span>`;
     $('#toasts').prepend(el);
     setTimeout(() => el.classList.add('out'), 2200); setTimeout(() => el.remove(), 2600);
     while ($('#toasts').children.length > 5) $('#toasts').lastChild.remove();

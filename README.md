@@ -160,3 +160,6 @@ tests/dorm-performance.html 驗收樓層解鎖／扣材、實際家具擺設、�
 ### 幹員場景相處
 和幹員交談可邀請戶外同行，透過右下同行按鈕一起坐下、參觀宿舍旁家園或道別。同行最多兩個遊戲小時，進宿舍、地圖傳送或過夜會結束。商人及部分角色暫不開放同行，派駐中須先解除工作。每位幹員每天可共餐一次：準備兩份同樣餐點，先預覽並確認，再取得餐點增益；不占送禮次數。相處成果收在幹員面板的相處記錄。
 存檔新增 outings 欄位，由 initOutings 為舊存檔補齊；同行使用有搜尋上限的尋路，未移動時不重算路線。測試頁：tests/outings.html。
+
+### 道具圖標顯示比例
+PNG 圖標使用可見內容邊界置中，最長邊約占圖標框八成；官方家具截圖的灰白底另做顯示裁切，原始素材不修改。自繪 SVG 首次顯示時量測並快取，生物收藏預覽使用獨立置中比例，不改場景模型大小。新增或更換 PNG 後執行 py scripts/build-icon-metrics.py 更新 js/icon-metrics.js。驗收入口為 tests/icon-size.html；全系統回歸為 tests/system-suite.html，生物模型另以 tests/interaction-gameplay.html 檢查。

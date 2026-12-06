@@ -69,7 +69,7 @@ export function updateCreaturePreviews(dt) {
   }
   const canvases = [...visiblePreviews].filter(c => c.isConnected);
   if (!canvases.length) return;
-  if (!previewAtlas) previewAtlas = new ChibiAtlas({ path, size: 2048, fitBounds: true });
+  if (!previewAtlas) previewAtlas = new ChibiAtlas({ path, size: 2048, fitBounds: true, iconFit: true });
   for (const canvas of canvases) {
     const id = canvas.dataset.creature, model = ENEMY_MODEL[id]; if (!model || previews.has(model[0])) continue;
     const record = { api: null, error: null }; previews.set(model[0], record);
