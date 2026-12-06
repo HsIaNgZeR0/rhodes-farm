@@ -21,6 +21,7 @@ export function installMoments(G, UI) {
   // 依目前狀態挑出該幹員可觸發的插曲（不改狀態，測試與面板共用）
   G.momentFor = (id, lastTalk = S().npc[id]?.talk) => {
     const s = S(), m = st(), trust = s.npc[id]?.trust || 0;
+    if (id === s.char) return null; // 玩家操作的幹員不會送自己禮物
     if (m.owed[id] != null && m.owed[id] < s.day) return { id: 'return:' + id, npc: id, gift: RETURN_GIFT, text: RETURN_TEXT, ret: true };
     return MOMENTS.find(e => e.npc === id && trust >= e.trust && (m.seen[e.id] == null || s.day - m.seen[e.id] >= e.cd) && match(e.when, lastTalk)) || null;
   };

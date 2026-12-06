@@ -4,8 +4,6 @@
 // when：lowSan 理智低於三成／rain 雨天／sun 晴天／morning 6:00～10:00／noon 11:00～15:00／night 18:00 後／
 //       season 季節（0 春～3 冬）／away 至少幾天沒聊天
 export const MOMENTS = [
-  { id: 'amiya_snack', npc: 'amiya', trust: 20, cd: 4, when: { lowSan: true }, gift: ['biscuit', 2],
-    text: '{p}，你的臉色不太好……這兩塊口糧先拿著吧，休息一下再繼續也不遲。' },
   { id: 'kaltsit_check', npc: 'kaltsit', trust: 50, cd: 6, when: { lowSan: true }, gift: ['ap60', 1],
     text: '理智指數偏低。這是處方，不是禮物——按時服用，今天不要再勉強。' },
   { id: 'hibisc_breakfast', npc: 'hibisc', trust: 30, cd: 5, when: { morning: true }, gift: ['f_ration', 1],
