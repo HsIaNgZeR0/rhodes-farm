@@ -22,7 +22,7 @@ import { installCompanions } from './companion-systems.js';
 import { installDorm } from './dorm-systems.js';
 
 const SAVE_KEY = 'rhodesFarm.save.v1';
-const MIN_PER_SEC = 4 / 9;          // 遊戲分鐘／現實秒；完整一天約 45 分鐘（星露谷約 14 分鐘偏快、動森與現實同步太慢，取中間偏慢）
+const MIN_PER_SEC = 2 / 3;          // 遊戲分鐘／現實秒；完整一天（20 小時）約 30 分鐘
 const DAY_START = 360, DAY_END = 1560; // 06:00 ～ 隔日 02:00
 const REACH = 1.75;
 
