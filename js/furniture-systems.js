@@ -17,13 +17,14 @@ export function installFurniture(G, UI, { scene, iconTex, sitAt }) {
       delete food[k];
       if (G.canReceive(id, 1)) G.addItem(id, 1, true); else { s.storage ||= {}; s.storage[id] = (s.storage[id] || 0) + 1; }
     }
-    for (const [k, sp] of sprites) if (food[k] !== sp.userData.id) { scene.remove(sp); sprites.delete(k); }
+    for (const [k, sp] of sprites) if (food[k] !== sp.userData.id || s.placed[k]!==sp.userData.table) { sp.removeFromParent(); sp.material.dispose(); sprites.delete(k); }
     for (const [k, id] of Object.entries(food)) if (!sprites.has(k)) {
       const [x, z] = k.split(',').map(Number), top = ITEMS[s.placed[k]].furni.top || .8;
       const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: iconTex(ITEMS[id].icon), alphaTest: .3 }));
-      sp.scale.set(.5, .5, 1); sp.position.set(x + .5, top + .28, z + .5); sp.userData.id = id; scene.add(sp); sprites.set(k, sp);
+      sp.scale.set(.5, .5, 1); sp.position.set(x + .5, top + .28, z + .5); sp.userData.id = id; sp.userData.table=s.placed[k]; scene.add(sp); sprites.set(k, sp);
     }
   };
+  G.syncFurnitureRenderer=room=>{for(const[k,sp]of sprites){const[x,z]=k.split(',').map(Number),parent=x>=200&&x<224&&z>=10&&z<30?room:scene;if(sp.parent!==parent)parent.add(sp);}};
   // 睡覺只能在床上（星露谷：回家上床才結束一天）：躺上去後開睡覺確認
   const rest = (x, z, bed) => { sitAt(x + .5, z + .55); if (bed) { G.player.chibi?.setAnim('Sleep'); UI.open('house'); } };
   G.hasBed = () => { const s = S(); const isBed = id => ITEMS[id]?.furni?.act === 'bed'; return Object.values(s.placed).some(isBed) || (s.dorm?.store || []).some(f => Object.values(f?.placed || {}).some(isBed)); };
