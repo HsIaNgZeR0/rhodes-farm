@@ -1,0 +1,41 @@
+<!doctype html><meta charset="utf-8"><style>body{margin:0;background:#202831;color:white}button{padding:8px}iframe{width:100%;height:73vh}pre{white-space:pre-wrap;max-height:110px;overflow:auto}</style><button id="run">驗收幹員相處</button><button id="talk">檢視幹員交談</button><button id="journal">檢視相處記錄</button><button id="finish">還原並結束</button><pre id="out">尚未執行</pre><iframe src="../index.html"></iframe><script type="module">
+const f=document.querySelector('iframe'),out=document.querySelector('#out'),key='rhodesFarm.save.v1',backup='rhodesFarm.save.before-town.v1',original=localStorage.getItem(key),oldBackup=localStorage.getItem(backup);let done=false;const get=()=>f.contentWindow.RF,close=()=>f.contentDocument.querySelector('#modal [data-act=close]')?.click();function finish(){if(done)return;done=true;f.remove();for(const[k,v]of [[key,original],[backup,oldBackup]])v===null?localStorage.removeItem(k):localStorage.setItem(k,v);}document.querySelector('#finish').onclick=finish;addEventListener('pagehide',finish);
+const near=id=>{const g=get(),a=g.npcById(id);g.player.x=a.x;g.player.z=a.z+1;return a};
+document.querySelector('#run').onclick=async()=>{try{while(!get()?.start)await new Promise(r=>setTimeout(r,30));const g=get(),rows=[],ok=(v,m='條件不符')=>{if(!v)throw Error(m)},test=(name,fn)=>{try{fn();rows.push({name,ok:true})}catch(e){rows.push({name,ok:false,reason:e.message})}out.textContent=JSON.stringify(rows,null,2)};await g.start('amiya',false);f.contentDocument.querySelector('#title').hidden=true;f.contentDocument.querySelector('#hud').hidden=false;close();g.paused=false;let s=g.state;s.time=720;g.step(1,0);
+test('舊存檔可補相處欄位',()=>{const old={day:1};g.initCompanions(old);ok(old.companions.shared.length===0&&old.companions.journal.length===0&&!old.companions.corner.done)});
+test('二十一位NPC都有原作約束的日常語氣',()=>ok(Object.keys(g.PERSONAS).length===21&&g.NPCS.filter(n=>n.id!=='amiya').every(n=>g.PERSONAS[n.id]&&n.lines===g.PERSONAS[n.id].lines)));
+test('玩家是阿米婭，沒有博士專屬稱呼',()=>{for(const p of Object.values(g.PERSONAS))ok(!JSON.stringify(p).includes('博士'))});
+test('斑點不再用元氣搬運工語氣',()=>ok(!g.NPCS.find(n=>n.id==='spot').lines.some(l=>/嘿咻|有勁|幸福啊/.test(l))));
+const spot=near('spot');s.npc.spot.trust=0;s.npc.spot.talk=0;
+test('每日初次交談仍加三信賴，重聊不刷信賴',()=>{g.talkLine(spot);for(let i=0;i<10;i++)g.talkLine(spot);ok(s.npc.spot.trust===3)});
+test('疲憊對話有角色差異',()=>{s.sanity=1;ok(g.talkLine(spot).text===g.PERSONAS.spot.tired);s.sanity=g.maxSan()});
+test('雨天反應會切換',()=>{s.weather='rain';ok(g.talkLine(g.npcById('perfumer')).text===g.PERSONAS.perfumer.rain);s.weather='sun'});
+g.player.x=10;g.player.z=10;
+test('遠端不能進行共同活動',()=>ok(!g.shareWith('spot',0)&&s.companions.journal.length===0));near('spot');
+test('無效選項不消耗時間或次數',()=>{const t=s.time;for(const n of [-1,2,NaN,.5])ok(!g.shareWith('spot',n));ok(s.time===t&&s.companions.shared.length===0)});
+const inv=JSON.stringify(s.inv),money=s.money,trust=s.npc.spot.trust;s.buff={id:'f_wrap',day:s.day,until:s.time+5};
+test('共同活動不交道具，按預告花時間與增加信賴',()=>{const t=s.time;ok(g.shareWith('spot',0));ok(s.time===t+15&&s.npc.spot.trust===trust+2&&JSON.stringify(s.inv)===inv&&s.money===money)});
+test('活動經過時間會讓餐點正常到期',()=>ok(g.currentBuff()===null));
+test('選擇與相處記錄保存',()=>ok(s.companions.memories.spot.choice===0&&s.companions.journal[0].choice.includes('英雄')));
+test('同日不能重複邀同一位幹員',()=>{const t=s.time,n=s.companions.journal.length;ok(!g.shareWith('spot',1)&&s.time===t&&s.companions.journal.length===n)});
+near('perfumer');test('第二位幹員可選另一種回應且同樣加信賴',()=>{const before=s.npc.perfumer.trust;ok(g.shareWith('perfumer',1)&&s.npc.perfumer.trust===before+2)});
+near('jesica');test('不限制同日可相處的幹員總數',()=>ok(g.shareWith('jesica',0)&&s.companions.shared.length===3));
+test('第一天不直接送休憩角',()=>ok(!g.companionProgress().done&&g.companionProgress().days===1));
+s.day=2;s.time=720;g.step(1,0);near('spot');s.npc.spot.chatDay=0;
+test('隔天記得上次玩家選的漫畫主題',()=>ok(g.talkLine(g.npcById('spot')).text.includes('英雄')));
+near('jesica');test('隔日恢復活動次數',()=>ok(g.shareWith('jesica',0)&&s.companions.shared.length===1));
+test('三位同伴但只有兩天，尚未完成休憩角',()=>ok(g.companionProgress().people===3&&g.companionProgress().days===2&&!g.companionProgress().done));
+s.day=3;s.time=720;g.step(1,0);near('spot');g.shareWith('spot',1);g.player.x=61.5;g.player.z=28.5;g.step(2,0);
+test('第三天留下可互動的共同休憩角',()=>{const p=g.companionProgress();ok(p.done&&p.site&&g.companionInteractions().length===1&&g.blocked(p.site.x,p.site.z))});
+const site=JSON.stringify(g.companionProgress().site);g.save();const memory=JSON.stringify(s.companions);await g.start('amiya',true);close();g.step(2,0);s=g.state;
+test('讀檔保留記憶、每日上限與休憩角位置',()=>ok(JSON.stringify(s.companions)===memory&&JSON.stringify(g.companionProgress().site)===site));
+s.day=4;s.time=1495;g.step(1,0);near('spot');test('太晚不開始活動，不把玩家推進昏倒時間',()=>{const t=s.time;ok(!g.shareWith('spot',0)&&s.time===t)});
+s.time=720;const day=s.day;g.endDay();close();g.step(1,0);test('過夜正常且相處記憶不被清除',()=>ok(s.day===day+1&&s.companions.memories.spot&&s.companions.corner.done));
+// 每項活動的兩種選項都驗證，不受商店週休日阻擋測試資料準備。
+for(const[id,a]of Object.entries(g.COMPANION_ACTIVITIES))for(let choice=0;choice<2;choice++){s.day+=1;s.time=720;s.companions.day=s.day;s.companions.shared=[];const actor=near(id);actor.chibi.group.visible=true;test(id+' 活動選項 '+choice,()=>{const trust=s.npc[id].trust,before=s.inv.map(x=>x&&({...x}));const r=g.shareWith(id,choice);ok(r&&s.npc[id].trust===trust+2&&JSON.stringify(before)===JSON.stringify(s.inv))})}
+s.day++;s.time=720;near('spot');g.npcById('spot').chibi.group.visible=true;s.npc.spot.trust=200;s.npc.spot.got=[50,100,150,200];test('信賴已滿時不虛報增加量',()=>{const r=g.shareWith('spot',0);ok(r&&r.msgs[0].includes('+0%')&&s.npc.spot.trust===200)});
+g.companionTalk('spot');f.contentDocument.querySelector('[data-act="companionopen"]')?.click();test('切換共同活動面板會解除NPC交談鎖定',()=>ok(!g.npcById('spot').talking));close();
+}catch(e){out.textContent+='\n致命錯誤：'+e.stack}};
+document.querySelector('#talk').onclick=()=>{const g=get();close();g.state.day=1;g.state.time=720;g.step(1,0);const a=near('spot');a.chibi.group.visible=true;g.paused=false;g.companionTalk('spot');};
+document.querySelector('#journal').onclick=()=>{close();f.contentDocument.querySelector('[data-hud="crew"]').click();f.contentDocument.querySelector('[data-act="invtab"][data-t="companions"]')?.click();};
+</script>

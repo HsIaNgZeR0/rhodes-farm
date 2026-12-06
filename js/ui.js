@@ -6,6 +6,7 @@ import { foodPanel,foodButton,foodInline } from './food-panels.js';
 import { frontierPanel,frontierLegend } from './frontier-panels.js';
 import { homePanel } from './town-panels.js';
 import { furniCatalogHtml } from './furniture-panels.js';
+import { companionPanel,companionJournal } from './companion-panels.js';
 import { dormPanel } from './dorm-panels.js';
 import { hasCreature, creatureIdForIcon } from './creatures.js';
 let G;
@@ -39,7 +40,7 @@ const ICO = {
 export const CATS = [
   { k: 'bag', n: '背包', key: 'I', tabs: [['bag', '口袋'], ['storage', '倉庫'], ['relic', '遺物']] },
   { k: 'quest', n: '任務', key: 'L', tabs: [['today', '每日目標'], ['req', '幹員委託'], ['weekly', '大型委託']] },
-  { k: 'crew', n: '幹員', key: 'O', tabs: [['base', '基建派駐']] },
+  { k: 'crew', n: '幹員', key: 'O', tabs: [['base', '基建派駐'], ['companions', '相處記錄']] },
   { k: 'skill', n: '技能', key: 'U', tabs: [['skill', '技能專精']] },
   { k: 'dex', n: '圖鑑', key: 'N', tabs: [['dex', '收藏圖鑑']] },
   { k: 'guide', n: '指南', key: 'G', tabs: [['nutrition','食品與加工'], ['ranch', '畜養指引'], ['gear', '漁具']] },
@@ -202,6 +203,7 @@ export const UI = {
     UI.wheel(false);
   },
   open(name, arg) {
+    if(openName==='talk'&&name!=='talk')G.endTalk();
     if (name === 'house') name = 'sleep';
     if (name === 'storage') { ui.invTab = 'storage'; name = 'inv'; }
     G.joyReset?.();
@@ -396,7 +398,7 @@ function render() {
   switch (openName) {
     case 'intro':
       h = panel('抵達試驗田', `<p class="story">「${esc(G.playerName())}，這片位於本艦停泊點旁的荒地，從今天起就交給你了。」<br><br>博士留下一張字條和一些工具。羅德島需要穩定的補給，而大家也需要一個能喘口氣的地方——<br>翻土、播種、澆水，和幹員們聊聊天，慢慢把這裡經營成大家的家吧。</p>
-        <ul class="tips"><li><b>移動</b>：WASD／方向鍵；按住 Shift 跑步、Caps Lock 切換慢行（手機橫放，按住螢幕左半邊拖曳，輕推＝慢慢走）</li><li><b>使用工具</b>：空白鍵或滑鼠左鍵（對準前方一格）</li><li><b>互動／交談／收成</b>：E 或滑鼠右鍵</li><li><b>轉動視角</b>：滑鼠拖曳（手機在螢幕右半邊滑動）；<b>縮放</b>：滾輪（手機雙指）；Z／C 轉 45°、X 回到預設視角</li><li><b>切換工具</b>：按住 Q 開啟工具輪盤，放開裝備選中的物品（手機點右邊的手持泡泡）；右上角功能列：背包 I、任務 L、幹員 O、技能 U、圖鑑 N、指南 G、地圖 M、說明 H</li><li>到池塘或噴泉旁使用澆水壺可裝水；作物要<b>每天澆水</b>才會長大</li><li>把收成放進宿舍旁的<b>貿易站出貨箱</b>，隔天早上結算龍門幣</li><li>拿<b>釣竿</b>面向池塘使用可以釣魚；在背包（I）查看<b>技能、圖鑑、基建派駐</b></li></ul>
+        <ul class="tips"><li><b>移動</b>：WASD／方向鍵；按住 Shift 跑步、Caps Lock 切換慢行（手機橫放，按住螢幕左半邊拖曳，輕推＝慢慢走）</li><li><b>使用工具</b>：空白鍵或滑鼠左鍵（對準前方一格）</li><li><b>互動／交談／收成</b>：E 或滑鼠右鍵</li><li><b>轉動視角</b>：滑鼠拖曳（手機在螢幕右半邊滑動）；<b>縮放</b>：滾輪（手機雙指）；Z／C 轉 45°、X 回到預設視角</li><li><b>切換工具</b>：按住 Q 開啟工具輪盤，放開裝備選中的物品（手機點右邊的手持泡泡）；右上角功能列：背包 I、任務 L、幹員 O、技能 U、圖鑑 N、指南 G、地圖 M、說明 H</li><li>到池塘或噴泉旁使用澆水壺可裝水；作物要<b>每天澆水</b>才會長大</li><li><b>幹員相處</b>：交談時選「一起做點事」，不用交道具；按 O 可查看相處記錄。</li><li>把收成放進宿舍旁的<b>貿易站出貨箱</b>，隔天早上結算龍門幣</li><li>拿<b>釣竿</b>面向池塘使用可以釣魚；在背包（I）查看<b>技能、圖鑑、基建派駐</b></li></ul>
         <button class="primary wide" data-act="close">開始工作！</button>`, 'narrow');
       break;
     case 'help':
@@ -423,7 +425,7 @@ function render() {
       const tabs = `<nav class="cats">${CATS.map(c => `<button class="${c === cat ? 'on' : ''}" data-act="invcat" data-t="${c.k}" title="${c.n}（${c.key}）">${ICO[c.k]}<span>${c.n}</span><kbd>${c.key}</kbd></button>`).join('')}</nav>`
         + (cat.tabs.length > 1 ? `<nav class="tabs">${cat.tabs.map(([k, n]) => `<button class="${tab === k ? 'on' : ''}" data-act="invtab" data-t="${k}">${n}</button>`).join('')}</nav>` : '');
       let b = '';
-      const life = tab === 'req' ? null : lifePanel(tab,G,ui,icon,esc);
+      const life = tab==='companions'?companionJournal(G,esc):tab === 'req' ? null : lifePanel(tab,G,ui,icon,esc);
       if (life !== null) b=life;
       else if (tab === 'req') b = reqHtml(s);
       else if (tab === 'bag') {
@@ -546,7 +548,7 @@ function render() {
       let body;
       if (ui.giftMode) body = `<p class="muted">選擇要送給${esc(d.name)}的禮物（每位幹員每天一次）：原料基礎＋2%、加工品＋4%、料理＋6%；喜歡再＋2%、最喜歡再＋4%，不喜歡固定－2%。品質與售價不額外加分，信賴上限 200%。工具、設施、藍圖等功能道具不能送。</p>${pickHtml('gift', sl => G.giftPreview(a,sl.id).allowed, sl => {const p=G.giftPreview(a,sl.id);return `×${sl.n} · ${p.label} · 預計信賴 ${p.delta>=0?'+':''}${p.delta}%`;}, (sl, i) => {const p=G.giftPreview(a,sl.id);return `<p class="dlabel">${p.label} · 預計信賴 ${p.delta>=0?'+':''}${p.delta}%</p><button class="primary wide" data-act="gift" data-i="${i}">送給${esc(d.name)}（${p.delta>=0?'+':''}${p.delta}%）</button>`;})}<div class="row"><button data-act="nogift">算了</button></div>`;
       else body = `<p class="say">${esc(t.text)}</p>${(t.msgs || []).map(x => `<p class="reward">★ ${esc(x)}</p>`).join('')}
-        <div class="row">${r.gift !== s.day ? '<button data-act="giftmode">送禮</button>' : '<span class="tag">今日已送禮 · 過夜後可再送</span>'}${q ? `<button ${G.countAny(q.item) >= q.n ? '' : 'disabled'} data-act="deliver">交付委託（${esc(G.ITEMS[q.item].name)} ${G.countAny(q.item)}/${q.n}）</button>` : ''}${d.shop ? '<button data-act="open" data-n="shop">看看商品</button>' : ''}${d.m ? (G.merchantOpen(d) ? '<button class="primary" data-act="tomerchant">看看商品</button>' : '') : ''}${d.id === 'kaltsit' ? '<button data-act="open" data-n="clinic">接受治療</button>' : ''}${!d.shop && !d.m && d.id !== 'kaltsit' ? `<button data-act="toassign">派駐${s.assign[d.id] ? '（' + esc(G.STATIONS[s.assign[d.id]].name) + '）' : ''}</button>` : ''}<button data-act="more">聊聊</button><button class="primary" data-act="close">再見</button></div>`;
+        <div class="row">${r.gift !== s.day ? '<button data-act="giftmode">送禮</button>' : '<span class="tag">今日已送禮 · 過夜後可再送</span>'}${q ? `<button ${G.countAny(q.item) >= q.n ? '' : 'disabled'} data-act="deliver">交付委託（${esc(G.ITEMS[q.item].name)} ${G.countAny(q.item)}/${q.n}）</button>` : ''}${d.shop ? '<button data-act="open" data-n="shop">看看商品</button>' : ''}${d.m ? (G.merchantOpen(d) ? '<button class="primary" data-act="tomerchant">看看商品</button>' : '') : ''}${d.id === 'kaltsit' ? '<button data-act="open" data-n="clinic">接受治療</button>' : ''}${!d.shop && !d.m && d.id !== 'kaltsit' ? `<button data-act="toassign">派駐${s.assign[d.id] ? '（' + esc(G.STATIONS[s.assign[d.id]].name) + '）' : ''}</button>` : ''}${G.COMPANION_ACTIVITIES[d.id]?'<button data-act="companionopen" data-id="'+d.id+'">一起做點事</button>':''}<button data-act="open" data-n="companions">相處記錄</button><button data-act="more">聊聊</button><button class="primary" data-act="close">再見</button></div>`;
       h = `<div class="panel talk"><div class="who"><img src="assets/avatar/${d.char}.png" alt=""><b>${esc(d.name)}</b><div class="trust"><i style="width:${r.trust / 2}%"></i></div><small>信賴 ${r.trust}%</small></div><div class="body">${body}</div></div>`;
       break;
     }
@@ -591,6 +593,9 @@ function render() {
     }
     case 'plazatravel': {h=panel('傳送至中央廣場？','<p>是否返回中央生活商圈的廣場？免費，不會推進遊戲時間。其他地區目前不開放傳送。</p><div class="row"><button class="primary" data-act="confirmplaza">確認傳送</button><button data-act="open" data-n="map">取消，回到地圖</button></div>','narrow');break;}
     case 'frontier': {h=panel(G.FRONTIER.find(a=>a.id===openArg)?.name||'東部功能地區',frontierPanel(G,openArg,icon,esc),'wide');break;}
+    case 'companion': {h=panel('一起度過一段時間',companionPanel(G,openArg,esc),'wide');break;}
+    case 'companions': {h=panel('相處記錄 · 一起生活',companionJournal(G,esc),'wide');break;}
+    case 'companionresult': {h=panel(openArg.name,`<p class="say">${esc(openArg.result.text)}</p><p>${esc(openArg.result.note)}</p>${openArg.result.msgs.map(m=>'<p class="muted">'+esc(m)+'</p>').join('')}<div class="row"><button data-act="companiontalk" data-id="${esc(openArg.id)}">再聊兩句</button><button data-act="open" data-n="companions">查看相處記錄</button><button data-act="close">繼續今天的生活</button></div>`,'narrow');break;}
     case 'dorm': {h=panel('宿舍',dormPanel(G,{icon,esc,needHtml,gold}),'wide');break;}
     case 'home': {h=panel('我的家園 · 自由布景',homePanel(G,ui,icon,esc),'wide');break;}
     case 'food': {h=panel('食用前確認',foodPanel(G,openArg,icon,esc),'narrow');break;}
@@ -749,6 +754,9 @@ function onModalClick(e) {
     case 'nogift': ui.giftMode = false; break;
     case 'gift': { const r = G.giftReact(openArg, i); if (r) { ui.talk = r; ui.giftMode = false; } break; }
     case 'deliver': { const r = G.deliver(openArg); if (r) ui.talk = r; break; }
+    case 'companiontalk': G.companionTalk(b.dataset.id);return;
+    case 'companionopen': UI.open('companion',b.dataset.id);return;
+    case 'companionshare': {const r=G.shareWith(b.dataset.id,Number(b.dataset.choice));if(r)UI.open('companionresult',{id:b.dataset.id,name:G.NPCS.find(n=>n.id===b.dataset.id).name,result:r});else UI.toast(null,G.companionAvailability(b.dataset.id).reason||'暫時無法進行活動。');return;}
     case 'more': ui.talk = G.talkLine(openArg); break;
   }
   UI.hud(true); render();

@@ -17,6 +17,7 @@ import { installFrontier } from './frontier-systems.js';
 import { installTown } from './town-systems.js';
 import { installFurniture } from './furniture-systems.js';
 import { installRoomRenderer } from './room-renderer.js';
+import { installCompanions } from './companion-systems.js';
 import { installDorm } from './dorm-systems.js';
 
 const SAVE_KEY = 'rhodesFarm.save.v1';
@@ -204,7 +205,7 @@ function blocked(x, z) {
   const t = tileAt(x, z);
   if (t < 0 || t === T.WATER) return true;
   const k = key(x, z);
-  if (map.blockStatic.has(k) || G.visitorBlocked?.(x,z) || G.expeditionBlocked?.(x,z) || G.townBlocked?.(x,z) || G.frontierBlocked?.(x,z) || G.dormBlocked?.(x,z) || S()?.placed[k] || S()?.foot?.[k]) return true;
+  if (map.blockStatic.has(k) || G.visitorBlocked?.(x,z) || G.expeditionBlocked?.(x,z) || G.townBlocked?.(x,z) || G.frontierBlocked?.(x,z) || G.companionBlocked?.(x,z) || G.dormBlocked?.(x,z) || S()?.placed[k] || S()?.foot?.[k]) return true;
   return !!objAt(x, z);
 }
 G.blocked = blocked;
@@ -338,10 +339,11 @@ const weekday = () => (S().day - 1) % 7;
 G.weekday = weekday;
 // 商人：營業日＋營業時間；其他幹員：07:00～21:30
 G.merchantOpen = def => { const m = def.m, t = S().time; return m.days.includes(weekday()) && t >= m.open && t < m.close; };
-const npcPresent = a => { if (a.def.m) return G.merchantOpen(a.def); const t = S().time; return t >= 420 && t < 1290; };
+const npcPresent = a => { if (a.def.m) return G.merchantOpen(a.def); const t = S().time; return t >= (S().day===1?360:420) && t < 1290; };
 
 function updateNpcs(dt) {
   for (const a of G.npcs) {
+    if(G.companionActor?.(a))continue;
     const here = npcPresent(a);
     a.chibi.show(here);
     if (!here) { continue; }
@@ -929,7 +931,7 @@ function harvest(x, z) {
 // ───────── 互動 ─────────
 function interactables() {
   if(G.inDorm?.())return [...G.dormInteractions(),...G.furniInteractions()];
-  const list = [...G.visitorInteractions(),...G.expeditionInteractions(),...G.townInteractions(),...G.frontierInteractions(),...G.furniInteractions()];
+  const list = [...G.visitorInteractions(),...G.expeditionInteractions(),...G.townInteractions(),...G.frontierInteractions(),...G.furniInteractions(),...G.companionInteractions()];
   for (const a of G.npcs) if (a.chibi.group.visible) list.push({ x: a.x, z: a.z, label: `與 ${a.def.name} 交談`, run: () => UI.open('talk', a), npc: a });
   for (const b of BUILDINGS) list.push({ x: b.door[0], z: b.door[1], label: b.id === 'house' ? '進入宿舍' : b.prompt, run: () => G.buildingDoor?.(b) || UI.open(b.id) });
   list.push(...G.dormInteractions());
@@ -1779,6 +1781,7 @@ G.start = async (char, cont) => {
   const townChanged=G.initTown(s,!!st);
   G.initFrontier(s);
   G.initDorm?.(s);
+  const companionAdded=G.initCompanions(s);
   delete s.assign.amiya;
   for (const sl of s.inv) if (sl && ITEMS[sl.id] && ITEMS[sl.id].type !== 'tool' && ITEMS[sl.id].type !== 'seed') s.seen[sl.id] ||= s.day;
   if (!G.count('rod')) G.addItem('rod', 1, true);
@@ -1801,6 +1804,7 @@ G.start = async (char, cont) => {
   G.paused = false;
   UI.hotbar(); UI.hud(true);
   if(townChanged){save();if(st)UI.toast(null,'中央商圈與家園已完成重排，原農田保留；搬移紀錄可在家園面板查看。');}
+  if(companionAdded&&st)UI.toast(null,'幹員新增共同活動與相處記錄：交談時選「一起做點事」，或按 O 查看。');
   if (!st) UI.open('intro');
 };
 // 舊版（v1）存檔：誤用圖示的道具換成查證過的新道具，沒有對應的依原售價退款
@@ -2036,6 +2040,7 @@ function tick(dt) {
   G.updateExpeditions();
   G.updateTown();
   G.updateFrontier();
+  G.updateCompanions();
   }
   G.updateDorm();
   G.syncRoomRenderer();
@@ -2092,6 +2097,7 @@ installTown(G,UI,{scene,camera,map,walkable});
 installFrontier(G,UI,{scene,camera,act});
 installFurniture(G,UI,{scene,iconTex,sitAt});
 installDorm(G,UI,{scene,T,refreshObjects});
+installCompanions(G,UI,{scene,sitAt});
 installRoomRenderer(G,{scene,hemi,sun,cursor,hints:interactionHints,placedMeshes});
 UI.init(G);
 requestAnimationFrame(frame);
