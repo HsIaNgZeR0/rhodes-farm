@@ -1,8 +1,8 @@
 ﻿// 作物模型（重製）：彎曲葉片、漸層頂點色，每株合併成單一網格（一次繪製），依作物＋階段快取幾何。
 import * as THREE from '../vendor/three.module.min.js';
-import { gradientMap, artColor } from './look.js';
+import { gradientMap, artColor, realMat } from './look.js';
 
-const MAT = new THREE.MeshToonMaterial({ color: 0xffffff, gradientMap, vertexColors: true, side: THREE.DoubleSide });
+const MAT = realMat({ color: 0xffffff, gradientMap, vertexColors: true, side: THREE.DoubleSide });
 const cache = new Map();
 const _c0 = new THREE.Color(), _c1 = new THREE.Color();
 

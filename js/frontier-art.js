@@ -1,6 +1,6 @@
 import * as THREE from '../vendor/three.module.min.js';
 import { rockGeo } from './nature-art.js';
-import { Batch,toon,gradientMap } from './look.js';
+import { Batch,toon,gradientMap, realMat } from './look.js';
 import { FRONTIER,TIMBER_NODES,GREEN_BEDS,FRONTIER_SOLIDS } from './frontier-data.js';
 // 三區各自合批，沿用低面數卡通材質；不增加點光源或逐幀粒子。
 export function buildFrontierArt(scene,map){
@@ -13,7 +13,7 @@ export function buildFrontierArt(scene,map){
  const paths=[];for(let z=2;z<78;z++)for(let x=128;x<159;x++)if(map.tiles[z][x]===1)paths.push([x,z]);const paving=new THREE.InstancedMesh(new THREE.BoxGeometry(.98,.035,.98),toon(0xc4bc9e),paths.length);paths.forEach(([x,z],i)=>paving.setMatrixAt(i,new THREE.Matrix4().makeTranslation(x+.5,.025,z+.5)));paving.receiveShadow=true;root.add(paving);
  for(let z=9;z<=20;z++)for(let x=134;x<=145;x++)if(!GREEN_BEDS.some(([gx,gz])=>gx===x&&gz===z))b('green',(x+z)%2?0xc1ccc4:0xcdd6cd,x+.5,.045,z+.5,.99,.02,.99);
  // 溫室：可透視玻璃、鋼骨框架、開口入口與栽培床，不用不透明屋頂遮住玩家。
- const glass=new THREE.MeshToonMaterial({color:0xa6dce0,gradientMap,transparent:true,opacity:.17,depthWrite:false,side:THREE.DoubleSide});
+ const glass=realMat({color:0xa6dce0,gradientMap,transparent:true,opacity:.17,depthWrite:false,side:THREE.DoubleSide});
  for(const x of [133.5,146.5])for(const z of [8.5,12.5,16.5,21.5]){b('green',dark,x,1.65,z,.12,3.3,.12);b('green',0xd7b761,x,.35,z,.2,.45,.2);}
  for(const z of [8.5,21.5]){b('green',dark,140,3.3,z,13.2,.14,.14);b('green',cyan,140,3.15,z,12.9,.09,.06);}
  for(const x of [133.5,146.5]){b('green',dark,x,3.3,15,.14,.14,13);const wall=new THREE.Mesh(new THREE.PlaneGeometry(7.8,2.7),glass);wall.rotation.y=Math.PI/2;wall.position.set(x,1.8,12.4);root.add(wall);}

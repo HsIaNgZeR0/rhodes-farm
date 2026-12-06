@@ -52,7 +52,7 @@ const CAM_LIMIT = { pMin: .28, pMax: 1.35, dMin: 7, dMax: 30 };
 const screenSign = (dx, dz) => Math.sign(dx * Math.cos(cam.yaw) - dz * Math.sin(cam.yaw)) || 1;
 const hemi = new THREE.HemisphereLight(0xeef6ff, 0x8a9670, 1.1); scene.add(hemi);
 const sun = new THREE.DirectionalLight(0xfff3dd, 2.2);
-sun.castShadow = true; sun.shadow.mapSize.set(1024, 1024);
+sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
 Object.assign(sun.shadow.camera, { left: -22, right: 22, top: 22, bottom: -22, near: 1, far: 80 });
 sun.shadow.bias = -.0006; sun.shadow.normalBias = .02;
 scene.add(sun, sun.target);
@@ -1879,7 +1879,8 @@ function lighting() {
   post.mat.uniforms.night.value = lamp;
   for (const fi of world.fires) { fi.mesh.scale.set(1 + Math.sin(now * 13 + fi.x) * .12, 1.6 + Math.sin(now * 9) * .3, 1); }
   // 柔和的主光配較足的環境光，讓場景與原作小人的繪製明暗接近。
-  sun.intensity = sunI * .95; hemi.intensity = hemiI * .92;
+  // 寫實：強日光＋較弱的天空補光，讓陰影與體積明顯
+  sun.intensity = sunI * 1.55; hemi.intensity = hemiI * .55;
   sun.color.setHex(t > 1080 || t < 420 ? 0xffc49a : 0xfff3dd);
   windowMat.emissiveIntensity = lamp * 1.2; lampLevel = lamp;
   for (const m of world.lampLights) m.emissiveIntensity = lamp * 1.5;

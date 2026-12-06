@@ -2,9 +2,9 @@
 // 畫風：卡通著色＋後製描邊（look.js），地面是一整張手繪感的貼圖，建築走羅德島本艦的工業風。
 import * as THREE from '../vendor/three.module.min.js';
 import { ROCKS, CROPS, MERCHANTS, ITEMS, FRUITS, NPCS, STATIONS } from './data.js';
-import { toon, gradientMap, Batch, artColor } from './look.js';
+import { toon, gradientMap, Batch, artColor, realMat } from './look.js';
 import { makeCropMesh } from './crop-art.js';
-import { leafyCrown, pineTier, trunkGeo, rockGeo, crystalGeo } from './nature-art.js';
+import { leafyCrown, leafCardCrown, leafTex, needleTex, pineTier, trunkGeo, rockGeo, crystalGeo } from './nature-art.js';
 import { FRONTIER_W,FRONTIER_H,expandFrontier,isGreenBed } from './frontier-data.js';
 import { expandExploration } from './expedition-data.js';
 import { TOWN,inYard,inTown,configureTown,applyTownMap } from './town-data.js';
@@ -252,18 +252,23 @@ const GEO = {
   sphere: new THREE.SphereGeometry(.5, 16, 12),
   ball: leafyCrown(.36, 3).scale(1.1, 1.1, 1.1),
   coneS: new THREE.ConeGeometry(.5, 1, 10),
+  smooth: new THREE.SphereGeometry(.5, 18, 14),
+  // 倒角方塊：讓擺設、設施不再是銳利的紙盒邊
+  rbox: (() => { const g = new THREE.BoxGeometry(1, 1, 1, 4, 4, 4), p = g.attributes.position, v = new THREE.Vector3(), r = .12; for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i); const c = new THREE.Vector3(Math.max(-.5 + r, Math.min(.5 - r, v.x)), Math.max(-.5 + r, Math.min(.5 - r, v.y)), Math.max(-.5 + r, Math.min(.5 - r, v.z))); const d = v.clone().sub(c); if (d.length() > 1e-5) v.copy(c.add(d.normalize().multiplyScalar(r))); p.setXYZ(i, v.x, v.y, v.z); } g.computeVertexNormals(); return g; })(),
 };
+const vcMats = new Map();
+const vcMat = c => { if (!vcMats.has(c)) vcMats.set(c, realMat({ color: artColor(c), gradientMap, vertexColors: true })); return vcMats.get(c); };
 const MAT = {
-  trunk: M(0x7a5236), fence: M(0xd2b88e), window: new THREE.MeshToonMaterial({ color: 0x8fc8e0, emissive: 0xffd27a, emissiveIntensity: 0, gradientMap }),
+  trunk: M(0x7a5236), fence: M(0xd2b88e), window: realMat({ color: 0x8fc8e0, emissive: 0xffd27a, emissiveIntensity: 0, gradientMap }),
   dark: M(0x2a2e35), stone: M(0xc4c0b8), water: new THREE.MeshLambertMaterial({ color: 0x3aa8d0, transparent: true, opacity: .78 }),
 };
 export const windowMat = MAT.window;
-const glowMat = c => new THREE.MeshToonMaterial({ color: c, emissive: c, emissiveIntensity: .3, gradientMap });
+const glowMat = c => realMat({ color: c, emissive: c, emissiveIntensity: .3, gradientMap });
 
 // 地面配色
 const PAL = {
   // 比照基建／生息演算的平塗地面：明亮乾淨的草綠、暖米色道路
-  grass: [0.50, 0.70, 0.40], grassFarm: [0.58, 0.73, 0.42], grassForest: [0.38, 0.60, 0.40],
+  grass: [0.40, 0.56, 0.28], grassFarm: [0.46, 0.60, 0.31], grassForest: [0.31, 0.47, 0.25],
   path: [0.86, 0.77, 0.60], sand: [0.90, 0.82, 0.64], quarry: [0.74, 0.67, 0.56], floor: [0.80, 0.82, 0.81], shore: [0.56, 0.70, 0.60],
 };
 export const tileTop = t => t === T.WATER ? -.45 : t === T.PATH ? -.02 : t === T.FLOOR ? .04 : 0;
@@ -355,7 +360,10 @@ function tuftTex(kind) {
 function crossGeo(w, h) {
   const a = new THREE.PlaneGeometry(w, h).translate(0, h / 2, 0), b = a.clone().rotateY(Math.PI / 2);
   const pos = [...a.attributes.position.array, ...b.attributes.position.array], uv = [...a.attributes.uv.array, ...b.attributes.uv.array];
-  const idx = [...a.index.array, ...[...b.index.array].map(i => i + 4)];
+  // 正反兩面各一份（反面繞序相反），法線都朝上，避免雙面材質把背面法線翻到地下而變黑
+  const fwd = [...a.index.array, ...[...b.index.array].map(i => i + 4)], rev = [];
+  for (let i = 0; i < fwd.length; i += 3) rev.push(fwd[i], fwd[i + 2], fwd[i + 1]);
+  const idx = [...fwd, ...rev];
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
   geo.setAttribute('normal', new THREE.Float32BufferAttribute(new Array(pos.length).fill(0).map((_, i) => i % 3 === 1 ? 1 : 0), 3)); // 法線朝上：跟地面一樣受光
@@ -375,8 +383,18 @@ export function buildScene(scene, map) {
     gp.setY(j * (W + 1) + i, y);
   }
   gGeo.computeVertexNormals();
-  const ground = new THREE.Mesh(gGeo, new THREE.MeshToonMaterial({ map: paintGround(map), gradientMap }));
+  const ground = new THREE.Mesh(gGeo, realMat({ map: paintGround(map), gradientMap }));
   ground.receiveShadow = true; root.add(ground);
+  // 寫實細節：每兩格重複一次的細草／土粒紋理，乘在整張地面貼圖上
+  const detail = (() => { const S = 256, cv = document.createElement('canvas'); cv.width = cv.height = S; const c = cv.getContext('2d'), R2 = rng(77); c.fillStyle = '#c8c8c8'; c.fillRect(0, 0, S, S);
+    for (let i = 0; i < 14; i++) { const x = R2() * S, y = R2() * S, r = 30 + R2() * 60, gr = c.createRadialGradient(x, y, 0, x, y, r), v = R2() < .5 ? 150 : 225; gr.addColorStop(0, `rgba(${v},${v},${v},.5)`); gr.addColorStop(1, 'rgba(200,200,200,0)'); c.fillStyle = gr; for (const dx of [-S, 0, S]) for (const dy of [-S, 0, S]) c.fillRect(x + dx - r, y + dy - r, r * 2, r * 2); }
+    for (let i = 0; i < 3200; i++) { const x = R2() * S, y = R2() * S, v = 70 + Math.floor(R2() * 185), a = -1.9 + R2() * .7, l = 3 + R2() * 7; c.strokeStyle = `rgba(${v},${v},${v},.6)`; c.lineWidth = 1.6 + R2() * 1.6; c.beginPath(); c.moveTo(x, y); c.lineTo(x + Math.cos(a) * l, y + Math.sin(a) * l); c.stroke(); }
+    for (let i = 0; i < 500; i++) { const v = R2() < .5 ? 90 : 235; c.fillStyle = `rgba(${v},${v},${v},.25)`; c.beginPath(); c.arc(R2() * S, R2() * S, .5 + R2() * 1.6, 0, 6.3); c.fill(); }
+    const t = new THREE.CanvasTexture(cv); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; return t; })();
+  ground.material.onBeforeCompile = sh => {
+    sh.uniforms.detailMap = { value: detail }; sh.uniforms.detailRep = { value: new THREE.Vector2(W / 3, H / 3) };
+    sh.fragmentShader = 'uniform sampler2D detailMap; uniform vec2 detailRep;\n' + sh.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n  diffuseColor.rgb *= texture2D(detailMap, vMapUv * detailRep).rgb * 1.27;');
+  };
   // 遠處地面（北半）與大海（南半）
   const farMat = M(0x78b456);
   const far = new THREE.Mesh(new THREE.PlaneGeometry(700, 360), farMat);
@@ -404,16 +422,18 @@ export function buildScene(scene, map) {
   const soilGeo = new THREE.PlaneGeometry(1, 1, 16, 18).rotateX(-Math.PI / 2);
   { const p = soilGeo.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i), z = p.getZ(i), e = Math.min(1, (.49 - Math.abs(x)) / .07, (.49 - Math.abs(z)) / .07), ed = e * e * (3 - 2 * e); p.setY(i, .012 + ed * (.05 + .022 * Math.cos(z / .98 * Math.PI * 6))); } soilGeo.computeVertexNormals(); }
   const soilTex = (() => { const cv = document.createElement('canvas'); cv.width = cv.height = 64; const g = cv.getContext('2d'), R2 = rng(31); g.fillStyle = '#e6e0da'; g.fillRect(0, 0, 64, 64); for (const v of [0, 21.3, 42.7, 64]) { const gr = g.createLinearGradient(0, v - 6, 0, v + 6); gr.addColorStop(0, 'rgba(60,40,28,0)'); gr.addColorStop(.5, 'rgba(60,40,28,.38)'); gr.addColorStop(1, 'rgba(60,40,28,0)'); g.fillStyle = gr; g.fillRect(0, v - 6, 64, 12); } for (let i = 0; i < 260; i++) { const v = R2(); g.fillStyle = v < .5 ? `rgba(70,50,35,${.18 + R2() * .2})` : `rgba(255,245,230,${.25 + R2() * .25})`; g.beginPath(); g.ellipse(R2() * 64, R2() * 64, .6 + R2() * 1.8, .5 + R2() * 1.2, R2() * 3, 0, 6.3); g.fill(); } const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; return t; })();
-  const soil = new THREE.InstancedMesh(soilGeo, new THREE.MeshToonMaterial({ color: 0xffffff, map: soilTex, gradientMap }), 600);
+  const soil = new THREE.InstancedMesh(soilGeo, realMat({ color: 0xffffff, map: soilTex, gradientMap }), 600);
   soil.count = 0; soil.receiveShadow = true; soil.frustumCulled = false; root.add(soil);
   soil.setColorAt(0, new THREE.Color(0x8b5a3a)); // 先建立 instanceColor，讓著色器編譯時就帶顏色
 
   // 樹木依 12×12 區域合批，畫面外區塊可剔除；松樹不再占用闊葉樹的空白實例。
   const trees = [...map.objs.values()].filter(o => o.type === 'tree');
   // 樹冠用凹凸葉團、松樹用鋸齒裙層、樹幹有根部外擴；頂點色做底暗頂亮的遮蔽感
-  const crownMat = new THREE.MeshToonMaterial({ color: 0xffffff, gradientMap, vertexColors: true });
-  const trunkMat = new THREE.MeshToonMaterial({ color: artColor(0x7a5236), gradientMap, vertexColors: true });
-  const NG = { crown: leafyCrown(.62, 1), top: leafyCrown(.62, 7), side: leafyCrown(.62, 13), pine: pineTier(0), trunk: trunkGeo() };
+  const crownMat = realMat({ color: 0xffffff, gradientMap, vertexColors: true });
+  const trunkMat = realMat({ color: artColor(0x7a5236), gradientMap, vertexColors: true });
+  const NG = { crown: leafCardCrown(.62, 1), top: leafCardCrown(.62, 7, 38), side: leafCardCrown(.62, 13, 38), pine: pineTier(0), trunk: trunkGeo() };
+  const pineMat = realMat({ color: 0xffffff, map: needleTex, vertexColors: true });
+  const leafMat = realMat({ color: 0xffffff, map: leafTex, alphaTest: .42, side: THREE.DoubleSide, vertexColors: true });
   const chunks = new Map(), treeLayers = [], cc = new THREE.Color();
   for (const o of trees) {
     const tile = key(Math.floor(o.x / 12), Math.floor(o.z / 12));
@@ -431,10 +451,10 @@ export function buildScene(scene, map) {
       treeLayers.push(mesh); root.add(mesh); return mesh;
     };
     chunk.trunk = layer('樹幹', NG.trunk, trunkMat, chunk.members.length);
-    chunk.crown = layer('樹冠', NG.crown, crownMat, leaves.length);
-    chunk.top = layer('樹冠上層', NG.top, crownMat, leaves.length);
-    chunk.side = layer('樹冠側層', NG.side, crownMat, leaves.length);
-    chunk.pine = layer('松樹冠', NG.pine, crownMat, pines.length * 3);
+    chunk.crown = layer('樹冠', NG.crown, leafMat, leaves.length);
+    chunk.top = layer('樹冠上層', NG.top, leafMat, leaves.length);
+    chunk.side = layer('樹冠側層', NG.side, leafMat, leaves.length);
+    chunk.pine = layer('松樹冠', NG.pine, pineMat, pines.length * 3);
     chunk.members.forEach((o, i) => { o.ti = i; o.chunk = chunk; o.v = R(); });
     leaves.forEach((o, i) => o.li = i); pines.forEach((o, i) => o.li = i);
   }
@@ -498,13 +518,13 @@ export function buildScene(scene, map) {
     list.forEach(([x, z, s], i) => { q.setFromAxisAngle(up, (x * 13 + z * 7) % 6.28); m4.compose(new THREE.Vector3(x, 0, z), q, new THREE.Vector3(s, s, s)); im.setMatrixAt(i, m4); if (colorFn) im.setColorAt(i, colorFn(c, i)); });
     im.receiveShadow = true; root.add(im); return im;
   };
-  const tuftIm = inst(crossGeo(.55, .38), new THREE.MeshToonMaterial({ map: tuftTex('grass'), alphaTest: .5, side: THREE.DoubleSide, gradientMap }), tufts, (c, i) => c.setHSL(.25 + (i % 7) * .006, .45, .62 + (i % 5) * .03));
+  const tuftIm = inst(crossGeo(.55, .38), realMat({ map: tuftTex('grass'), alphaTest: .5 }), tufts, (c, i) => c.setHSL(.25 + (i % 7) * .006, .45, .62 + (i % 5) * .03));
   const flowerCols = [0xff9ac0, 0xffffff, 0xffe066, 0x9ab8ff, 0xffb46a, 0xd8a0ff];
-  const flowerIm = inst(crossGeo(.5, .42), new THREE.MeshToonMaterial({ map: tuftTex('flower'), alphaTest: .5, side: THREE.DoubleSide, gradientMap }), flowers, (c, i) => c.setHex(flowerCols[i % flowerCols.length]));
+  const flowerIm = inst(crossGeo(.5, .42), realMat({ map: tuftTex('flower'), alphaTest: .5 }), flowers, (c, i) => c.setHex(flowerCols[i % flowerCols.length]));
   // 季節：地面與草叢整體調色（貼圖顏色 × 材質顏色）
   const SEASON_TINT = [
-    { ground: 0xf4fff0, far: 0x82c060, tuft: 0xf0fff0, flowers: true },
-    { ground: 0xffffff, far: 0x78b456, tuft: 0xffffff, flowers: true },
+    { ground: 0xf4fff0, far: 0x66924a, tuft: 0xf0fff0, flowers: true },
+    { ground: 0xffffff, far: 0x5e8a44, tuft: 0xffffff, flowers: true },
     // 秋：暖金色草地；冬：明亮雪白＋偏藍的影色（比照基建冬季活動的配色）
     { ground: 0xf8e2b8, far: 0xc89a48, tuft: 0xffc47a, flowers: false },
     { ground: 0x8e9cb4, far: 0xe4ecf4, tuft: 0x9aa8be, flowers: false, snow: 0xb2bdcc },
@@ -665,7 +685,7 @@ function makeBuilding(b, glows) {
   // 正面直向面板縫
   for (let px = b.x + 1; px < b.x + b.w - .5; px += 1) add(GEO.box, M(0xb8bcc4), px, b.h / 2 + .4, front + .01, .04, b.h - .6, .02, false);
   // 警示斜紋帶
-  const hz = new THREE.MeshToonMaterial({ map: hazard().clone(), gradientMap }); hz.map.repeat.set(b.w * 1.5, 1); hz.map.needsUpdate = true;
+  const hz = realMat({ map: hazard().clone(), gradientMap }); hz.map.repeat.set(b.w * 1.5, 1); hz.map.needsUpdate = true;
   add(GEO.box, hz, cx, .86, front + .02, b.w - .2, .12, .02, false);
   // 青色燈帶（夜裡發光）
   const strip = glowMat(0x5ee6f0); glows.push(strip);
@@ -730,7 +750,7 @@ function makeBuilding(b, glows) {
     const c = document.createElement('canvas'); c.width = 128; c.height = 16; const x = c.getContext('2d');
     for (let k = 0; k < 8; k++) { x.fillStyle = k % 2 ? '#ffffff' : hex(b.accent); x.fillRect(k * 16, 0, 16, 16); }
     const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
-    const aw = new THREE.Mesh(awningGeo(b.w - .3, 1), new THREE.MeshToonMaterial({ map: tex, side: THREE.DoubleSide, gradientMap }));
+    const aw = new THREE.Mesh(awningGeo(b.w - .3, 1), realMat({ map: tex, side: THREE.DoubleSide, gradientMap }));
     aw.position.set(cx, 2.1, front + .4); aw.rotation.x = -1.0; aw.castShadow = true; g.add(aw);
     const val = new THREE.Mesh(new THREE.PlaneGeometry(b.w - .3, .26), valanceMat(b.accent)); val.position.set(cx, 1.68, front + .82); g.add(val);
     add(GEO.box, MAT.window, b.x + 1.25, 1.25, front + .05, 1.7, 1, .03, false);
@@ -771,7 +791,7 @@ function makeBoard(x, z) {
 function makeMuseum(x, z) {
   const g = new THREE.Group();
   const base = new THREE.Mesh(GEO.box, M(0x3d424b)); base.scale.set(1, .5, .7); base.position.set(x + .5, .25, z + .5); base.castShadow = base.receiveShadow = true; g.add(base);
-  const glass = new THREE.Mesh(GEO.box, new THREE.MeshToonMaterial({ color: 0xbfe6ea, gradientMap, transparent: true, opacity: .45 })); glass.scale.set(.92, .6, .62); glass.position.set(x + .5, .8, z + .5); g.add(glass);
+  const glass = new THREE.Mesh(GEO.box, realMat({ color: 0xbfe6ea, gradientMap, transparent: true, opacity: .45 })); glass.scale.set(.92, .6, .62); glass.position.set(x + .5, .8, z + .5); g.add(glass);
   const cols = [0xff8a2a, 0x2ec4d6, 0xe8c860];
   for (let i = 0; i < 3; i++) { const c = new THREE.Mesh(GEO.crystal, M(cols[i])); c.scale.set(.7, 1.1, .7); c.position.set(x + .22 + i * .28, .66, z + .5); g.add(c); }
   const top = new THREE.Mesh(GEO.box, M(0x2b2f36)); top.scale.set(1.05, .06, .75); top.position.set(x + .5, 1.13, z + .5); g.add(top);
@@ -798,7 +818,7 @@ function makeFountain(x, z) {
   void w; return g;
 }
 const LAMP_IRON = M(0x2f3a40);
-const LAMP_BULB = new THREE.MeshToonMaterial({ color: 0xfff1c8, emissive: 0xffc860, emissiveIntensity: 0, gradientMap });
+const LAMP_BULB = realMat({ color: 0xfff1c8, emissive: 0xffc860, emissiveIntensity: 0, gradientMap });
 // 把群組內的網格依材質合併（只保留位置與法線，適用沒有貼圖的靜態小物件）
 function mergeByMaterial(group) {
   group.updateMatrixWorld(true);
@@ -973,7 +993,7 @@ function valanceMat(col) {
   for (let k = 0; k < 8; k++) { x.fillStyle = k % 2 ? '#ffffff' : hex(col); x.beginPath(); x.moveTo(k * 32, 0); x.lineTo(k * 32 + 32, 0); x.lineTo(k * 32 + 32, 18); x.quadraticCurveTo(k * 32 + 16, 40, k * 32, 18); x.fill(); }
   x.fillStyle = 'rgba(0,0,0,.18)'; x.fillRect(0, 0, 256, 3);
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
-  const m = new THREE.MeshToonMaterial({ map: t, alphaTest: .5, side: THREE.DoubleSide, gradientMap }); valanceCache.set(col, m); return m;
+  const m = realMat({ map: t, alphaTest: .5, side: THREE.DoubleSide, gradientMap }); valanceCache.set(col, m); return m;
 }
 function makeStall(def) {
   const m = def.m, g = new THREE.Group(), inner = new THREE.Group(); g.add(inner);
@@ -993,7 +1013,7 @@ function makeStall(def) {
   const c = document.createElement('canvas'); c.width = 128; c.height = 16; const x2 = c.getContext('2d');
   for (let k = 0; k < 8; k++) { x2.fillStyle = k % 2 ? '#ffffff' : hex(col); x2.fillRect(k * 16, 0, 16, 16); }
   const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
-  const aw = new THREE.Mesh(awningGeo(3.2, 1.9), new THREE.MeshToonMaterial({ map: tex, side: THREE.DoubleSide, gradientMap }));
+  const aw = new THREE.Mesh(awningGeo(3.2, 1.9), realMat({ map: tex, side: THREE.DoubleSide, gradientMap }));
   aw.position.set(0, 2.25, .05); aw.rotation.x = -1.25; aw.castShadow = true; inner.add(aw);
   const val = new THREE.Mesh(new THREE.PlaneGeometry(3.2, .3), valanceMat(col)); val.position.set(0, 1.83, .97); inner.add(val);
   const sign = new THREE.Mesh(new THREE.PlaneGeometry(2.6, .55), new THREE.MeshBasicMaterial({ map: labelTex(m.title.length > 7 ? m.title.slice(0, 7) : m.title, '#24282f', '#fff', hex(col)) }));
@@ -1032,7 +1052,7 @@ export function makeCrop(id, stage) {
   g.add(makeCropMesh(id, stage, c)); return g;
 }
 const rockMats = new Map();
-const rockMat = c => { if (!rockMats.has(c)) rockMats.set(c, new THREE.MeshToonMaterial({ color: artColor(c), gradientMap, vertexColors: true })); return rockMats.get(c); };
+const rockMat = c => { if (!rockMats.has(c)) rockMats.set(c, realMat({ color: artColor(c), gradientMap, vertexColors: true })); return rockMats.get(c); };
 export function makeRock(o) {
   const r = ROCKS[o.kind], g = new THREE.Group();
   const s = r.small ? .55 : o.kind === 'big' ? 1.25 : 1;
@@ -1043,7 +1063,7 @@ export function makeRock(o) {
   const pb = new THREE.Mesh(rockGeo((seed + 3) % 6, .7), rm); pb.scale.setScalar(.38 * s); pb.position.set(-.3 * s, .06, .22 * s); pb.rotation.y = seed; pb.castShadow = true; g.add(pb);
   if (o.kind === 'big') { const b2 = new THREE.Mesh(rockGeo((seed + 1) % 6, .8), rockMat(0x9a948a)); b2.scale.set(.75, .7, .65); b2.position.set(.22, .5, .1); b2.rotation.y = 1; b2.castShadow = true; g.add(b2); }
   else {
-    const cm = new THREE.MeshToonMaterial({ color: r.crystal, emissive: r.crystal, emissiveIntensity: .45, gradientMap, vertexColors: true });
+    const cm = realMat({ color: r.crystal, emissive: r.crystal, emissiveIntensity: .45, gradientMap, vertexColors: true });
     const n = r.small ? 2 : 4;
     for (let k = 0; k < n; k++) {
       const c = new THREE.Mesh(crystalGeo, cm); const a = (o.rot || 0) + k * 1.7, big = (r.small ? .55 : 1) * (k === 0 ? 1.25 : .7 + (k % 2) * .25);
@@ -1089,7 +1109,7 @@ function loadFurni(id) {
   // 同系列家具共用一張貼圖與材質（assets/furni/_tex/）
   const url = new URL(base + it.model.tex, location.href).href;
   let mat = furniMats.get(url);
-  if (!mat) { const tex = texLoader.load(url); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4; mat = new THREE.MeshToonMaterial({ map: tex, gradientMap, side: THREE.DoubleSide, alphaTest: .4 }); furniMats.set(url, mat); }
+  if (!mat) { const tex = texLoader.load(url); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4; mat = realMat({ map: tex, gradientMap, side: THREE.DoubleSide, alphaTest: .4 }); furniMats.set(url, mat); }
   const p = fetch(base + 'model.obj').then(r => r.text()).then(t => {
     const g = parseObj(t, it.model.groups), b = g.boundingBox, w = Math.max(b.max.x - b.min.x, b.max.z - b.min.z) || 1, s = it.model.size / w;
     g.translate(-(b.min.x + b.max.x) / 2, -b.min.y, -(b.min.z + b.max.z) / 2); g.scale(s, s, s);
@@ -1104,14 +1124,18 @@ function makeFurniModel(id, x, z) {
   return g;
 }
 // 可放置物：灌溉裝置、家具、生息演算設施。glow＝夜間發光材質（交給主程式調亮度）
+const SAPLING_CROWN = leafCardCrown(.5, 5, 36);
+const SAPLING_LEAF = realMat({ color: artColor(0x5aa860), map: leafTex, alphaTest: .42, side: THREE.DoubleSide, vertexColors: true });
 export function makePlaced(id, x, z, stage = 0) {
   if (id === 'sprinkler') return makeSprinkler(x, z);
   if (ITEMS[id]?.model) return makeFurniModel(id, x, z);
   const g = new THREE.Group(), add = (geo, mat, px, py, pz, sx = 1, sy = 1, sz = 1) => { const m = new THREE.Mesh(geo, mat); m.position.set(px, py, pz); m.scale.set(sx, sy, sz); m.castShadow = true; m.receiveShadow = true; g.add(m); return m; };
-  const B = GEO.box, C = GEO.cyl, S = GEO.ball;
+  const B = GEO.rbox, C = GEO.cyl, S = GEO.smooth;
   const planterBox = (px, pz, w, rice) => {
     add(B, M(0x8a6240), px, .18, pz, w, .36, .55); add(B, M(0x4f321f), px, .37, pz, w - .08, .04, .47);
-    for (let k = 0; k < Math.round(w * 6); k++) { const sx = px - w / 2 + .1 + (k % Math.round(w * 3)) * .16, sz = pz + (k < w * 3 ? -.1 : .12); add(GEO.crystal, M(rice ? 0x9ab85a : 0x4f9a4a), sx, .5, sz, .4, 1.3, .4); if (rice) add(GEO.crystal, M(0xe8c860), sx, .68, sz, .3, .6, .3); }
+    // 種植箱裡放與田裡相同的作物模型
+    const n = Math.max(2, Math.round(w * 3));
+    for (let k = 0; k < n; k++) { const m = makeCropMesh(rice ? 'rice' : 'licorice', rice ? 3 : 2, CROPS[rice ? 'rice' : 'licorice']); m.scale.setScalar(.55); m.position.set(px - w / 2 + (k + .5) * w / n, .38, pz); m.rotation.y = k * 2.1; g.add(m); }
   };
   if (id === 'd_bench' || id === 's_bench') {
     const wood = M(id === 's_bench' ? 0xc89a68 : 0xa77b52);
@@ -1161,7 +1185,7 @@ export function makePlaced(id, x, z, stage = 0) {
     add(S, M(0xf7a8c6), 0, .72, 0, .14, .14, .14);
   } else if (id === 'd_trophy') {
     add(B, M(0x2b2f36), 0, .25, 0, .4, .5, .4);
-    const gold = new THREE.MeshToonMaterial({ color: 0xf4c430, emissive: 0x6a4a10, emissiveIntensity: .4, gradientMap });
+    const gold = realMat({ color: 0xf4c430, emissive: 0x6a4a10, emissiveIntensity: .4, gradientMap });
     add(new THREE.CylinderGeometry(.05, .08, .25, 8), gold, 0, .62, 0);
     add(new THREE.CylinderGeometry(.2, .08, .3, 10), gold, 0, .88, 0);
     for (const dx of [-.22, .22]) add(new THREE.TorusGeometry(.07, .02, 4, 8), gold, dx, .9, 0);
@@ -1249,8 +1273,9 @@ export function makePlaced(id, x, z, stage = 0) {
     // 果樹：stage 0 樹苗、1 小樹、2 成樹（成樹掛上當季顏色的果實點綴）
     const k = [.35, .65, 1][stage], fruit = FRUITS[ITEMS[id].fruit];
     add(GEO.cyl6, MAT.trunk, 0, .45 * k, 0, .1 * k + .03, .9 * k, .1 * k + .03);
-    add(S, M(0x5aa860), 0, 1.05 * k + .1, 0, 1.1 * k, .9 * k, 1.1 * k);
-    add(S, M(0x6fc070), .18 * k, 1.35 * k + .1, .1 * k, .7 * k, .6 * k, .7 * k);
+    // 樹冠用與野外樹木相同的葉片卡
+    add(SAPLING_CROWN, SAPLING_LEAF, 0, 1.05 * k + .1, 0, 1.1 * k, .9 * k, 1.1 * k);
+    add(SAPLING_CROWN, SAPLING_LEAF, .18 * k, 1.35 * k + .1, .1 * k, .7 * k, .6 * k, .7 * k);
     if (stage === 2) for (let i = 0; i < 6; i++) { const a = i / 6 * Math.PI * 2; add(S, M(fruit.hex), Math.cos(a) * .48, 1.05 + (i % 2) * .25, Math.sin(a) * .48, .14, .14, .14); }
   } else if (id === 'm_keg') {
     // 發酵槽：木桶＋鐵箍＋龍頭
@@ -1260,7 +1285,7 @@ export function makePlaced(id, x, z, stage = 0) {
     add(C, M(0x8a9099), 0, .3, .4, .08, .1, .08).rotation.x = Math.PI / 2; add(C, M(0xf4c430), 0, .86, 0, .2, .04, .2);
   } else if (id === 'm_jar') {
     // 保存罐：玻璃罐＋蓋子
-    add(new THREE.CylinderGeometry(.28, .3, .62, 12), new THREE.MeshToonMaterial({ color: 0xbfe6ea, gradientMap, transparent: true, opacity: .55 }), 0, .32, 0);
+    add(new THREE.CylinderGeometry(.28, .3, .62, 12), realMat({ color: 0xbfe6ea, gradientMap, transparent: true, opacity: .55 }), 0, .32, 0);
     add(new THREE.CylinderGeometry(.24, .26, .38, 12), M(0xe5552f), 0, .24, 0);
     add(C, M(0x5a5f68), 0, .68, 0, .3, .08, .3); add(B, M(0xf2ead8), 0, .4, .29, .3, .16, .01);
   } else if (id === 'm_lure') {
@@ -1277,7 +1302,7 @@ const bugGeo = { body: new THREE.SphereGeometry(.13, 10, 7), crys: new THREE.Oct
 export function makeBug(def) {
   const g = new THREE.Group(), inner = new THREE.Group(); g.add(inner);
   const body = new THREE.Mesh(bugGeo.body, M(def.col[0])); body.scale.set(1.25, .7, .9); body.position.y = .09; body.castShadow = true; inner.add(body);
-  const cm = new THREE.MeshToonMaterial({ color: def.col[1], emissive: def.col[1], emissiveIntensity: def.night ? .9 : .35, gradientMap });
+  const cm = realMat({ color: def.col[1], emissive: def.col[1], emissiveIntensity: def.night ? .9 : .35, gradientMap });
   for (let k = 0; k < 3; k++) { const c = new THREE.Mesh(bugGeo.crys, cm); c.position.set(-.06 + k * .06, .17 + (k === 1 ? .03 : 0), 0); c.scale.set(.8, 1.3, .8); inner.add(c); }
   const eye = new THREE.Mesh(new THREE.SphereGeometry(.025, 6, 4), MAT.dark); eye.position.set(.15, .12, 0); inner.add(eye);
   if (def.fly) {
@@ -1292,8 +1317,9 @@ export function makeBug(def) {
 export function makeAnimal(d) {
   const g = new THREE.Group(), inner = new THREE.Group(); g.add(inner);
   const add = (geo, col, x, y, z, sx, sy, sz) => { const m = new THREE.Mesh(geo, typeof col === 'number' ? M(col) : col); m.position.set(x, y, z); m.scale.set(sx, sy, sz); m.castShadow = true; inner.add(m); return m; };
-  const S = GEO.ball, B = GEO.box;
-  const eyes = (y, z, w) => { for (const s of [-1, 1]) add(S, 0x1a1a20, s * w, y, z, .07, .08, .05); };
+  const S = GEO.smooth, B = GEO.rbox;
+  // 眼睛加反光點、臉頰加淡紅，讓動物有神
+  const eyes = (y, z, w) => { for (const s of [-1, 1]) { add(S, 0x1a1a20, s * w, y, z, .07, .08, .05); add(S, 0xffffff, s * w + .012, y + .02, z + .022, .022, .022, .012); add(S, 0xf0a0a0, s * (w + .05), y - .05, z - .01, .06, .035, .03); } };
   if (d.shape === 'hopper') {
     add(S, d.body, 0, .38, 0, .5, .45, .62); add(S, d.belly, 0, .32, .12, .36, .3, .4);
     add(S, d.body, 0, .62, .3, .36, .34, .34); eyes(.66, .46, .09);
@@ -1306,7 +1332,7 @@ export function makeAnimal(d) {
     for (const s of [-1, 1]) { add(GEO.coneS, d.horn, s * .15, .62, .45, .07, .2, .07).rotation.z = -s * .9; for (const zz of [-.22, .22]) add(B, d.body, s * .22, .12, zz, .12, .24, .12); }
   } else if (d.shape === 'crab') {
     add(S, d.body, 0, .25, 0, .7, .3, .55); add(GEO.rock, d.belly, 0, .4, -.05, .9, .55, .8);
-    if (d.horn === 0x9ff0ff) for (let k = 0; k < 3; k++) add(GEO.crystal, new THREE.MeshToonMaterial({ color: 0x9ff0ff, emissive: 0x9ff0ff, emissiveIntensity: .4, gradientMap }), -.1 + k * .1, .55, -.05, .7, 1.2, .7);
+    if (d.horn === 0x9ff0ff) for (let k = 0; k < 3; k++) add(GEO.crystal, realMat({ color: 0x9ff0ff, emissive: 0x9ff0ff, emissiveIntensity: .4, gradientMap }), -.1 + k * .1, .55, -.05, .7, 1.2, .7);
     eyes(.38, .26, .1);
     for (const s of [-1, 1]) { add(S, d.horn, s * .38, .22, .25, .2, .16, .2); add(GEO.crystal, d.horn, s * .45, .25, .38, .9, .7, .9); for (let k = 0; k < 3; k++) add(B, d.body, s * .32, .1, -.15 + k * .12, .3, .04, .04).rotation.z = s * .5; }
   } else if (d.shape === 'bird') {
@@ -1314,7 +1340,7 @@ export function makeAnimal(d) {
     add(S, d.body, 0, .64, .18, .3, .3, .3); eyes(.68, .31, .07);
     add(GEO.coneS, 0xf4c430, 0, .63, .36, .06, .14, .06).rotation.x = Math.PI / 2;
     for (const s of [-1, 1]) { add(S, d.body, s * .25, .42, -.02, .12, .26, .36).rotation.z = s * .3; add(B, 0xe8a030, s * .1, .08, 0, .04, .16, .04); }
-    const tail = new THREE.MeshToonMaterial({ color: d.horn, emissive: d.horn, emissiveIntensity: .5, gradientMap });
+    const tail = realMat({ color: d.horn, emissive: d.horn, emissiveIntensity: .5, gradientMap });
     add(S, tail, 0, .45, -.3, .14, .2, .26);
   }
   g.scale.setScalar(d.s || 1);
@@ -1353,7 +1379,7 @@ export function makeMailbox() {
 // 漂流瓶：沙灘上斜插的瓶子，裡面捲著紙條
 export function makeBottle() {
   const g = new THREE.Group(), inner = new THREE.Group(); g.add(inner);
-  const glass = new THREE.MeshToonMaterial({ color: 0x9fe0d0, gradientMap, transparent: true, opacity: .75 });
+  const glass = realMat({ color: 0x9fe0d0, gradientMap, transparent: true, opacity: .75 });
   const b = new THREE.Mesh(new THREE.CylinderGeometry(.09, .09, .3, 10), glass); b.position.y = .15; inner.add(b);
   const n = new THREE.Mesh(new THREE.CylinderGeometry(.04, .06, .1, 8), glass); n.position.y = .35; inner.add(n);
   const c = new THREE.Mesh(new THREE.CylinderGeometry(.045, .045, .05, 8), M(0x8a5a3a)); c.position.y = .42; inner.add(c);

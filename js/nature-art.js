@@ -45,6 +45,57 @@ export function leafyCrown(r = .62, seed = 1) {
   return shadeByHeight(g, .7, 1.08);
 }
 
+// 葉片貼圖：一簇簇小葉（白～灰，乘上實例色），透明背景；左下角留一塊實心區給樹冠內核取樣
+export const leafTex = (() => {
+  const S = 256, cv = document.createElement('canvas'); cv.width = cv.height = S; const c = cv.getContext('2d');
+  let sd = 11; const R = () => (sd = (sd * 16807) % 2147483647) / 2147483647;
+  for (let i = 0; i < 260; i++) {
+    const x = 20 + R() * 216, y = 20 + R() * 216; if (Math.hypot(x - 128, y - 128) > 110) continue;
+    const a = R() * 6.28, l = 9 + R() * 9, v = 172 + Math.floor(R() * 83);
+    c.save(); c.translate(x, y); c.rotate(a);
+    c.fillStyle = `rgb(${v - 10},${v},${v - 25})`; c.beginPath(); c.ellipse(0, 0, l, l * .42, 0, 0, 6.3); c.fill();
+    c.strokeStyle = `rgba(40,50,30,.35)`; c.lineWidth = 1; c.beginPath(); c.moveTo(-l, 0); c.lineTo(l, 0); c.stroke();
+    c.restore();
+  }
+  c.fillStyle = 'rgb(150,160,130)'; c.fillRect(0, S - 12, 12, 12);
+  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
+})();
+// 松針貼圖：沿旋轉體 v 方向向下斜的細針，重複貼在松樹層上
+export const needleTex = (() => {
+  const S = 128, cv = document.createElement('canvas'); cv.width = cv.height = S; const c = cv.getContext('2d');
+  let sd = 23; const R = () => (sd = (sd * 16807) % 2147483647) / 2147483647;
+  c.fillStyle = '#9aa592'; c.fillRect(0, 0, S, S);
+  for (let i = 0; i < 900; i++) { const x = R() * S, y = R() * S, v = 110 + Math.floor(R() * 145), l = 5 + R() * 8, a = Math.PI / 2 + (R() - .5) * .9; c.strokeStyle = `rgb(${v - 8},${v},${v - 14})`; c.lineWidth = .8 + R() * .6; c.beginPath(); c.moveTo(x, y); c.lineTo(x + Math.cos(a) * l, y + Math.sin(a) * l); c.stroke(); }
+  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(6, 2); t.anisotropy = 4; return t;
+})();
+// 寫實樹冠：實心內核＋一圈朝外的葉片卡（透明裁切），法線取球面方向，光照柔和
+export function leafCardCrown(r = .62, seed = 1, n = 46) {
+  let sd = seed * 977 + 3; const R = () => (sd = (sd * 16807) % 2147483647) / 2147483647;
+  const pos = [], nor = [], uv = [], col = [], idx = [];
+  const core = smooth(new THREE.IcosahedronGeometry(r * .8, 2)); core.computeVertexNormals();
+  const cp = core.attributes.position, cn = core.attributes.normal;
+  for (let i = 0; i < cp.count; i++) { pos.push(cp.getX(i), cp.getY(i) * .9, cp.getZ(i)); nor.push(cn.getX(i), cn.getY(i), cn.getZ(i)); uv.push(.02, .02); const k = .55 + .35 * (cp.getY(i) / (r * .8) * .5 + .5); col.push(k, k, k); }
+  for (let i = 0; i < core.index.count; i++) idx.push(core.index.getX(i));
+  const up = new THREE.Vector3(0, 1, 0), d = new THREE.Vector3(), t1 = new THREE.Vector3(), t2 = new THREE.Vector3();
+  for (let i = 0; i < n; i++) {
+    const y = 1 - 2 * (i + .5) / n, rr = Math.sqrt(1 - y * y), th = i * 2.39996 + R() * .5;
+    d.set(Math.cos(th) * rr, y, Math.sin(th) * rr).normalize();
+    const c0 = d.clone().multiplyScalar(r * (.82 + R() * .2)); c0.y *= .9;
+    t1.crossVectors(d, Math.abs(d.y) > .9 ? new THREE.Vector3(1, 0, 0) : up).normalize(); t2.crossVectors(d, t1).normalize();
+    const roll = R() * 6.28, ca = Math.cos(roll), sa = Math.sin(roll), s = r * (.62 + R() * .25);
+    const a = t1.clone().multiplyScalar(ca).add(t2.clone().multiplyScalar(sa)).multiplyScalar(s), b = t1.clone().multiplyScalar(-sa).add(t2.clone().multiplyScalar(ca)).multiplyScalar(s);
+    const base = pos.length / 3, shade = .62 + .45 * (d.y * .5 + .5);
+    for (const [u, v] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+      const p = c0.clone().addScaledVector(a, u).addScaledVector(b, v).addScaledVector(d, .08 * s);
+      pos.push(p.x, p.y, p.z); const nn = p.clone().normalize(); nor.push(nn.x, nn.y, nn.z); uv.push((u + 1) / 2, (v + 1) / 2); col.push(shade, shade, shade);
+    }
+    idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setIndex(idx); g.computeBoundingSphere();
+  return g;
+}
+
 // 松樹層：外緣鋸齒、略下垂的裙狀錐
 export function pineTier(seed = 0) {
   const seg = 24, g = new THREE.LatheGeometry([[0, -.6], [.5, -.6], [.64, -.5], [.48, -.28], [.32, .02], [.17, .32], [0, .62]].map(([x, y]) => new THREE.Vector2(x, y)), seg);

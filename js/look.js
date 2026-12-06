@@ -18,21 +18,24 @@ const _c = new THREE.Color(), _hsl = {};
 export function artColor(color) {
   _c.set(color).getHSL(_hsl);
   let { h, s, l } = _hsl;
-  if (l > .08 && l < .95) {
-    s = Math.min(1, s + (1 - s) * .12 * (1 - s));
-    l = l + (1 - l) * .07 * (l > .2 ? 1 : l / .2);
-  }
+  // 寫實風：稍微降低彩度，避免塑膠玩具感
+  if (l > .08 && l < .95) s *= .86;
   return _c.setHSL(h, s, l).getHex();
 }
 
+// 寫實材質：物理光照（PBR）的粗糙非金屬表面；沿用舊參數（gradientMap 會被忽略）
+export function realMat(o = {}) {
+  const { gradientMap: _g, flatShading, ...rest } = o;
+  return new THREE.MeshStandardMaterial({ roughness: .86, metalness: 0, ...rest });
+}
 const toonCache = new Map();
-// 卡通材質；同色同參數共用一個材質
+// 共用材質；同色同參數共用一個材質（名稱保留 toon 以相容舊呼叫）
 export function toon(color, o = {}) {
   color = artColor(color);
   const { flatShading, ...rest } = o;
   const k = color + JSON.stringify(rest, (key, v) => (v && v.isTexture ? v.uuid : v));
   if (!Object.keys(rest).some(x => x === 'map' || x === 'transparent' || x === 'emissive') && toonCache.has(k)) return toonCache.get(k);
-  const m = new THREE.MeshToonMaterial({ color, gradientMap, ...rest });
+  const m = realMat({ color, ...rest });
   if (!rest.map && !rest.transparent && !rest.emissive) toonCache.set(k, m);
   return m;
 }
@@ -56,7 +59,7 @@ export class Batch {
       const bg = new THREE.BufferGeometry();
       bg.setAttribute('position', new THREE.BufferAttribute(pos, 3)); bg.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
       bg.computeBoundingSphere();
-      const mat = opts.emissive ? new THREE.MeshToonMaterial({ color: artColor(color), gradientMap, emissive: opts.emissive, emissiveIntensity: opts.ei ?? .6 }) : toon(color);
+      const mat = opts.emissive ? realMat({ color: artColor(color), emissive: opts.emissive, emissiveIntensity: opts.ei ?? .6 }) : toon(color);
       const mesh = new THREE.Mesh(bg, mat); mesh.castShadow = castShadow; mesh.receiveShadow = receiveShadow;
       parent.add(mesh); out.push(mesh);
     }
@@ -78,15 +81,14 @@ void main(){
   float d0 = D(vec2(0.0));
   float dl = D(vec2(-px.x, 0.0)), dr = D(vec2(px.x, 0.0)), du = D(vec2(0.0, px.y)), dd = D(vec2(0.0, -px.y));
   float lap = (dl + dr + du + dd - 4.0 * d0) / max(d0, 0.001);
-  float edge = smoothstep(0.02, 0.07, lap);
-  edge *= 1.0 - smoothstep(90.0, 190.0, d0);
-  // 線條＝接近小人線稿的深藍褐色，保留一點底色
-  vec3 inkc = mix(vec3(0.075, 0.07, 0.10), c * 0.3, 0.35);
-  c = mix(c, inkc, edge * 0.88);
-  // 調色：拉高飽和與對比，貼近小人的鮮明配色；暖色調、暗角
+  // 寫實：不畫線稿；只在深度落差處加一點接觸陰影（簡易遮蔽感）
+  float occ = smoothstep(0.02, 0.12, lap) * (1.0 - smoothstep(60.0, 160.0, d0));
+  c *= 1.0 - occ * 0.22;
+  // ACES 電影色調映射＋輕微調色
+  c *= 1.08;
+  c = clamp((c * (2.51 * c + 0.03)) / (c * (2.43 * c + 0.59) + 0.14), 0.0, 1.0);
   float l = dot(c, vec3(0.299, 0.587, 0.114));
-  c = mix(vec3(l), c, 1.16);
-  c = (c - 0.5) * 1.06 + 0.5;
+  c = mix(vec3(l), c, 1.05);
   c *= mix(vec3(1.025, 1.01, 0.99), vec3(0.93, 0.98, 1.07), night);
   c += vec3(0.008, 0.010, 0.014) * (1.0 - smoothstep(0.0, 0.4, l));
   vec2 q = vUv - 0.5; c *= 1.0 - dot(q, q) * 0.23;
@@ -136,7 +138,7 @@ export function makeSky(scene) {
   dome.renderOrder = -10; dome.frustumCulled = false; scene.add(dome);
   // 雲：扁平的卡通雲團，慢慢飄
   const clouds = new THREE.Group(); scene.add(clouds);
-  const cm = new THREE.MeshToonMaterial({ color: 0xffffff, gradientMap, fog: false, emissive: 0x8aa0b8, emissiveIntensity: .35 });
+  const cm = realMat({ color: 0xffffff, fog: false, emissive: 0x8aa0b8, emissiveIntensity: .35 });
   const geo = new THREE.IcosahedronGeometry(1, 2);
   for (let i = 0; i < 16; i++) {
     const c = new THREE.Group();
