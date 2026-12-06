@@ -5,9 +5,9 @@ const COLORS = { use: '#70dfdc', talk: '#70dfdc', ready: '#f4d487', tool: '#efb4
 function badgeTexture(kind) {
   const cv = document.createElement('canvas'); cv.width = cv.height = 96;
   const g = cv.getContext('2d'), color = COLORS[kind];
-  g.fillStyle = 'rgba(26,39,46,.9)'; g.strokeStyle = color; g.lineWidth = 5;
+  g.fillStyle = 'rgba(255,250,236,.95)'; g.strokeStyle = color; g.lineWidth = 5;
   g.beginPath(); g.arc(48, 48, 36, 0, Math.PI * 2); g.fill(); g.stroke();
-  g.strokeStyle = '#fff9e9'; g.fillStyle = '#fff9e9'; g.lineWidth = 5; g.lineCap = 'round'; g.lineJoin = 'round';
+  g.strokeStyle = '#6b5838'; g.fillStyle = '#6b5838'; g.lineWidth = 5; g.lineCap = 'round'; g.lineJoin = 'round';
   if (kind === 'talk') {
     g.beginPath(); g.roundRect(27, 31, 43, 30, 9); g.stroke();
     g.beginPath(); g.moveTo(36, 62); g.lineTo(31, 70); g.lineTo(48, 62); g.stroke();
@@ -73,9 +73,9 @@ export class InteractionHints {
       // 過長的配方提示留在原本畫面下方；物件標籤保留短而清楚的名稱。
       const short = text.length > 23 ? text.slice(0, 22) + '…' : text;
       const width = Math.min(750, g.measureText(short).width + 46), left = (768 - width) / 2;
-      g.fillStyle = 'rgba(24,36,44,.94)'; g.beginPath(); g.roundRect(left, 14, width, 66, 14); g.fill();
+      g.fillStyle = 'rgba(255,250,236,.97)'; g.beginPath(); g.roundRect(left, 14, width, 66, 33); g.fill();
       g.fillStyle = COLORS[focus.kind]; g.fillRect(left + 12, 29, 4, 35);
-      g.fillStyle = '#fff9e9'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(short, 390, 47);
+      g.fillStyle = '#6b5838'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(short, 390, 47);
       this.labelTexture.needsUpdate = true;
     }
   }

@@ -1,10 +1,10 @@
 import * as THREE from '../vendor/three.module.min.js';
-import { rockGeo } from './nature-art.js';
+import { rockGeo, roundBox } from './nature-art.js';
 import { Batch,toon,gradientMap, realMat } from './look.js';
 import { FRONTIER,TIMBER_NODES,GREEN_BEDS,FRONTIER_SOLIDS } from './frontier-data.js';
 // 三區各自合批，沿用低面數卡通材質；不增加點光源或逐幀粒子。
 export function buildFrontierArt(scene,map){
- const root=new THREE.Group();scene.add(root);const box=new THREE.BoxGeometry(1,1,1),cyl=new THREE.CylinderGeometry(.5,.5,1,10),rock=rockGeo(4,.85).clone().scale(1.3,1.3,1.3),batches=new Map(),stumps=[];
+ const root=new THREE.Group();scene.add(root);const box=roundBox,cyl=new THREE.CylinderGeometry(.5,.5,1,16),rock=rockGeo(4,.85).clone().scale(1.3,1.3,1.3),batches=new Map(),stumps=[];
  const part=(zone,g,col,x,y,z,sx,sy,sz,rx=0,ry=0,rz=0)=>{if(!batches.has(zone))batches.set(zone,new Batch());batches.get(zone).add(g,col,new THREE.Matrix4().compose(new THREE.Vector3(x,y,z),new THREE.Quaternion().setFromEuler(new THREE.Euler(rx,ry,rz)),new THREE.Vector3(sx,sy,sz)));};
  const b=(zone,col,x,y,z,sx,sy,sz,rx=0,ry=0,rz=0)=>part(zone,box,col,x,y,z,sx,sy,sz,rx,ry,rz);
  const dark=0x34454c,white=0xd9e0d9,wood=0x92704b,cyan=0x57cbd0;

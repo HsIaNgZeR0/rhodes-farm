@@ -96,45 +96,77 @@ export function leafCardCrown(r = .62, seed = 1, n = 46) {
   return g;
 }
 
-// 松樹層：外緣鋸齒、略下垂的裙狀錐
-export function pineTier(seed = 0) {
-  const seg = 24, g = new THREE.LatheGeometry([[0, -.6], [.5, -.6], [.64, -.5], [.48, -.28], [.32, .02], [.17, .32], [0, .62]].map(([x, y]) => new THREE.Vector2(x, y)), seg);
-  const p = g.attributes.position;
-  for (let i = 0; i < p.count; i++) {
-    const x = p.getX(i), y = p.getY(i), z = p.getZ(i), r = Math.hypot(x, z); if (r < .01) continue;
-    const a = Math.atan2(z, x), tooth = (Math.cos(a * 12 + seed) * .5 + .5);
-    if (y < -.45) { p.setY(i, y - tooth * .1); const k = 1 + tooth * .1; p.setX(i, x * k); p.setZ(i, z * k); }
-    else { const k = 1 + (fbm(x * 3 + seed, y * 3, z * 3) - .5) * .18; p.setX(i, x * k); p.setZ(i, z * k); }
+// 動森風樹冠：圓滾滾的一大團，表面只有幾個柔和大鼓包，底部略收平
+export function acCrown(r = .62, seed = 1) {
+  const g = smooth(new THREE.IcosahedronGeometry(r, 4)), p = g.attributes.position, v = new THREE.Vector3();
+  const bumps = []; let sd = seed * 131 + 7; const R = () => (sd = (sd * 16807) % 2147483647) / 2147483647;
+  for (let i = 0; i < 9; i++) { const y = R() * 1.6 - .5, a = R() * 6.28, rr = Math.sqrt(Math.max(0, 1 - y * y)); bumps.push(new THREE.Vector3(Math.cos(a) * rr, y, Math.sin(a) * rr).normalize()); }
+  for (let k = 0; k < p.count; k++) {
+    v.fromBufferAttribute(p, k); const n = v.clone().normalize();
+    let d = 1; for (const b of bumps) d += Math.max(0, n.dot(b) - .7) / .3 * .1;
+    v.multiplyScalar(d); if (v.y < -r * .45) v.y = -r * .45 + (v.y + r * .45) * .45; v.y *= .92;
+    p.setXYZ(k, v.x, v.y, v.z);
   }
   g.computeVertexNormals();
-  return shadeByHeight(g, .62, 1.1);
+  return shadeByHeight(g, .74, 1.05);
 }
 
-// 樹幹：根部外擴、往上收細、微彎
-export function trunkGeo() {
-  const g = new THREE.LatheGeometry([[.24, 0], [.17, .06], [.14, .18], [.12, .5], [.1, .82], [0, .84]].map(([x, y]) => new THREE.Vector2(x, y)), 9);
-  const p = g.attributes.position;
-  for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), a = Math.atan2(z, x); if (y < .1) { const k = 1 + Math.max(0, Math.cos(a * 4)) * .35 * (1 - y / .1); p.setX(i, x * k); p.setZ(i, z * k); } p.setX(i, p.getX(i) + y * y * .06); }
+// 動森風杉樹層：圓潤平滑的裙狀錐，邊緣微微捲起，沒有鋸齒
+export function pineTier() {
+  const g = new THREE.LatheGeometry([[0, -.56], [.42, -.6], [.6, -.54], [.64, -.46], [.5, -.24], [.32, .06], [.16, .36], [.04, .58], [0, .6]].map(([x, y]) => new THREE.Vector2(x, y)), 32);
   g.computeVertexNormals();
-  return shadeByHeight(g, .7, 1, (x, y, z) => .92 + .08 * Math.cos(Math.atan2(z, x) * 7));
+  return shadeByHeight(g, .7, 1.06);
+}
+
+// 樹幹：圓潤平滑、往上略收、根部微微外擴
+export function trunkGeo() {
+  const g = new THREE.LatheGeometry([[.2, 0], [.16, .05], [.135, .16], [.12, .5], [.11, .82], [0, .86]].map(([x, y]) => new THREE.Vector2(x, y)), 16);
+  g.computeVertexNormals();
+  return shadeByHeight(g, .78, 1);
 }
 
 // 岩石：雜訊塑形的圓潤石塊，底部壓平；回傳快取（依 seed）
 const rockCache = new Map();
 export function rockGeo(seed = 0, flat = .78) {
   const k = seed + ':' + flat; if (rockCache.has(k)) return rockCache.get(k);
-  const g = smooth(new THREE.IcosahedronGeometry(.38, 2)), p = g.attributes.position, v = new THREE.Vector3();
+  // 動森風：圓潤的鵝卵石形，起伏很小、表面平滑
+  const g = smooth(new THREE.IcosahedronGeometry(.38, 4)), p = g.attributes.position, v = new THREE.Vector3();
   for (let i = 0; i < p.count; i++) {
     v.fromBufferAttribute(p, i); const n = v.clone().normalize();
-    const d = 1 + (fbm(n.x * 1.8 + seed * 3.1, n.y * 1.8, n.z * 1.8 + seed) - .5) * .55;
+    const d = 1 + (noise(n.x * 1.1 + seed * 3.1, n.y * 1.1, n.z * 1.1 + seed) - .5) * .32;
     v.multiplyScalar(d); v.y *= flat; if (v.y < -.12) v.y = -.12 + (v.y + .12) * .2;
     // 切面：量化法線方向製造幾道大平面，像岩石的節理
     p.setXYZ(i, v.x, v.y, v.z);
   }
   g.computeVertexNormals();
-  shadeByHeight(g, .66, 1.08, (x, y, z) => .9 + fbm(x * 6 + seed, y * 6, z * 6) * .2);
+  shadeByHeight(g, .78, 1.05);
   rockCache.set(k, g); return g;
 }
+
+// 動森風小花：五片圓潤花瓣（吃實例色）＋花莖與黃色花心（固定色，分兩個網格）
+const nonIdx = g => { const n = g.index ? g.toNonIndexed() : g; n.deleteAttribute('uv'); return n; };
+export const flowerPetals = (() => {
+  const parts = [];
+  for (let k = 0; k < 5; k++) { const a = k / 5 * Math.PI * 2; parts.push(nonIdx(new THREE.SphereGeometry(.055, 10, 6).scale(1, .4, .8).translate(Math.cos(a) * .06, .3, Math.sin(a) * .06))); }
+  return merge(parts);
+})();
+export const flowerStem = (() => merge([nonIdx(new THREE.CylinderGeometry(.012, .016, .3, 6).translate(0, .15, 0)), nonIdx(new THREE.SphereGeometry(.07, 8, 6).scale(1.2, .35, .5).translate(.06, .08, 0))]))();
+export const flowerCenter = (() => merge([nonIdx(new THREE.SphereGeometry(.035, 10, 6).scale(1, .6, 1).translate(0, .315, 0))]))();
+// 動森風草叢：幾片圓潤的立體草葉（扁錐），不再是貼圖片
+export const grassTuft = (() => {
+  const parts = [];
+  for (let k = 0; k < 5; k++) { const a = k * 2.4, h = .2 + (k % 3) * .05, r = k ? .06 : 0; parts.push(nonIdx(new THREE.ConeGeometry(.035, h, 5).scale(1, 1, .45).translate(0, h / 2, 0).rotateZ(Math.cos(a) * .35).rotateX(Math.sin(a) * .35).translate(Math.cos(a) * r, 0, Math.sin(a) * r))); }
+  return shadeByHeight(merge(parts), .7, 1.08);
+})();
+
+// 動森風圓角方塊（單位尺寸），給各地區的建築與道具共用
+export const roundBox = (() => {
+  const g = new THREE.BoxGeometry(1, 1, 1, 4, 4, 4), p = g.attributes.position, v = new THREE.Vector3(), c = new THREE.Vector3(), r = .12;
+  // 法線直接取「離內核最近點」的方向，面與倒角之間圓滑相接，同時保留貼圖 UV
+  const nm = g.attributes.normal;
+  for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i); c.set(Math.max(-.5 + r, Math.min(.5 - r, v.x)), Math.max(-.5 + r, Math.min(.5 - r, v.y)), Math.max(-.5 + r, Math.min(.5 - r, v.z))); const d = v.clone().sub(c); if (d.lengthSq() > 1e-8) { d.normalize(); v.copy(c).addScaledVector(d, r); nm.setXYZ(i, d.x, d.y, d.z); } p.setXYZ(i, v.x, v.y, v.z); }
+  return g;
+})();
 
 // 晶簇單柱：六角柱＋尖頂
 export const crystalGeo = (() => {

@@ -1,9 +1,10 @@
+import { roundBox } from './nature-art.js';
 import * as THREE from '../vendor/three.module.min.js';
 import { Batch,toon,gradientMap, realMat } from './look.js';
 import { TOWN,YARD,TOWN_PLANTERS,TOWN_POLES } from './town-data.js';
 // 市集採環形攤位、花台、燈串與彩旗；家園以低柵欄及可換地坪留出自由擺設空間。
 export function buildTownArt(scene){
- const root=new THREE.Group();scene.add(root);const batch=new Batch(),box=new THREE.BoxGeometry(1,1,1),sphere=new THREE.SphereGeometry(.5,8,5),cyl=new THREE.CylinderGeometry(.5,.5,1,7),up=new THREE.Vector3(0,1,0);
+ const root=new THREE.Group();scene.add(root);const batch=new Batch(),box=roundBox,sphere=new THREE.SphereGeometry(.5,16,12),cyl=new THREE.CylinderGeometry(.5,.5,1,16),up=new THREE.Vector3(0,1,0);
  const add=(geo,col,x,y,z,sx,sy,sz,q=new THREE.Quaternion(),opts={})=>batch.add(geo,col,new THREE.Matrix4().compose(new THREE.Vector3(x,y,z),q,new THREE.Vector3(sx,sy,sz)),opts);
  const cube=(col,x,y,z,sx,sy,sz)=>add(box,col,x,y,z,sx,sy,sz);
  for(const[x,z]of TOWN_PLANTERS){cube(0x384d55,x+.5,.22,z+.5,.85,.44,.85);add(sphere,0x63955b,x+.5,.6,z+.5,.9,.65,.9);for(let i=0;i<5;i++)add(sphere,[0xeaae75,0xe3a8c4,0xeee0a1][i%3],x+.5+Math.cos(i*1.4)*.3,.83,z+.5+Math.sin(i*1.4)*.3,.15,.15,.15);}
