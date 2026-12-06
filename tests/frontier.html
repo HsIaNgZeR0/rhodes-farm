@@ -5,7 +5,7 @@ document.querySelector('#run').onclick=async()=>{try{while(!get()?.start)await n
 await G.start('amiya',false);f.contentDocument.querySelector('#title').hidden=true;f.contentDocument.querySelector('#hud').hidden=false;close();G.paused=false;G.step(2,0);let s=G.state;const {map,W,H}=G.mapInfo;
 test('地圖擴為 160×96，增加 50% 面積',()=>ok(W===160&&H===96&&map.tiles.length===96&&map.tiles.every(t=>t.length===160)));
 test('新遊戲基礎理智為 175',()=>ok(s.maxSan===175&&s.sanity===175&&s.relaxedPace===1));
-test('完整一天約四十五分鐘，二十七秒過十二分鐘',()=>{const t=s.time;G.step(27,1);ok(Math.abs(s.time-t-12)<.00001,String(s.time-t))});
+test('完整一天約三十分鐘，二十七秒過十八分鐘',()=>{const t=s.time;G.step(27,1);ok(Math.abs(s.time-t-18)<.00001,String(s.time-t))});
 const reach=new Set(),queue=[[61,28]];for(let i=0;i<queue.length;i++){const[x,z]=queue[i],k=x+','+z;if(reach.has(k)||x<0||z<12||x>=W||z>=H||G.blocked(x,z))continue;reach.add(k);queue.push([x+1,z],[x-1,z],[x,z+1],[x,z-1]);}
 for(const a of G.FRONTIER)test('不繞北側可步行抵達：'+a.name,()=>ok([[1,0],[-1,0],[0,1],[0,-1]].some(([dx,dz])=>reach.has([Math.floor(a.x)+dx,Math.floor(a.z)+dz].join(',')))));
 test('溫室種植床與木樁都有可達動線',()=>{for(const p of G.GREEN_BEDS)ok(reach.has([p[0],Math.max(12,p[1])].join(','))&&!G.blocked(...p),p.join(','));for(const[x,z]of G.TIMBER_NODES)ok([[1,0],[-1,0],[0,1],[0,-1]].some(([dx,dz])=>reach.has([x+dx,z+dz].join(','))))});

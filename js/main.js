@@ -102,7 +102,7 @@ G.canReceive = (id, n = 1, consumed = []) => {
 };
 G.addItem = (id, n = 1, quiet) => {
   const inv = S().inv; let left = n;
-  if (!ITEMS[id]) return 0;
+  if (!ITEMS[id] || !Number.isSafeInteger(n) || n<=0) return 0;
   if (ITEMS[id].type === 'relic' || ITEMS[id].type === 'permit') {
     if (!S().relics.includes(id)) { S().relics.push(id); markSeen(id); UI.toast(ITEMS[id].icon, `${ITEMS[id].type === 'relic' ? '獲得遺物' : '取得分佈圖'}：${ITEMS[id].name}（${ITEMS[id].desc}）`); }
     else G.money(1500, true);
@@ -116,6 +116,9 @@ G.addItem = (id, n = 1, quiet) => {
   UI.hotbar(); return n - left;
 };
 
+// 一次性獎勵與已消耗的資源：背包放不下就送倉庫，避免永久遺失。
+G.grantItem=(id,n=1)=>{if(!ITEMS[id]||!Number.isSafeInteger(n)||n<=0)return 0;const got=G.addItem(id,n,true),left=n-got;if(left){const s=S();s.storage||={};s.storage[id]=(s.storage[id]||0)+left;markSeen(id);UI.toast(ITEMS[id].icon,ITEMS[id].name+' ×'+left+' 已送入倉庫。');}return n;};
+
 // ───────── 圖鑑 ─────────
 G.dexIds = () => Object.keys(ITEMS).filter(id => ITEMS[id].type !== 'tool' && ITEMS[id].type !== 'seed' && ITEMS[id].type !== 'sapling' && !ITEMS[id].q);
 G.dexCount = () => G.dexIds().filter(id => S().seen[id]).length;
@@ -128,7 +131,7 @@ function markSeen(id) {
     s.dexGot.push(r.n);
     if (r.money) G.money(r.money);
     if (r.san) s.maxSan += r.san;
-    if (r.item) G.addItem(r.item[0], r.item[1], true);
+    if (r.item) G.grantItem(r.item[0], r.item[1], true);
     UI.toast('GOLD', `圖鑑收集 ${r.n} 種！獲得 ${r.text}`);
   }
 }
@@ -147,7 +150,7 @@ const chance = p => Math.random() < p;
 G.comfort = () => Object.values(S().placed).reduce((a, id) => a + (ITEMS[id]?.comfort || 0), 0);
 G.maxSan = () => S().maxSan + Math.min(40, G.comfort() * 2);
 G.removeItem = (id, n = 1) => {
-  if (G.count(id) < n) return false;
+  if (!ITEMS[id] || !Number.isSafeInteger(n) || n<=0 || G.count(id) < n) return false;
   const inv = S().inv;
   for (let i = inv.length - 1; i >= 0 && n > 0; i--) { const s = inv[i]; if (s && s.id === id) { const k = Math.min(n, s.n); s.n -= k; n -= k; if (!s.n) inv[i] = null; } }
   UI.hotbar(); return true;
@@ -156,7 +159,7 @@ G.removeItem = (id, n = 1) => {
 G.variants = id => [id, id + '_q1', id + '_q2'].filter(x => ITEMS[x]);
 G.countAny = id => G.variants(id).reduce((a, x) => a + G.count(x), 0);
 G.removeAny = (id, n = 1) => {
-  if (G.countAny(id) < n) return false;
+  if (!ITEMS[id] || !Number.isSafeInteger(n) || n<=0 || G.countAny(id) < n) return false;
   for (const x of G.variants(id)) { const k = Math.min(n, G.count(x)); if (k) { G.removeItem(x, k); n -= k; } }
   return true;
 };
@@ -590,7 +593,7 @@ function useTool() {
       if (o.hp <= 0) {
         s.removed[k] = s.day + 5; o.removed = true; world.hideTree(o); burst(x + .5, .5, z + .5, 0x7a5236, 16);
         const n = 3 + Math.floor(Math.random() * 3) + Math.floor(G.skillLv('forage') / 2);
-        G.addItem('wood', s.relics.includes('map_wood') && regionOf(x, z) === 'forest' ? n * 2 : n);
+        G.grantItem('wood', s.relics.includes('map_wood') && regionOf(x, z) === 'forest' ? n * 2 : n);
         G.gainXp('forage', 6); G.task('chop');
       }
     } else if (o?.type === 'tree') UI.toast(null, '這是外圍的防風林，不能砍。');
@@ -617,7 +620,7 @@ function useTool() {
       if (o.hp <= 0) {
         s.removed[k] = o.kind === 'pebble' ? 9999 : s.day + 3; o.removed = true; m.visible = false; burst(x + .5, .3, z + .5, r.body, 18);
         const lv = G.skillLv('mine');
-        r.drops.forEach(([id, a, b, p], i) => { if (Math.random() < p) G.addItem(id, a + Math.floor(Math.random() * (b - a + 1)) + (i === 0 && chance(lv * .05 + G.perk('mine','yield') + G.foodBonus('mine')) ? 1 : 0) + (i === 0 && s.relics.includes('r_mine') && chance(.25) ? 1 : 0)); });
+        r.drops.forEach(([id, a, b, p], i) => { if (Math.random() < p) G.grantItem(id, a + Math.floor(Math.random() * (b - a + 1)) + (i === 0 && chance(lv * .05 + G.perk('mine','yield') + G.foodBonus('mine')) ? 1 : 0) + (i === 0 && s.relics.includes('r_mine') && chance(.25) ? 1 : 0)); });
         G.gainXp('mine', r.hp * 3); G.task('mine');
       }
     } else if (G.placedKeyAt(k)) {
@@ -637,7 +640,7 @@ function useTool() {
     let r = Math.random() * MBOX.reduce((a, b) => a + b[2], 0), pick = MBOX[0];
     for (const e of MBOX) { r -= e[2]; if (r <= 0) { pick = e; break; } }
     if (pick[0] === 'money') { G.money(pick[1]); UI.toast('GOLD', `盲盒換到了 ${pick[1]} 龍門幣！`); }
-    else { G.addItem(pick[0], pick[1], true); UI.toast(ITEMS[pick[0]].icon, `盲盒換到了 ${ITEMS[pick[0]].name} ×${pick[1]}！`); }
+    else { G.grantItem(pick[0], pick[1], true); UI.toast(ITEMS[pick[0]].icon, `盲盒換到了 ${ITEMS[pick[0]].name} ×${pick[1]}！`); }
   } else if (it.type === 'scout') {
     G.removeItem(slot.id, 1); act('Interact'); burst(player.x, 1.2, player.z, slot.id === 'glow' ? 0x9bff7a : 0x7fe3f0, 24, 3);
     const found = s.treasure.filter(t => slot.id === 'finder' || Math.hypot(t.x + .5 - player.x, t.z + .5 - player.z) <= 10);
@@ -878,7 +881,7 @@ function swingNet() {
   const it = ITEMS[best.def.id];
   if (G.addItem(best.def.id, 1, true) === 0) return;
   UI.toast(it.icon, `抓到了 ${it.name}！`);
-  if (best.def.id === 'sea_chest') { G.addItem('gold', 2, true); G.money(2000); UI.toast('GOLD', '寄居磐蟹背上的寶箱裡有 2000 龍門幣和粗製赤金 ×2！'); }
+  if (best.def.id === 'sea_chest') { G.grantItem('gold', 2, true); G.money(2000); UI.toast('GOLD', '寄居磐蟹背上的寶箱裡有 2000 龍門幣和粗製赤金 ×2！'); }
   burst(best.x, .4, best.z, best.def.col[1], 14);
   G.gainXp('bug', Math.max(3, Math.round(it.sell / 12)));
   s.stats.bugs = (s.stats.bugs || 0) + 1; G.task('bug');
@@ -920,7 +923,7 @@ function harvest(x, z) {
   if (so?.crop && cropStage(so.crop) === 3) {
     const c = CROPS[so.crop.id]; const n = 1 + (Math.random() < .2 + G.skillLv('farm') * .04 + G.perk('farm','yield') + G.foodBonus('farm') ? 1 : 0) + (s.relics.includes('r_more') && chance(.2) ? 1 : 0);
     const qid = harvestQuality(so, c.item);
-    if (qid !== c.item) { if (!G.addItem(qid, 1)) return true; if (n > 1) G.addItem(c.item, n - 1); }
+    if (qid !== c.item) { if (!G.addItem(qid, 1)) return true; if (n > 1) G.grantItem(c.item, n - 1); }
     else if (G.addItem(c.item, n) === 0) return true;
     s.stats.harvested += n; G.gainXp('farm', 3 + c.days); G.task('harvest', n);
     if (c.regrow) so.crop.age = c.days - c.regrow; else { so.crop = null; so.fert = null; }
@@ -1132,7 +1135,7 @@ G.donate = id => {
   if (!G.museumAll().includes(id) || s.museum.includes(id) || !G.count(id)) return false;
   G.removeItem(id, 1); s.museum.push(id);
   const n = s.museum.length; UI.toast(ITEMS[id].icon, `捐贈了${ITEMS[id].name}！資料室收藏 ${n} 件。`);
-  for (const r of MUSEUM_REWARDS) if (r.n === n) { if (r.money) G.money(r.money); if (r.item) G.addItem(r.item[0], r.item[1], true); UI.toast(r.item ? ITEMS[r.item[0]].icon : 'GOLD', `資料室收藏達 ${n} 件：獲得${r.text}！`); }
+  for (const r of MUSEUM_REWARDS) if (r.n === n) { if (r.money) G.money(r.money); if (r.item) G.grantItem(r.item[0], r.item[1], true); UI.toast(r.item ? ITEMS[r.item[0]].icon : 'GOLD', `資料室收藏達 ${n} 件：獲得${r.text}！`); }
   return true;
 };
 // 獸欄
@@ -1203,8 +1206,8 @@ function digTreasure(x, z) {
   if (id === 'money') { G.money(a); UI.toast('GOLD', `挖出了埋沒金屬箱！裡面有 ${a} 龍門幣。`); }
   else if (id === 'relic') {
     const left = Object.keys(ITEMS).filter(k => ITEMS[k].type === 'relic' && !s.relics.includes(k));
-    if (left.length) G.addItem(left[Math.floor(Math.random() * left.length)], 1); else G.addItem('gold', 5);
-  } else { const n = a + Math.floor(Math.random() * (b - a + 1)); G.addItem(id, n, true); UI.toast(ITEMS[id].icon, `挖出了埋沒金屬箱！裡面有 ${ITEMS[id].name} ×${n}。`); }
+    if (left.length) G.grantItem(left[Math.floor(Math.random() * left.length)], 1); else G.grantItem('gold', 5);
+  } else { const n = a + Math.floor(Math.random() * (b - a + 1)); G.grantItem(id, n, true); UI.toast(ITEMS[id].icon, `挖出了埋沒金屬箱！裡面有 ${ITEMS[id].name} ×${n}。`); }
   G.gainXp('forage', 8); s.stats.dug = (s.stats.dug || 0) + 1; refreshTreasure(); return true;
 }
 function placeTreasure(R) {
@@ -1225,12 +1228,12 @@ G.bundleGive = (id, idx) => {
   G.removeAny(it, give); st.got[it] = have + give;
   if (!st.done && b.need.every(([i2, n2]) => (st.got[i2] || 0) >= n2)) {
     st.done = 1; const r = b.reward;
-    if (r.item) G.addItem(r.item[0], r.item[1], true);
+    if (r.item) G.grantItem(r.item[0], r.item[1], true);
     if (r.money) G.money(r.money);
     if (r.san) S().maxSan += r.san;
     if (r.relic) G.addItem(r.relic, 1);
     UI.toast('GOLD', `「${b.name}」完成！獲得 ${b.text}`);
-    if (BUNDLES.every(x => G.bundleState(x.id).done) && !S().bundleFinal) { S().bundleFinal = 1; G.addItem(BUNDLE_FINAL.item[0], 1, true); G.money(BUNDLE_FINAL.money); UI.toast('GOLD', `所有補給委託完成！獲得 ${BUNDLE_FINAL.text}`); }
+    if (BUNDLES.every(x => G.bundleState(x.id).done) && !S().bundleFinal) { S().bundleFinal = 1; G.grantItem(BUNDLE_FINAL.item[0], 1, true); G.money(BUNDLE_FINAL.money); UI.toast('GOLD', `所有補給委託完成！獲得 ${BUNDLE_FINAL.text}`); }
   }
 };
 // 節慶：每個週日輪流舉辦
@@ -1249,10 +1252,10 @@ G.festScore = (id, pts) => {
   const f = G.festOn(); if (!f || f.id !== id) return;
   const st = G.festState(); st.pts += pts;
   UI.toast(null, `${f.name}：+${pts} 分（累計 ${st.pts}）`);
-  for (const [th, [it, n]] of f.prizes) if (st.pts >= th && !st.got.includes(th)) { st.got.push(th); G.addItem(it, n, true); UI.toast(ITEMS[it].icon, `${f.name}達到 ${th} 分！獲得 ${ITEMS[it].name} ×${n}`); }
+  for (const [th, [it, n]] of f.prizes) if (st.pts >= th && !st.got.includes(th)) { st.got.push(th); G.grantItem(it, n, true); UI.toast(ITEMS[it].icon, `${f.name}達到 ${th} 分！獲得 ${ITEMS[it].name} ×${n}`); }
 };
 G.festRegister = i => {
-  const s = S(), sl = s.inv[i]; if (!sl || !ITEMS[sl.id].fest) return;
+  const s = S(), sl = s.inv[i]; if (G.festOn()?.id!=='bugfest'||!sl || !ITEMS[sl.id].fest) return false;
   const pts = ITEMS[sl.id].sell * sl.n; G.removeItem(sl.id, sl.n); G.festScore('bugfest', pts);
 };
 
@@ -1292,7 +1295,7 @@ G.task = (id, n = 1) => {
     t.got = Math.min(t.n, t.got + n);
     if (t.got >= t.n) { G.money(t.r); s.stats.earned += t.r; UI.toast('GOLD', `每日目標達成：${t.text}（+${t.r} 龍門幣）`); }
   }
-  if (!T.bonus && T.list.every(t => t.got >= t.n)) { T.bonus = 1; G.addItem('box', 1, true); UI.toast(ITEMS.box.icon, `今天的每日目標全部達成！獲得 ${ITEMS.box.name} ×1`); }
+  if (!T.bonus && T.list.every(t => t.got >= t.n)) { T.bonus = 1; G.grantItem('box', 1, true); UI.toast(ITEMS.box.icon, `今天的每日目標全部達成！獲得 ${ITEMS.box.name} ×1`); }
 };
 
 // 搖樹（動森）：每棵樹每天一次，可能掉樹枝、錢袋、羽獸蛋，偶爾掉出家具
@@ -1304,9 +1307,9 @@ function shakeForDrops(o, x, z) {
   s.shook.push(k); G.task('shake');
   const r = Math.random() - G.luck() * .1;
   if (r < .1) { const v = Math.round((100 + Math.max(0, G.luck()) * 300) / 10) * 10; G.money(v); s.stats.earned += v; UI.toast('GOLD', `樹上掉下了一個錢袋！+${v} 龍門幣`); }
-  else if (r < .18 && G.season() !== 3) { G.addItem('egg', 1, true); UI.toast(ITEMS.egg.icon, '樹上的羽獸巢晃了一下，掉下一顆羽獸蛋。'); }
-  else if (r < .22) { const id = CATALOG[Math.floor(Math.random() * CATALOG.length)]; G.addItem(id, 1, true); UI.toast(ITEMS[id].icon, `樹上掉下了${ITEMS[id].name}！？不知道是誰放上去的。`); }
-  else if (r < .62) { G.addItem('wood', 1, true); UI.toast(ITEMS.wood.icon, '掉下了一根樹枝。（木材 ×1）'); }
+  else if (r < .18 && G.season() !== 3) { G.grantItem('egg', 1, true); UI.toast(ITEMS.egg.icon, '樹上的羽獸巢晃了一下，掉下一顆羽獸蛋。'); }
+  else if (r < .22) { const id = CATALOG[Math.floor(Math.random() * CATALOG.length)]; G.grantItem(id, 1, true); UI.toast(ITEMS[id].icon, `樹上掉下了${ITEMS[id].name}！？不知道是誰放上去的。`); }
+  else if (r < .62) { G.grantItem('wood', 1, true); UI.toast(ITEMS.wood.icon, '掉下了一根樹枝。（木材 ×1）'); }
   else UI.toast(null, '樹搖了搖……什麼也沒掉下來。');
 }
 
@@ -1342,7 +1345,7 @@ function pickBottle(x, z) {
   if (locked.length && Math.random() < .5) { note = BOTTLE_NOTES[2]; const u = locked[Math.floor(Math.random() * locked.length)]; s.unlocked.push(u); extra = { id: u, text: `紙條背面寫著「${ITEMS[u].name}」的做法！（已學會，到製造站就能製作）` }; }
   else {
     const g = [['shard', 2], ['seed_pepper', 3], ['seed_mush', 3], ['biscuit', 2], ['glow', 1], ['gold', 1]][Math.floor(Math.random() * 6)];
-    G.addItem(g[0], g[1], true); extra = { id: g[0], text: `瓶子裡還塞著 ${ITEMS[g[0]].name} ×${g[1]}。` };
+    G.grantItem(g[0], g[1], true); extra = { id: g[0], text: `瓶子裡還塞著 ${ITEMS[g[0]].name} ×${g[1]}。` };
   }
   G.task('bottle');
   UI.open('note', { title: '漂流瓶裡的紙條', text: note, extra });
@@ -1371,7 +1374,7 @@ let mailbox = null;
 const MAIL_GIFTS = [['biscuit', 2], ['ap_tea', 1], ['f_ration', 2], ['seed_pepper', 4], ['seed_mush', 4], ['feed', 2], ['glow', 1], ['ap_bun', 1]];
 G.mailUnread = () => (S().mail || []).filter(m => !m.read).length;
 G.readMail = i => { const m = S().mail[i]; if (!m) return; m.read = 1; };
-G.takeMail = i => { const m = S().mail[i]; if (!m?.item || m.got) return; if (G.addItem(m.item[0], m.item[1], true)) { m.got = 1; UI.toast(ITEMS[m.item[0]].icon, `收下了 ${ITEMS[m.item[0]].name} ×${m.item[1]}`); } };
+G.takeMail = i => { const m = S().mail[i]; if (!m?.item || m.got || !G.canReceive(m.item[0],m.item[1])) return; if (G.addItem(m.item[0], m.item[1], true)) { m.got = 1; UI.toast(ITEMS[m.item[0]].icon, `收下了 ${ITEMS[m.item[0]].name} ×${m.item[1]}`); } };
 function sendMail(from, text, item) { const s = S(); s.mail ||= []; s.mail.unshift({ day: s.day, from, text, item: item || null, read: 0, got: 0 }); s.mail = s.mail.slice(0, 30); }
 function seasonLetter() {
   const se = G.season(), crops = Object.values(CROPS).filter(c => c.seasons?.includes(se)).map(c => c.name).join('、');
@@ -1443,7 +1446,7 @@ G.trustAdd = (id, d) => {
   for (const th of [50, 100, 150, 200]) if (r.trust >= th && !r.got.includes(th)) {
     r.got.push(th);
     const g = def.gifts?.[th] || (th === 50 ? ['seed_rice', 5] : th === 100 ? ['sprinkler', 1] : null);
-    if (g) { G.addItem(g[0], g[1], true); msgs.push(`${def.name}送給你 ${ITEMS[g[0]].name} ×${g[1]}`); }
+    if (g) { G.grantItem(g[0], g[1], true); msgs.push(`${def.name}送給你 ${ITEMS[g[0]].name} ×${g[1]}`); }
     if (th === 150) { G.money(500); msgs.push(`${def.name}送給你 500 龍門幣`); }
     if (th === 200) { S().maxSan += 5; msgs.push(`與${def.name}的信賴達到 200%！理智上限 +5`); }
   }

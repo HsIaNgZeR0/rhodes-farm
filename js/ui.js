@@ -540,7 +540,7 @@ function render() {
       const f = G.festToday(), st = G.festState();
       if (!f) { h = panel('節慶', '<p>今天沒有節慶。</p>', 'narrow'); break; }
       h = panel(esc(f.name), `<p>${esc(f.desc)}</p><h3>目前 ${st.pts} 分</h3><div class="miles">${f.prizes.map(([th, [id, n]]) => `<span class="${st.got.includes(th) ? 'ok' : st.pts >= th ? '' : 'no'}">${th} 分：${icon(id, 'sm')}${esc(G.ITEMS[id].name)} ×${n}${st.got.includes(th) ? ' ✓' : ''}</span>`).join('')}</div>
-        ${f.id === 'bugfest' ? `<p class="muted">選擇口袋裡的源石蟲登記（整疊一起登記，依售價計分；登記後蟲會交給慶典）：</p>${pickHtml('fest', sl => G.ITEMS[sl.id].fest, sl => `${G.ITEMS[sl.id].sell * sl.n} 分`, (sl, i) => `<div class="dprice total"><span>整疊 ×${sl.n} 可得</span><b>${G.ITEMS[sl.id].sell * sl.n} 分</b></div><button class="primary wide" data-act="festreg" data-i="${i}">登記</button>`, { empty: '口袋裡沒有源石蟲。' })}` : '<p class="muted">大會時間內，在池塘或海邊釣到的每條魚都會依售價自動計分。</p>'}`, 'narrow');
+        ${f.id === 'bugfest' && G.festOn()?.id==='bugfest' ? `<p class="muted">選擇口袋裡的源石蟲登記（整疊一起登記，依售價計分；登記後蟲會交給慶典）：</p>${pickHtml('fest', sl => G.ITEMS[sl.id].fest, sl => `${G.ITEMS[sl.id].sell * sl.n} 分`, (sl, i) => `<div class="dprice total"><span>整疊 ×${sl.n} 可得</span><b>${G.ITEMS[sl.id].sell * sl.n} 分</b></div><button class="primary wide" data-act="festreg" data-i="${i}">登記</button>`, { empty: '口袋裡沒有源石蟲。' })}` : f.id==='bugfest' ? '<p class="muted">登記時間為 09:00～16:00，目前不受理；捕獲物會留在口袋。</p>' : '<p class="muted">大會時間內，在池塘或海邊釣到的每條魚都會依售價自動計分。</p>'}`, 'narrow');
       break;
     }
     case 'talk': {

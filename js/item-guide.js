@@ -44,6 +44,7 @@ function build() {
   for(const id of ['biscuit','ap_tea','f_ration','seed_pepper','seed_mush','feed','glow','ap_bun'])add(id,'信賴幹員的來信禮物');
   for (const [id, f] of Object.entries(D.FRUITS)) add(id, `${D.ITEMS['tree_' + id].name}長成後，${seasons[f.season]}天每天結果`);
   for (const [id, it] of Object.entries(D.ITEMS)) {
+    if(it.furni)add(id,'傑西卡雜貨店：官方家具型錄（依系列選購）');
     if (it.q) add(id, `收成${D.ITEMS[it.base].name}時機率出現（農耕等級、基礎肥料提高機率）`);
     if (it.type === 'artisan') add(id, `${id.startsWith('drink_') ? '發酵槽放入' : '保存罐放入'}${D.ITEMS[it.from].name}`);
   }

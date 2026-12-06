@@ -42,7 +42,7 @@ for(const [id,b]of Object.entries(FOOD_BUFFS)){
  it.food=0;it.desc=intro+` 本作${foodChannel(b)}增益：${b.text}。持續 ${foodDuration(b.minutes)}，過夜清除。同類替換，不同類可共存；不恢復理智。`;
  if(b.channel==='drink')it.desc+=` 基礎售價 ${it.sell} 龍門幣，也可出售或送禮。`;
 }
-for(const [id,restore,price,sell]of [['biscuit',35,80,35],['f_ration',65,140,65]]){
+for(const [id,restore,price,sell]of [['biscuit',35,80,35],['f_ration',65,190,65]]){
  const it=ITEMS[id];it.food=restore;it.price=price;it.sell=sell;it.desc=`日常理智補給：恢復 ${restore} 理智，超出上限部分不保留；理智已滿時不會消耗。不替換餐點或飲品增益。`;
 }
 ITEMS.f_odd.food=0;ITEMS.f_odd.desc='失敗料理。目前沒有正常取得途徑，也沒有恢復或增益效果；僅供收藏或低價出售，不能食用。';

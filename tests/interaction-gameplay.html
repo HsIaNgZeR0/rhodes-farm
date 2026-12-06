@@ -7,6 +7,7 @@
 <button id="run">執行回歸測試</button><button id="bag" disabled>檢視模型背包</button><button id="field" disabled>檢視場景生物</button><button id="finish">結束並還原存檔</button>
 <pre id="result">尚未執行</pre><iframe src="../index.html" title="遊戲驗收"></iframe>
 <script type="module">
+import { ENEMY_MODEL } from '../js/data.js';
 import { generate } from '../js/world.js';
 import { normalizeWheel, insertWheel } from '../js/wheel-config.js';
 const frame = document.querySelector('iframe'), result = document.querySelector('#result');
@@ -75,7 +76,7 @@ document.querySelector('#run').onclick = async () => {
       const moved=insertWheel(full,'item9',2);assert(moved.length===12 && new Set(moved).size===12 && moved[2]==='item9','重排產生重複');
     });
     await check('互動提示存在，純裝飾沒有互動目標', () => {
-      close();G.player.x=7.5;G.player.z=7.2;G.step(60);
+      close();G.player.x=36.5;G.player.z=13.5;G.step(60);
       const hints=G.player.chibi.group.parent.getObjectByName('互動提示');
       assert(hints.visible && hints.userData.targets.some(t=>t.id.startsWith('use:')) && !hints.userData.targets.some(t=>t.id.includes('decor:')), '標記分類錯誤');
       bag();G.step(2);assert(!hints.visible,'打開面板後提示未隱藏');
@@ -94,14 +95,14 @@ document.querySelector('#run').onclick = async () => {
     });
     await check('既有捕獲物以原版動畫模型顯示', async () => {
       G.state.inv[10]={id:'bug_slime',n:2};G.state.inv[11]={id:'an_hopper',n:1};G.state.inv[12]={id:'fish_jelly',n:1};
-      bag();await until(()=>['bug_slime','an_hopper','fish_jelly'].every(id=>doc.querySelector(`canvas[data-creature="${id}"][data-model-ready="true"]`)));
+      bag();for(const id of ['bug_slime','an_hopper','fish_jelly']){doc.querySelector(`canvas[data-creature="${id}"]`).scrollIntoView({block:'center'});await until(()=>doc.querySelector(`canvas[data-creature="${id}"][data-model-ready="true"]`));}
       assert(G.count('bug_slime')===2 && G.count('an_hopper')===1 && G.count('fish_jelly')===1,'舊物品數量被改動');
     });
-    await check('圖鑑全部五十三種生物模型載入成功', async () => {
-      doc.querySelector('[data-act="invtab"][data-t="dex"]').click();
+    await check('圖鑑所有生物模型載入成功', async () => {
+      doc.querySelector('[data-hud="dex"]').click();
       const canvases=[...doc.querySelectorAll('.grid.dex canvas[data-creature]')];
       for(const canvas of canvases){canvas.scrollIntoView({block:'center'});await until(()=>canvas.dataset.modelReady==='true',15000);}
-      assert(canvases.length===53,'生物模型數目不符');
+      assert(canvases.length===Object.keys(ENEMY_MODEL).length,'生物模型數目不符');
     });
     await check('場景生物使用原版模型容器', async () => {
       close();G.player.x=20.5;G.player.z=24.5;G.state.time=720;

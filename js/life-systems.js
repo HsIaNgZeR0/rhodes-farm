@@ -21,10 +21,9 @@ export function installLifeSystems(G, UI) {
   G.salePrice=id=>id==='ori_future'?G.turnipPrice():Math.round((ITEMS[id]?.sell||0)*(1+(ITEMS[id]?.type==='fish'?G.perk('fish','trade'):0)));
   // 品質作物（_q1/_q2）一併計入；扣除時先口袋後倉庫、先一般品質
   G.craftCount=id=>G.variants(id).reduce((a,x)=>a+G.count(x)+G.storageCount(x),0);
-  G.consumeSupplies=(id,n)=>{
-    for(const x of G.variants(id)){const k=Math.min(G.count(x),n);if(k){G.removeItem(x,k);n-=k;}}
-    for(const x of G.variants(id)){const k=Math.min(G.storageCount(x),n);if(k){S().storage[x]-=k;n-=k;if(!S().storage[x])delete S().storage[x];}}
-  };
+  // 先排出實際品質與來源；容量試算、扣料和委託退款共用同一份明細。
+  G.supplyPlan=(id,n)=>{if(!Number.isSafeInteger(n)||n<=0)return null;const plan={inventory:[],storage:[]};let left=n;for(const field of ['inventory','storage'])for(const x of G.variants(id)){const k=Math.min(left,field==='inventory'?G.count(x):G.storageCount(x));if(k){plan[field].push([x,k]);left-=k;}}return left?null:plan;};
+  G.consumeSupplies=(id,n)=>{const plan=G.supplyPlan(id,n);if(!plan)return false;for(const[x,k]of plan.inventory)G.removeItem(x,k);for(const[x,k]of plan.storage){S().storage[x]-=k;if(!S().storage[x])delete S().storage[x];}return plan;};
   G.store=(id,n=Infinity)=>{
     if(n!==Infinity&&(!Number.isInteger(n)||n<=0))return false;
     if(!ITEMS[id]||ITEMS[id].type==='tool')return false;
@@ -68,19 +67,19 @@ export function installLifeSystems(G, UI) {
   G.syncWeekly=()=>{
     const s=S(),week=Math.floor((s.day-1)/7);if(s.weekly?.week===week)return;
     const previous=s.weekly;
-    if(previous?.active&&!previous.done){for(const [id,n]of Object.entries(previous.progress||{}))s.storage[id]=(s.storage[id]||0)+n;UI.toast(null,'上週未完成委託的已交物資已退回倉庫。');}
+    if(previous?.active&&!previous.done){for(const [id,n]of Object.entries(previous.inputs||previous.progress||{}))s.storage[id]=(s.storage[id]||0)+n;UI.toast(null,'上週未完成委託的已交物資已退回倉庫。');}
     const pool=WEEKLY_ORDERS.filter(o=>(o.minWeek||0)<=week&&(!o.permit||s.relics.includes(o.permit)));
     const offers=Array.from({length:Math.min(3,pool.length)},(_,i)=>pool[(week+i)%pool.length].id);
-    s.weekly={week,offers,active:null,progress:{},done:false};
+    s.weekly={week,offers,active:null,progress:{},inputs:{},done:false};
   };
   G.weeklyOffers=()=>{G.syncWeekly();return S().weekly.offers.map(id=>WEEKLY_ORDERS.find(o=>o.id===id));};
   G.activeWeekly=()=>WEEKLY_ORDERS.find(o=>o.id===S().weekly?.active);
   G.acceptWeekly=id=>{G.syncWeekly();const w=S().weekly;if(w.active||w.done||!w.offers.includes(id))return false;w.active=id;return true;};
   G.deliverWeekly=id=>{
-    const w=S().weekly,order=G.activeWeekly();if(!order||w.done)return false;
+    G.syncWeekly();const w=S().weekly,order=G.activeWeekly();if(!order||w.done)return false;
     const line=order.need.find(([it])=>it===id);if(!line)return false;
     const n=Math.min(line[1]-(w.progress[id]||0),G.craftCount(id));if(n<=0)return false;
-    G.inventoryBatch(()=>{G.consumeSupplies(id,n);w.progress[id]=(w.progress[id]||0)+n;});
+    G.inventoryBatch(()=>{const plan=G.consumeSupplies(id,n);w.inputs||={...w.progress};for(const[x,k]of [...plan.inventory,...plan.storage])w.inputs[x]=(w.inputs[x]||0)+k;w.progress[id]=(w.progress[id]||0)+n;});
     if(order.need.every(([it,required])=>(w.progress[it]||0)>=required)){
       w.done=true;S().weeklyHistory.push({week:w.week,id:order.id});G.money(order.money);S().stats.earned+=order.money;G.gainXp(...order.xp);
       if(order.unlock&&!S().unlocked.includes(order.unlock))S().unlocked.push(order.unlock);
@@ -93,7 +92,7 @@ export function installLifeSystems(G, UI) {
   G.craft=r=>{
     if(!G.canCraft(r))return false;
     const refund=ITEMS[r.out].type==='food'&&S().relics.includes('r_cook')&&Math.random()<.15;
-    const consumed=refund?[]:r.need.map(([id,n])=>[id,Math.min(n,G.count(id))]);
+    const consumed=refund?[]:r.need.flatMap(([id,n])=>G.supplyPlan(id,n).inventory);
     if(!G.canReceive(r.out,r.n,consumed)){UI.toast(null,'背包放不下成品，請先騰出空間。');return false;}
     G.inventoryBatch(()=>{if(!refund)for(const [id,n]of r.need)G.consumeSupplies(id,n);G.addItem(r.out,r.n);});
     if(refund)UI.toast(null,'料理材料已全數返還。');return true;

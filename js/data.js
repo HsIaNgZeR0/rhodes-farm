@@ -80,7 +80,7 @@ export const ITEMS = {
   f_ration:     { name: '調味乾糧', type: 'food', icon: 'sandbox_1_food_2', sell: 150, food: 25, desc: '方便攜帶的乾糧。吃下回復 25 理智。' },
   f_smoked:     { name: '松枝燻肉', type: 'food', icon: 'sandbox_1_food_3', sell: 140, food: 30, desc: '用木材燻出香氣的腿肉。吃下回復 30 理智。' },
   f_sashimi:    { name: '鮮切蟹生', type: 'food', icon: 'sandbox_1_food_4', sell: 190, food: 28, desc: '新鮮現切的蟹鉗肉。吃下回復 28 理智。' },
-  f_wrap:       { name: '炭烤獸肉捲餅', type: 'food', icon: 'sandbox_1_food_6', sell: 150, food: 30, desc: '烤翅肉包進餅裡。吃下回復 30 理智。' },
+  f_wrap:       { name: '炭烤獸肉捲餅', type: 'food', icon: 'sandbox_1_food_6', sell: 150, price: 420, food: 30, desc: '烤翅肉包進餅裡。吃下回復 30 理智。' },
   f_hunter:     { name: '獵人飯包', type: 'food', icon: 'sandbox_1_food_7', sell: 210, food: 40, desc: '獵人出門必備。吃下回復 40 理智。' },
   f_pie:        { name: '超級厚餡餅', type: 'food', icon: 'sandbox_1_food_8', sell: 260, food: 45, desc: '餡多到快滿出來。吃下回復 45 理智。' },
   f_mixrice:    { name: '香煎雜肉飯', type: 'food', icon: 'sandbox_1_food_10', sell: 280, food: 50, desc: '兩種肉一起下鍋。吃下回復 50 理智。' },
