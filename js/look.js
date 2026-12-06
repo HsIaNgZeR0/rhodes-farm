@@ -7,9 +7,10 @@ import * as THREE from '../vendor/three.module.min.js';
 
 // 放寬中間色階：保留動畫明暗分區，減少模型表面像硬塑膠的強烈切面。
 // 比照基建小人的賽璐珞上色：一階明確的影色＋亮面，邊界乾淨。
-const tones = new Uint8Array([158, 158, 222, 255, 255]);
-export const gradientMap = new THREE.DataTexture(tones, 5, 1, THREE.RedFormat);
-gradientMap.minFilter = gradientMap.magFilter = THREE.NearestFilter;
+// 精緻卡通：影色→過渡→亮面三區，線性取樣讓交界有一點柔邊，不像硬切的塑膠
+const tones = new Uint8Array([150, 150, 168, 214, 240, 255, 255, 255]);
+export const gradientMap = new THREE.DataTexture(tones, 8, 1, THREE.RedFormat);
+gradientMap.minFilter = gradientMap.magFilter = THREE.LinearFilter;
 gradientMap.needsUpdate = true;
 
 // 模型色盤統一：基建小人的配色乾淨、偏亮、彩度適中。
@@ -18,15 +19,18 @@ const _c = new THREE.Color(), _hsl = {};
 export function artColor(color) {
   _c.set(color).getHSL(_hsl);
   let { h, s, l } = _hsl;
-  // 寫實風：稍微降低彩度，避免塑膠玩具感
-  if (l > .08 && l < .95) s *= .86;
+  // 精緻卡通：灰濁色略提彩度與明度，但不到糖果色
+  if (l > .08 && l < .95) {
+    s = Math.min(1, s + (1 - s) * .08 * (1 - s));
+    l = l + (1 - l) * .05 * (l > .2 ? 1 : l / .2);
+  }
   return _c.setHSL(h, s, l).getHex();
 }
 
-// 寫實材質：物理光照（PBR）的粗糙非金屬表面；沿用舊參數（gradientMap 會被忽略）
+// 共用材質入口：精緻卡通著色（名稱沿用，所有模型都經過這裡）
 export function realMat(o = {}) {
-  const { gradientMap: _g, flatShading, ...rest } = o;
-  return new THREE.MeshStandardMaterial({ roughness: .86, metalness: 0, ...rest });
+  const { gradientMap: _g, flatShading, roughness, metalness, ...rest } = o;
+  return new THREE.MeshToonMaterial({ gradientMap, ...rest });
 }
 const toonCache = new Map();
 // 共用材質；同色同參數共用一個材質（名稱保留 toon 以相容舊呼叫）
@@ -81,14 +85,15 @@ void main(){
   float d0 = D(vec2(0.0));
   float dl = D(vec2(-px.x, 0.0)), dr = D(vec2(px.x, 0.0)), du = D(vec2(0.0, px.y)), dd = D(vec2(0.0, -px.y));
   float lap = (dl + dr + du + dd - 4.0 * d0) / max(d0, 0.001);
-  // 寫實：不畫線稿；只在深度落差處加一點接觸陰影（簡易遮蔽感）
-  float occ = smoothstep(0.02, 0.12, lap) * (1.0 - smoothstep(60.0, 160.0, d0));
-  c *= 1.0 - occ * 0.22;
-  // ACES 電影色調映射＋輕微調色
-  c *= 1.08;
-  c = clamp((c * (2.51 * c + 0.03)) / (c * (2.43 * c + 0.59) + 0.14), 0.0, 1.0);
+  // 精緻卡通線稿：細、同色系加深（不是死黑），遠處淡出
+  float edge = smoothstep(0.03, 0.09, lap) * (1.0 - smoothstep(70.0, 170.0, d0));
+  vec3 inkc = c * vec3(0.34, 0.32, 0.36);
+  c = mix(c, inkc, edge * 0.7);
+  // 接觸處一點柔和遮蔽
+  c *= 1.0 - smoothstep(0.01, 0.03, lap) * (1.0 - edge) * 0.08;
   float l = dot(c, vec3(0.299, 0.587, 0.114));
-  c = mix(vec3(l), c, 1.05);
+  c = mix(vec3(l), c, 1.1);
+  c = (c - 0.5) * 1.04 + 0.5;
   c *= mix(vec3(1.025, 1.01, 0.99), vec3(0.93, 0.98, 1.07), night);
   c += vec3(0.008, 0.010, 0.014) * (1.0 - smoothstep(0.0, 0.4, l));
   vec2 q = vUv - 0.5; c *= 1.0 - dot(q, q) * 0.23;

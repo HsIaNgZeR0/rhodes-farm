@@ -320,8 +320,8 @@ async function spawnActors() {
   if(player.chibi){scene.remove(player.chibi.group);player.chibi.dispose();}
   for(const a of G.npcs){scene.remove(a.chibi.group);a.chibi.dispose();}
   atlas?.dispose();playerAtlas?.dispose();
-  atlas = G.atlas = new ChibiAtlas({ size: 960, cell: 192, fps:12 });
-  playerAtlas = G.playerAtlas = new ChibiAtlas({size:256,cell:256,fps:24});
+  atlas = G.atlas = new ChibiAtlas({ size: 960, cell: 192, fps:24 });
+  playerAtlas = G.playerAtlas = new ChibiAtlas({size:256,cell:256,fps:30});
   const me = NPCS.find(n => n.id === S().char);
   player.chibi = await playerAtlas.create(me.char);
   scene.add(player.chibi.group);
@@ -364,7 +364,8 @@ function updateNpcs(dt) {
       else {
         const sp = 1.5 * dt, nx = a.x + dx / d * Math.min(sp, d), nz = a.z + dz / d * Math.min(sp, d);
         if (walkable(nx, nz, .2)) { a.x = nx; a.z = nz; } else { a.mode = 'idle'; a.timer = 1.5; }
-        a.chibi.setAnim('Move'); a.chibi.face(screenSign(dx, dz));
+        // 步伐節奏配合實際移速，腳不會在地上滑
+        a.chibi.setAnim('Move', true, Math.max(.6, Math.min(1.6, 1.5 * (a.chibi.duration('Move') || 1) / 2.8))); a.chibi.face(screenSign(dx, dz));
       }
     } else {
       a.timer -= dt;
@@ -1880,7 +1881,7 @@ function lighting() {
   for (const fi of world.fires) { fi.mesh.scale.set(1 + Math.sin(now * 13 + fi.x) * .12, 1.6 + Math.sin(now * 9) * .3, 1); }
   // 柔和的主光配較足的環境光，讓場景與原作小人的繪製明暗接近。
   // 寫實：強日光＋較弱的天空補光，讓陰影與體積明顯
-  sun.intensity = sunI * 1.55; hemi.intensity = hemiI * .55;
+  sun.intensity = sunI * 1.1; hemi.intensity = hemiI * .85;
   sun.color.setHex(t > 1080 || t < 420 ? 0xffc49a : 0xfff3dd);
   windowMat.emissiveIntensity = lamp * 1.2; lampLevel = lamp;
   for (const m of world.lampLights) m.emissiveIntensity = lamp * 1.5;

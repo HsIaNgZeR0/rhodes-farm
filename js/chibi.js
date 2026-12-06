@@ -97,7 +97,7 @@ export class ChibiAtlas {
     try { info = await this.loadData(ch); } catch (e) { this.free.push(idx); throw e; }
     const sk = new spine.Skeleton(info.data);
     const st = new spine.AnimationState(new spine.AnimationStateData(info.data));
-    st.data.defaultMix = 0.15;
+    st.data.defaultMix = 0.22; // 動作切換交叉淡入，走停之間不會頓一下
     const has = n => !!info.data.findAnimation(n);
     const pick = n => has(n) ? n : (ALIAS[n] || []).find(has) || ALIAS.Relax.find(has) || info.data.animations[0].name;
     // 以 256px 格中的 190px 高為基準，場景小圖集按比例縮放。
@@ -160,7 +160,9 @@ export class ChibiAtlas {
   update(dt) {
     const active = this.slots.filter(s => s.visible && !s.culled);
     if (!active.length) return;
-    for (const s of active) {s.st.update(dt);if(s.motion)s.motion.time+=dt;}
+    // 轉身不再瞬間翻面：像紙片人一樣快速轉過去（約 0.12 秒）
+    for (const s of active) {s.st.update(dt);if(s.motion)s.motion.time+=dt;
+      s.faceCur ??= s.face; s.faceCur += (s.face - s.faceCur) * Math.min(1, dt * 22); if (Math.abs(s.face - s.faceCur) < .02) s.faceCur = s.face;}
     this.acc += dt;
     if (this.acc < 1 / this.fps) return;
     this.acc = 0;
@@ -176,8 +178,9 @@ export class ChibiAtlas {
       s.sk.setBonesToSetupPose();
       s.st.apply(s.sk);
       poseAction(s);
-      s.sk.scaleX = s.scale * s.face; s.sk.scaleY = s.scale;
-      s.sk.x = x0 + CELL / 2 - s.ox * s.scale * s.face; s.sk.y = y0 + (this.iconFit ? CELL / 2 : FOOT) - s.oy * s.scale;
+      const fc = this.iconFit ? s.face : (s.faceCur ?? s.face);
+      s.sk.scaleX = s.scale * fc; s.sk.scaleY = s.scale;
+      s.sk.x = x0 + CELL / 2 - s.ox * s.scale * fc; s.sk.y = y0 + (this.iconFit ? CELL / 2 : FOOT) - s.oy * s.scale;
       s.sk.updateWorldTransform();
       r.begin(); r.drawSkeleton(s.sk, true); drawAction(r,s,CELL); r.end();
     }
