@@ -1,5 +1,6 @@
 import * as THREE from '../vendor/three.module.min.js';
 import { ChibiAtlas } from './chibi.js';
+import { realMat } from './look.js';
 import { VISITORS,visitorTime } from './visitor-data.js';
 import { rng,key } from './world.js';
 
@@ -62,7 +63,7 @@ export function installVisitors(G,UI,{scene,camera,map,walkable}){
   const group=new THREE.Group();group.position.set(p.x,0,p.z);
   const board=new THREE.Mesh(new THREE.PlaneGeometry(2.3,.77),new THREE.MeshBasicMaterial({map:tex,side:THREE.DoubleSide}));board.position.set(0,2.6,0);board.visible=false; // 招牌不顯示（使用者要求）
   const rim=new THREE.Mesh(new THREE.TorusGeometry(.68,.045,5,20),new THREE.MeshBasicMaterial({color:v.color}));rim.rotation.x=-Math.PI/2;rim.position.y=.04;group.add(rim);
-  const crate=new THREE.Mesh(new THREE.BoxGeometry(.55,.5,.4),new THREE.MeshLambertMaterial({color:0x7e6046}));crate.position.set(-.7,.25,.05);group.add(crate);
+  const crate=new THREE.Mesh(new THREE.BoxGeometry(.55,.5,.4),realMat({color:0x7e6046}));crate.position.set(-.7,.25,.05);group.add(crate);
   group.userData.board=board;group.userData.rim=rim;scene.add(group);return group;
  }
  G.prepareVisitorSites=()=>{

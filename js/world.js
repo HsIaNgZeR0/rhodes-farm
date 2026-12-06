@@ -260,7 +260,7 @@ const vcMats = new Map();
 const vcMat = c => { if (!vcMats.has(c)) vcMats.set(c, realMat({ color: artColor(c), gradientMap, vertexColors: true })); return vcMats.get(c); };
 const MAT = {
   trunk: M(0x7a5236), fence: M(0xd2b88e), window: realMat({ color: 0x8fc8e0, emissive: 0xffd27a, emissiveIntensity: 0, gradientMap }),
-  dark: M(0x2a2e35), stone: M(0xc4c0b8), water: new THREE.MeshLambertMaterial({ color: 0x3aa8d0, transparent: true, opacity: .78 }),
+  dark: M(0x2a2e35), stone: M(0xc4c0b8), water: realMat({ color: 0x3fc0dc, transparent: true, opacity: .8, shininess: 90, specular: 0x666666 }),
 };
 export const windowMat = MAT.window;
 const glowMat = c => realMat({ color: c, emissive: c, emissiveIntensity: .3, gradientMap });
@@ -268,7 +268,7 @@ const glowMat = c => realMat({ color: c, emissive: c, emissiveIntensity: .3, gra
 // 地面配色
 const PAL = {
   // 比照基建／生息演算的平塗地面：明亮乾淨的草綠、暖米色道路
-  grass: [0.40, 0.56, 0.28], grassFarm: [0.46, 0.60, 0.31], grassForest: [0.31, 0.47, 0.25],
+  grass: [0.42, 0.66, 0.30], grassFarm: [0.48, 0.69, 0.33], grassForest: [0.33, 0.55, 0.27],
   path: [0.86, 0.77, 0.60], sand: [0.90, 0.82, 0.64], quarry: [0.74, 0.67, 0.56], floor: [0.80, 0.82, 0.81], shore: [0.56, 0.70, 0.60],
 };
 export const tileTop = t => t === T.WATER ? -.45 : t === T.PATH ? -.02 : t === T.FLOOR ? .04 : 0;
@@ -413,7 +413,7 @@ export function buildScene(scene, map) {
   const water = new THREE.Mesh(new THREE.PlaneGeometry(20, 16, 20, 16), MAT.water);
   water.rotation.x = -Math.PI / 2; water.position.set(11, -.16, 31.5); root.add(water);
   const seaTex = ripple.clone(); seaTex.repeat.set(120, 55); seaTex.needsUpdate = true;
-  const seaMat = new THREE.MeshLambertMaterial({ color: 0x38aedc, map: seaTex, transparent: true, opacity: .97 });
+  const seaMat = realMat({ color: 0x3cbade, map: seaTex, transparent: true, opacity: .97, shininess: 90, specular: 0x555555 });
   const sea = new THREE.Mesh(new THREE.PlaneGeometry(700, 320), seaMat);
   sea.rotation.x = -Math.PI / 2; sea.position.set(W / 2, -.16, 50 + 160); root.add(sea);
 
@@ -1306,7 +1306,7 @@ export function makeBug(def) {
   for (let k = 0; k < 3; k++) { const c = new THREE.Mesh(bugGeo.crys, cm); c.position.set(-.06 + k * .06, .17 + (k === 1 ? .03 : 0), 0); c.scale.set(.8, 1.3, .8); inner.add(c); }
   const eye = new THREE.Mesh(new THREE.SphereGeometry(.025, 6, 4), MAT.dark); eye.position.set(.15, .12, 0); inner.add(eye);
   if (def.fly) {
-    const wm = new THREE.MeshLambertMaterial({ color: 0xffffff, transparent: true, opacity: .6, side: THREE.DoubleSide });
+    const wm = realMat({ color: 0xffffff, transparent: true, opacity: .6, side: THREE.DoubleSide });
     for (const s of [-1, 1]) { const w = new THREE.Mesh(bugGeo.wing, wm); w.position.set(0, .2, s * .1); w.rotation.x = Math.PI / 2 + s * .4; w.userData.wing = s; inner.add(w); }
   }
   g.userData.inner = inner;

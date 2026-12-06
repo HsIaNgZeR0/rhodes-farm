@@ -3,7 +3,7 @@ import * as THREE from '../vendor/three.module.min.js';
 import { ITEMS, CROPS, ROCKS, RECIPES, SHOP, UPGRADES, NPCS, PLAYABLE, ICON, WEEK, FISH, SEA_FISH, SKILLS, SKILL_XP, DEX_REWARDS, STATIONS, ASSIGN_MIN_TRUST, BASIC_FURNITURE, CATALOG, PAINTINGS, BLACK, WANTED, MERCHANTS, UNLOCKS, MBOX, BUGS, LURE_BUGS, MIGRATE, REFUND, CROP_MIGRATE, TREASURE, BUNDLES, BUNDLE_FINAL, ANIMALS, TRAP_TABLE, FESTIVALS, FRUITS, TREE_DAYS, PROCESS, QUALITY_BASE, MUSEUM_MINERALS, MUSEUM_REWARDS } from './data.js';
 import { W, H, T, FARM, BUILDINGS, SPOTS, generate, buildScene, key, inFarm, rng, makeCrop, makeRock, makePlaced, makeDigSpot, makeFestBooth, makeMailbox, makeBottle, windowMat, tileTop, regionOf, isSea } from './world.js';
 import { ChibiAtlas } from './chibi.js';
-import { Post, makeSky } from './look.js';
+import { Post, makeSky, realMat } from './look.js';
 import { UI } from './ui.js';
 import { InteractionHints } from './interaction-hints.js';
 import { WHEEL_MAX, normalizeWheel, insertWheel } from './wheel-config.js';
@@ -716,8 +716,8 @@ function standUp() {
 let fishing = null;
 const bobber = new THREE.Group();
 {
-  const top = new THREE.Mesh(new THREE.SphereGeometry(.09, 10, 8), new THREE.MeshLambertMaterial({ color: 0xe0474c }));
-  const bot = new THREE.Mesh(new THREE.SphereGeometry(.09, 10, 8, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), new THREE.MeshLambertMaterial({ color: 0xffffff }));
+  const top = new THREE.Mesh(new THREE.SphereGeometry(.09, 10, 8), realMat({ color: 0xe0474c, shininess: 60 }));
+  const bot = new THREE.Mesh(new THREE.SphereGeometry(.09, 10, 8, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), realMat({ color: 0xffffff, shininess: 60 }));
   top.scale.y = .8; bobber.add(top, bot); bobber.visible = false; scene.add(bobber);
 }
 const lineGeo = new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array(6), 3));
@@ -1881,7 +1881,7 @@ function lighting() {
   for (const fi of world.fires) { fi.mesh.scale.set(1 + Math.sin(now * 13 + fi.x) * .12, 1.6 + Math.sin(now * 9) * .3, 1); }
   // 柔和的主光配較足的環境光，讓場景與原作小人的繪製明暗接近。
   // 寫實：強日光＋較弱的天空補光，讓陰影與體積明顯
-  sun.intensity = sunI * 1.1; hemi.intensity = hemiI * .85;
+  sun.intensity = sunI * 1.0; hemi.intensity = hemiI * .95;
   sun.color.setHex(t > 1080 || t < 420 ? 0xffc49a : 0xfff3dd);
   windowMat.emissiveIntensity = lamp * 1.2; lampLevel = lamp;
   for (const m of world.lampLights) m.emissiveIntensity = lamp * 1.5;

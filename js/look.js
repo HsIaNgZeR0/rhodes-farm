@@ -19,18 +19,33 @@ const _c = new THREE.Color(), _hsl = {};
 export function artColor(color) {
   _c.set(color).getHSL(_hsl);
   let { h, s, l } = _hsl;
-  // 精緻卡通：灰濁色略提彩度與明度，但不到糖果色
+  // 動森風：色彩乾淨飽滿、偏明亮
   if (l > .08 && l < .95) {
-    s = Math.min(1, s + (1 - s) * .08 * (1 - s));
-    l = l + (1 - l) * .05 * (l > .2 ? 1 : l / .2);
+    s = Math.min(1, s + (1 - s) * .16 * (1 - s));
+    l = l + (1 - l) * .08 * (l > .2 ? 1 : l / .2);
   }
   return _c.setHSL(h, s, l).getHex();
 }
 
-// 共用材質入口：精緻卡通著色（名稱沿用，所有模型都經過這裡）
+// 共用材質入口：動森風格（名稱沿用，所有模型都經過這裡）
+// 平滑明暗＋包覆光（暗面不會太黑）＋淡淡的光澤與邊緣亮光，避免黏土般的死霧面
 export function realMat(o = {}) {
   const { gradientMap: _g, flatShading, roughness, metalness, ...rest } = o;
-  return new THREE.MeshToonMaterial({ gradientMap, ...rest });
+  const m = new THREE.MeshPhongMaterial({ shininess: 22, specular: 0x1c1c1c, ...rest });
+  m.onBeforeCompile = sh => {
+    sh.fragmentShader = sh.fragmentShader
+      // 包覆光：把 N·L 往暗面延伸，影子柔和明亮
+      .replace('#include <lights_phong_pars_fragment>', THREE.ShaderChunk.lights_phong_pars_fragment.replace(
+        'float dotNL = saturate( dot( geometryNormal, directLight.direction ) );',
+        'float dotNL = saturate( ( dot( geometryNormal, directLight.direction ) + 0.35 ) / 1.35 );'))
+      .replace('#include <opaque_fragment>', `
+        // 邊緣亮光：輪廓處帶一點天空色，讓物件像動森的柔亮塑面
+        float rim = pow(1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0), 2.6);
+        outgoingLight += diffuseColor.rgb * rim * 0.22;
+        #include <opaque_fragment>`);
+  };
+  m.customProgramCacheKey = () => 'acnh-v1';
+  return m;
 }
 const toonCache = new Map();
 // 共用材質；同色同參數共用一個材質（名稱保留 toon 以相容舊呼叫）
@@ -85,15 +100,11 @@ void main(){
   float d0 = D(vec2(0.0));
   float dl = D(vec2(-px.x, 0.0)), dr = D(vec2(px.x, 0.0)), du = D(vec2(0.0, px.y)), dd = D(vec2(0.0, -px.y));
   float lap = (dl + dr + du + dd - 4.0 * d0) / max(d0, 0.001);
-  // 精緻卡通線稿：細、同色系加深（不是死黑），遠處淡出
-  float edge = smoothstep(0.03, 0.09, lap) * (1.0 - smoothstep(70.0, 170.0, d0));
-  vec3 inkc = c * vec3(0.34, 0.32, 0.36);
-  c = mix(c, inkc, edge * 0.7);
-  // 接觸處一點柔和遮蔽
-  c *= 1.0 - smoothstep(0.01, 0.03, lap) * (1.0 - edge) * 0.08;
+  // 動森風：不畫線稿；接觸處一點柔和遮蔽，整體明亮、色彩飽滿
+  c *= 1.0 - smoothstep(0.01, 0.06, lap) * (1.0 - smoothstep(60.0, 160.0, d0)) * 0.12;
   float l = dot(c, vec3(0.299, 0.587, 0.114));
-  c = mix(vec3(l), c, 1.1);
-  c = (c - 0.5) * 1.04 + 0.5;
+  c = mix(vec3(l), c, 1.14);
+  c = (c - 0.5) * 1.03 + 0.52;
   c *= mix(vec3(1.025, 1.01, 0.99), vec3(0.93, 0.98, 1.07), night);
   c += vec3(0.008, 0.010, 0.014) * (1.0 - smoothstep(0.0, 0.4, l));
   vec2 q = vUv - 0.5; c *= 1.0 - dot(q, q) * 0.23;
