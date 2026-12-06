@@ -95,8 +95,8 @@ void main(){
 export class Post {
   constructor(renderer) {
     this.r = renderer;
-    // 無 HDR 泛光需求，使用一般色彩緩衝與雙重取樣，避免高解析度浮點 MSAA 的頻寬成本。
-    this.rt = new THREE.WebGLRenderTarget(4, 4, { samples: 2, type: THREE.UnsignedByteType });
+    // 無 HDR 泛光需求，使用一般色彩緩衝與描邊後製，避免高解析度浮點 MSAA 的頻寬成本。
+    this.rt = new THREE.WebGLRenderTarget(4, 4, { samples: 0, type: THREE.UnsignedByteType });
     this.rt.depthTexture = new THREE.DepthTexture(4, 4);
     this.rt.depthTexture.type = THREE.UnsignedIntType;
     this.mat = new THREE.ShaderMaterial({

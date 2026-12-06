@@ -1,0 +1,43 @@
+<!doctype html><meta charset="utf-8"><style>body{margin:0;background:#202831;color:white}button{padding:8px}iframe{width:100%;height:73vh}pre{white-space:pre-wrap;max-height:100px;overflow:auto}</style><button id="start">啟動宿舍驗收</button><button id="check">驗收樓層與家具</button><button id="bench">量測幀耗時</button><button id="room">檢視室內</button><button id="finish">還原並結束</button><pre id="out">尚未執行</pre><iframe src="../index.html"></iframe><script type="module">
+const f=document.querySelector('iframe'),out=document.querySelector('#out'),key='rhodesFarm.save.v1',original=localStorage.getItem(key);let done=false;const G=()=>f.contentWindow.RF,close=()=>f.contentDocument.querySelector('#modal [data-act=close]')?.click();function finish(){if(done)return;done=true;f.remove();original===null?localStorage.removeItem(key):localStorage.setItem(key,original);}document.querySelector('#finish').onclick=finish;addEventListener('pagehide',finish);
+document.querySelector('#start').onclick=async()=>{while(!G()?.start)await new Promise(r=>setTimeout(r,30));await G().start('amiya',false);f.contentDocument.querySelector('#title').hidden=true;f.contentDocument.querySelector('#hud').hidden=false;close();G().paused=false;G().step(3,0);out.textContent='已啟動';};
+document.querySelector('#check').onclick=async()=>{const g=G(),rows=[],ok=(v,m='條件不符')=>{if(!v)throw Error(m)},test=(name,fn)=>{try{fn();rows.push({name,ok:true})}catch(e){rows.push({name,ok:false,reason:e.message})}out.textContent=JSON.stringify(rows,null,2)};try{close();g.paused=false;let s=g.state;
+test('初始開兩層，每層24×20格',()=>ok(s.dorm.floors===2&&g.DORM.w===24&&g.DORM.d===20));
+g.dormEnter();g.step(3,0);
+test('宿舍可進入，室內獨立渲染',()=>ok(g.inDorm()&&g.renderScene===g.roomScene&&g.roomScene.children.includes(g.player.chibi.group)));
+test('室內渲染不含戶外世界與NPC',()=>{ok(!g.roomScene.children.includes(g.world.root));for(const a of g.npcs)ok(!g.roomScene.children.includes(a.chibi.group));});
+test('一樓有贈送的實用氣墊，可作為床鋪',()=>ok(g.hasBed()&&Object.values(s.placed).includes('fx_warehouse_bed_01')));
+test('室內牆外阻擋，大門出口可走',()=>ok(g.blocked(200,20)&&!g.blocked(212,29)));
+g.addItem('fu_plant',1,true);g.player.x=207.5;g.player.z=19.5;g.player.fx=0;g.player.fz=-1;g.player.lock=0;g.holdItem('fu_plant');g.useTool();g.step(1,0);
+test('實際工具可在一樓放官方家具',()=>ok(s.placed['207,18']==='fu_plant'&&!g.count('fu_plant')));
+g.dormFloor(1);g.step(1,0);
+test('二樓獨立空間，保留一樓家具與床',()=>ok(s.dorm.cur===1&&!s.placed['207,18']&&s.dorm.store[0].placed['207,18']==='fu_plant'&&Object.values(s.dorm.store[0].placed).includes('fx_warehouse_bed_01')));
+g.addItem('fu_sunflower',1,true);g.player.x=207.5;g.player.z=19.5;g.player.fx=0;g.player.fz=-1;g.player.lock=0;g.holdItem('fu_sunflower');g.useTool();g.step(1,0);
+test('同座標不同樓層放不同家具',()=>ok(s.placed['207,18']==='fu_sunflower'&&s.dorm.store[0].placed['207,18']==='fu_plant'));
+test('換樓層同座標模型同步更新',()=>ok(g.renderScene.children.find(m=>m.userData.itemId&&m.position.x===207.5&&m.position.z===18.5)?.userData.itemId==='fu_sunflower'));
+const table=Object.keys(g.ITEMS).find(id=>g.ITEMS[id].furni?.act==='table');g.addItem(table,1,true);g.player.x=214.5;g.player.z=25.5;g.player.fx=0;g.player.fz=-1;g.dormPlace(214,24,table);const tableKey=Object.keys(s.placed).find(k=>s.placed[k]===table);s.furniFood||={};s.furniFood[tableKey]='f_wrap';g.step(1,0);
+g.dormFloor(0);g.step(1,0);
+test('回到一樓恢復原家具，二樓桌上料理保存',()=>ok(s.placed['207,18']==='fu_plant'&&s.dorm.store[1].food[tableKey]==='f_wrap'));
+test('一樓不殘留二樓同座標模型',()=>ok(g.renderScene.children.find(m=>m.userData.itemId&&m.position.x===207.5&&m.position.z===18.5)?.userData.itemId==='fu_plant'));
+g.dormFloor(1);g.step(1,0);
+test('再次上樓恢復桌上料理，不退成背包重複道具',()=>ok(s.furniFood[tableKey]==='f_wrap'&&g.count('f_wrap')===0));
+test('大型家具佔地與碰撞存在',()=>ok(Object.values(s.foot).filter(k=>k===tableKey).length===8&&g.blocked(...tableKey.split(',').map(Number))));
+g.dormFloor(2);
+test('尚未解鎖三樓不可進入',()=>ok(s.dorm.cur===1));
+const inv=JSON.stringify(s.inv),money=s.money;
+test('材料不足擴建不扣款、不扣物品',()=>ok(!g.dormUpgrade()&&s.money===money&&JSON.stringify(s.inv)===inv&&s.dorm.floors===2));
+const u=g.DORM_UPGRADES[0];s.money=u.money+100;for(const[id,n]of u.need)g.addItem(id,n,true);const before=Object.fromEntries(u.need.map(([id])=>[id,g.countAny(id)]));
+test('支付指定素材與龍門幣解鎖三樓',()=>{ok(g.dormUpgrade()&&s.dorm.floors===3&&s.money===100);for(const[id,n]of u.need)ok(g.countAny(id)===before[id]-n)});
+g.dormFloor(2);g.step(1,0);test('三樓是新的空間，前兩層內容保留',()=>ok(s.dorm.cur===2&&!s.placed['207,18']&&s.dorm.store[0].placed['207,18']==='fu_plant'&&s.dorm.store[1].placed['207,18']==='fu_sunflower'));
+g.dormFloor(1);g.step(1,0);g.save();const furniture=JSON.stringify(s.placed),store=JSON.stringify(s.dorm.store),food=JSON.stringify(s.furniFood);await g.start('amiya',true);close();s=g.state;g.step(3,0);
+test('室內讀檔恢復樓層、家具與料理',()=>ok(g.inDorm()&&s.dorm.cur===1&&s.dorm.floors===3&&JSON.stringify(s.placed)===furniture&&JSON.stringify(s.dorm.store)===store&&JSON.stringify(s.furniFood)===food));
+for(let i=0;i<10;i++){g.dormFloor(0);g.step(1,0);g.dormFloor(1);g.step(1,0);}
+test('反覆換層不殘留舊家具模型',()=>ok(g.roomScene.children.filter(m=>m.userData.itemId).length===Object.keys(s.placed).filter(k=>Number(k.split(',')[0])>=200).length));
+g.dormLeave();g.step(3,0);
+test('離開宿舍恢復戶外渲染與碰撞',()=>ok(!g.inDorm()&&g.renderScene!==g.roomScene&&g.renderScene.children.includes(g.player.chibi.group)&&!g.blocked(Math.floor(g.player.x),Math.floor(g.player.z))));
+g.dormEnter();g.step(2,0);const day=s.day;g.endDay();close();g.step(3,0);
+test('室內過夜正常回門口，渲染與時間恢復',()=>ok(s.day===day+1&&!g.inDorm()&&g.renderScene!==g.roomScene&&s.time===360));
+}catch(e){out.textContent+='\n致命錯誤：'+e.stack}};
+document.querySelector('#room').onclick=()=>{const g=G();close();g.paused=false;g.dormEnter();g.cam.dist=g.cam.tDist=28;g.cam.pitch=g.cam.tPitch=.9;g.cam.yaw=g.cam.tYaw=0;g.step(60);};
+document.querySelector('#bench').onclick=()=>{const g=G();close();g.paused=false;const r=g.post.r,result=[];r.info.autoReset=false;for(const a of [{name:'中央商圈',x:61.5,z:28.5},{name:'宿舍',x:212.5,z:22.5}]){g.player.x=a.x;g.player.z=a.z;g.cam.dist=g.cam.tDist=23;g.step(90);const samples=[],calls=[],tri=[];for(let i=0;i<120;i++){r.info.reset();const t=performance.now();g.step(1,1/60);samples.push(performance.now()-t);calls.push(r.info.render.calls);tri.push(r.info.render.triangles);}samples.sort((a,b)=>a-b);result.push({name:a.name,median:+samples[60].toFixed(2),p95:+samples[114].toFixed(2),worst:+samples[119].toFixed(2),drawCalls:Math.round(calls.reduce((a,b)=>a+b)/calls.length),triangles:Math.round(tri.reduce((a,b)=>a+b)/tri.length),textures:r.info.memory.textures,geometries:r.info.memory.geometries,shadow:r.shadowMap.enabled});}r.info.autoReset=true;out.textContent=JSON.stringify(result,null,2);};
+</script>

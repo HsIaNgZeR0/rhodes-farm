@@ -104,3 +104,9 @@
 - 外面宿舍門＝進屋（`G.buildingDoor`）；室內有出口、管理台（`UI.open('dorm')` 擴建）、床（睡覺面板）、倉庫、上下樓梯。
 - 存檔 `s.dorm={floors,cur,store[]}`：目前樓層家具在 `s.placed`，其他樓層收在 `store[i].placed/food`；舒適度含所有樓層。預設 2 層，擴建到 3～5 層依 `DORM_UPGRADES`。
 - 室內只能擺家具；`model.size>1` 的家具佔 3×3（`s.foot`），擺放時往面向推一格。
+
+## 宿舍渲染與效能（2026-12-06）
+- 宿舍仍沿用 `s.dorm.cur/store` 和目前層 `s.placed/furniFood`，不要改成另一份家具狀態。`room-renderer.js` 將室內物件重掛到獨立 Scene；所有已放置物及桌面料理移除時須用 `removeFromParent()`，不能假設它們都在戶外 `scene`。
+- 同座標家具切層時要比較 `userData.itemId` 與 stage，避免模型不換。換層走原本 dormFloor 以保留床、食物與佔地。宿舍右側 T 管理按鈕是目前操作入口。
+- 陰影 1024²，靜止快取、移動／物件變更刷新，附近移動 NPC 仍更新；室內停止戶外視覺工作，原時間與存檔邏輯保留。性能驗收在 `tests/dorm-performance.html`，CPU 指標不等於完整 GPU 幀率。
+- 協作最新時間流速已調整為 `4/9` 遊戲分鐘／秒（完整一天約 45 分鐘），效能更新須保留此值；frontier 驗收同步使用 27 秒前進 12 遊戲分鐘。

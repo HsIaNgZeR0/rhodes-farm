@@ -44,7 +44,7 @@ const CAM_LIMIT = { pMin: .28, pMax: 1.35, dMin: 7, dMax: 30 };
 const screenSign = (dx, dz) => Math.sign(dx * Math.cos(cam.yaw) - dz * Math.sin(cam.yaw)) || 1;
 const hemi = new THREE.HemisphereLight(0xeef6ff, 0x8a9670, 1.1); scene.add(hemi);
 const sun = new THREE.DirectionalLight(0xfff3dd, 2.2);
-sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
+sun.castShadow = true; sun.shadow.mapSize.set(1024, 1024);
 Object.assign(sun.shadow.camera, { left: -22, right: 22, top: 22, bottom: -22, near: 1, far: 80 });
 sun.shadow.bias = -.0006; sun.shadow.normalBias = .02;
 scene.add(sun, sun.target);
@@ -232,8 +232,8 @@ function refreshObjects() {
   for (const [k, m] of placedMeshes) if (!s.placed[k]) { m.removeFromParent(); placedMeshes.delete(k); }
   for (const [k, id] of Object.entries(s.placed)) {
     const st = ITEMS[id]?.type === 'sapling' ? treeStage(k) : 0, old = placedMeshes.get(k);
-    if (old && old.userData.stage !== st) { scene.remove(old); placedMeshes.delete(k); }
-    if (!placedMeshes.has(k)) { const [x, z] = k.split(',').map(Number); const m = makePlaced(id, x, z, st); m.userData.stage = st; m.rotation.y = 0; scene.add(m); placedMeshes.set(k, m); }
+    if (old && (old.userData.stage !== st || old.userData.itemId !== id)) { old.removeFromParent(); placedMeshes.delete(k); }
+    if (!placedMeshes.has(k)) { const [x, z] = k.split(',').map(Number); const m = makePlaced(id, x, z, st); m.userData.stage = st; m.userData.itemId=id; m.userData.spinners=[];m.traverse(c=>{if(c.userData.spin)m.userData.spinners.push(c);}); m.rotation.y = 0; scene.add(m); placedMeshes.set(k, m); }
   }
   for (const [k, m] of forageMeshes) if (!s.forage[k]) { scene.remove(m); forageMeshes.delete(k); }
   for (const [k, id] of Object.entries(s.forage)) if (!forageMeshes.has(k)) {
@@ -1010,7 +1010,8 @@ function updateInteractionHints(list, nearestTarget, tx, tz, visible, dt) {
   }
   const bottle = s.bottle;
   if (bottle) { const item = hint('bottle', bottle.x + .5, bottle.z + .5, '撿起漂流瓶', 'ready', .8); candidates.push(item); if (!target && bottle.x === tx && bottle.z === tz) target = item; }
-  for (const o of map.objs.values()) {
+  for(let nz=Math.max(0,Math.floor(player.z)-7);nz<=Math.min(H-1,Math.floor(player.z)+7);nz++)for(let nx=Math.max(0,Math.floor(player.x)-7);nx<=Math.min(W-1,Math.floor(player.x)+7);nx++){
+    const o=map.objs.get(key(nx,nz));if(!o)continue;
     if (o.removed || (o.type !== 'tree' && o.type !== 'rock') || Math.hypot(o.x + .5 - player.x, o.z + .5 - player.z) > 7) continue;
     const tree = o.type === 'tree', item = hint(`resource:${o.x},${o.z}`, o.x + .5, o.z + .5,
       tree ? '搖一搖樹' : `用十字鎬開採${ROCKS[o.kind].name}`, tree ? 'use' : 'tool', tree ? 2.4 * o.s : .9);
@@ -1936,11 +1937,12 @@ function fadeOccluders() {
 
 let promptText = '';
 const viewFrustum = new THREE.Frustum(), viewProjection = new THREE.Matrix4(), actorBounds = new THREE.Sphere(new THREE.Vector3(), 2);
-let shadowElapsed = 1;
+let shadowElapsed = 1, shadowX=NaN,shadowZ=NaN,shadowIndoor=false;
 let frameAverage = 1 / 60, qualityElapsed = 0;
 let lastRender=0;
 function frame(now=performance.now()) {
   requestAnimationFrame(frame);
+  if(UI.isFrozen?.())return;
   const interval=UI.isOpen()||G.paused?1000/30:1000/60;
   if(now-lastRender<interval-.5)return;
   lastRender=now-(now-lastRender)%interval;
@@ -2007,7 +2009,8 @@ function tick(dt) {
   if(indoors){hemi.intensity=1.7;sun.intensity=1.7;post.mat.uniforms.night.value=0;}else lighting();
   // 靜態場景陰影保留快取；移動與物件變化最遲在下一次更新反映。
   shadowElapsed += dt;
-  if (shadowElapsed >= .2) { renderer.shadowMap.needsUpdate = true; shadowElapsed = 0; }
+  // 靜止時沿用陰影；移動時限頻，避免每 0.2 秒無條件重畫整張場景造成頓挫。
+  if(shadowIndoor!==indoors||!Number.isFinite(shadowX)||shadowElapsed>=.3&&Math.hypot(camTarget.x-shadowX,camTarget.z-shadowZ)>.3||shadowElapsed>=1&&!indoors&&G.npcs.some(a=>a.mode==='walk'&&Math.hypot(a.x-player.x,a.z-player.z)<20)){renderer.shadowMap.needsUpdate=true;shadowElapsed=0;shadowX=camTarget.x;shadowZ=camTarget.z;shadowIndoor=indoors;}
   // 游標
   if (pointerMouse) pickHover();
   const [tx, tz] = targetTile();
@@ -2040,12 +2043,12 @@ function tick(dt) {
   // 家具：夜間發光、能源核心旋轉
   for (const m of placedMeshes.values()) {
     if (m.userData.glow) m.userData.glow.emissiveIntensity = .3 + lampLevel * 1.4 + Math.sin(tt * 3) * .1;
-    m.traverse(c => { if (c.userData.spin) c.rotation.y += dt * 1.5; });
+    for(const c of m.userData.spinners||[])c.rotation.y+=dt*1.5;
   }
   updateParts(dt);
   // 雨
   const snow = s.weather === 'snow';
-  rain.visible = G.wetWeather() || snow;
+  rain.visible = !indoors&&(G.wetWeather() || snow);
   if (rain.visible) {
     const pos = rainGeo.attributes.position.array, sp = snow ? 1.8 : s.weather === 'storm' ? 22 : 16;
     rain.material.color.setHex(snow ? 0xffffff : 0xc8dcf0); rain.material.opacity = snow ? .9 : .55;
