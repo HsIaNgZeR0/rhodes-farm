@@ -24,22 +24,28 @@ export function installFurniture(G, UI, { scene, iconTex, sitAt }) {
       sp.scale.set(.5, .5, 1); sp.position.set(x + .5, top + .28, z + .5); sp.userData.id = id; scene.add(sp); sprites.set(k, sp);
     }
   };
-  const rest = (x, z, bed) => { sitAt(x + .5, z + .55); if (bed) G.player.chibi?.setAnim('Sleep'); };
+  // 睡覺只能在床上（星露谷：回家上床才結束一天）：躺上去後開睡覺確認
+  const rest = (x, z, bed) => { sitAt(x + .5, z + .55); if (bed) { G.player.chibi?.setAnim('Sleep'); UI.open('house'); } };
+  G.hasBed = () => { const s = S(); const isBed = id => ITEMS[id]?.furni?.act === 'bed'; return Object.values(s.placed).some(isBed) || (s.dorm?.store || []).some(f => Object.values(f?.placed || {}).some(isBed)); };
   G.furniInteractions = () => {
     const s = S(); if (!s) return []; sync();
-    const list = [];
-    for (const [k, id] of Object.entries(s.placed)) {
-      const f = ITEMS[id]?.furni; if (!f?.act) continue;
-      const [x, z] = k.split(',').map(Number), name = ITEMS[id].name;
-      if ((f.act === 'sit' || f.act === 'bed') && !G.player.sitting) list.push({ x: x + .5, z: z + .5, label: f.act === 'bed' ? `在${name}上躺一下` : `坐在${name}上休息`, run: () => rest(x, z, f.act === 'bed') });
-      else if (f.act === 'cook') list.push({ x: x + .5, z: z + .5, label: `使用${name}（製作）`, run: () => UI.open('craft') });
+    const list = [], p = G.player;
+    for (const [k, id0] of Object.entries(s.placed)) {
+      const id = id0, f = ITEMS[id]?.furni; if (!f?.act) continue;
+      let [x, z] = k.split(',').map(Number); const name = ITEMS[id].name;
+      // 大型家具（3×3）互動點取玩家到家具外框最近的位置，站在任何一側都摸得到
+      const r = (ITEMS[id].model?.size || 1) > 1 ? 1 : 0, cl = (v, c) => Math.max(c - r, Math.min(c + r, v));
+      const px = cl(p.x, x + .5), pz = cl(p.z, z + .5);
+      if (f.act === 'bed') list.push({ x: px, z: pz, label: `在${name}上睡覺（睡到明天）`, run: () => rest(x, z, true) });
+      else if (f.act === 'sit' && !p.sitting) list.push({ x: px, z: pz, label: `坐在${name}上休息`, run: () => rest(x, z, false) });
+      else if (f.act === 'cook') list.push({ x: px, z: pz, label: `使用${name}（製作）`, run: () => UI.open('craft') });
       else if (f.act === 'table') {
         const on = s.furniFood[k];
-        if (on) list.push({ x: x + .5, z: z + .5, label: `拿回桌上的${ITEMS[on].name}`, run: () => {
+        if (on) list.push({ x: px, z: pz, label: `拿回桌上的${ITEMS[on].name}`, run: () => {
           if (!G.canReceive(on, 1)) { UI.toast(null, '背包已滿。'); return; }
           delete s.furniFood[k]; G.addItem(on, 1); sync(); G.save();
         } });
-        else list.push({ x: x + .5, z: z + .5, label: held() ? `把${ITEMS[held()].name}擺上${name}` : `${name}：手上拿著料理可以擺上桌`, run: () => {
+        else list.push({ x: px, z: pz, label: held() ? `把${ITEMS[held()].name}擺上${name}` : `${name}：手上拿著料理可以擺上桌`, run: () => {
           const fid = held(); if (!fid) { UI.toast(ITEMS[id].icon, '先把料理拿在手上，再對桌子互動就能擺上去。'); return; }
           G.removeItem(fid, 1); s.furniFood[k] = fid; sync(); UI.toast(ITEMS[fid].icon, `把${ITEMS[fid].name}擺在${name}上。`); UI.hud(true); G.save();
         } });

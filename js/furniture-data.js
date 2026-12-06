@@ -133,7 +133,7 @@ export const FURNI_LIST = [
  {"id":"fx_elite_shadingBoard_01","set":"furni_set_elite","name":"透明隔板","desc":"隔斷高危工作區域的透明材質隔板。由Whitesmith設計的新材料製作而成，它見證了許多行業裡渺小偉業的誕生。","tex":"TX_elite_furni_01.png","size":1.5,"top":2.93,"comfort":4,"price":1640},
  {"id":"fx_elite_cleaningBucket_01","set":"furni_set_elite","name":"清潔器","desc":"配有噴槍的清潔器。Scout偶爾會用清潔器在牆上噴字，因為這樣不會留下痕跡。","tex":"TX_elite_furni_01.png","size":0.6,"top":1.2,"comfort":2,"price":1000},
  {"id":"fx_warehouse_boxes_01","set":"furni_set_warehouse","name":"很多紙箱","desc":"數個大件貨物的外包裝。","tex":"TX_warehourse_furni_01.png","size":1.8,"top":1.1,"comfort":1,"price":500},
- {"id":"fx_warehouse_bed_01","set":"furni_set_warehouse","name":"實用氣墊","desc":"適合在疲勞時使用的氣墊，對腰背有些許影響。","tex":"TX_warehourse_furni_01.png","size":3.0,"top":0.14,"comfort":1,"price":560},
+ {"id":"fx_warehouse_bed_01","set":"furni_set_warehouse","name":"實用氣墊","desc":"適合在疲勞時使用的氣墊，對腰背有些許影響。","tex":"TX_warehourse_furni_01.png","size":3.0,"top":0.14,"comfort":1,"price":560,"act":"bed"},
  {"id":"fx_warehouse_trolley_01","set":"furni_set_warehouse","name":"貨運推車","desc":"用來推送貨物的手推車。","tex":"TX_warehourse_furni_01.png","size":1.5,"top":1.22,"comfort":1,"price":400},
  {"id":"fx_warehouse_boxes_03","set":"furni_set_warehouse","name":"幾個紙箱","desc":"幾個疊在一起的紙箱。","tex":"TX_warehourse_furni_01.png","size":0.9,"top":2.87,"comfort":1,"price":420},
  {"id":"fx_warehouse_laptop_01","set":"furni_set_warehouse","name":"便攜™計算器","desc":"用以計算各類數據的計算器。","tex":"TX_warehourse_furni_01.png","size":1.5,"top":0.89,"comfort":1,"price":420},

@@ -1769,6 +1769,7 @@ G.start = async (char, cont) => {
   if ((s.v || 1) < 2) migrateItems(s);
   const townChanged=G.initTown(s,!!st);
   G.initFrontier(s);
+  G.initDorm?.(s);
   delete s.assign.amiya;
   for (const sl of s.inv) if (sl && ITEMS[sl.id] && ITEMS[sl.id].type !== 'tool' && ITEMS[sl.id].type !== 'seed') s.seen[sl.id] ||= s.day;
   if (!G.count('rod')) G.addItem('rod', 1, true);

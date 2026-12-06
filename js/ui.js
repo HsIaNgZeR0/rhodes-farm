@@ -45,7 +45,7 @@ export const CATS = [
   { k: 'guide', n: '指南', key: 'G', tabs: [['nutrition','食品與加工'], ['ranch', '畜養指引'], ['gear', '漁具']] },
 ];
 const catOf = t => CATS.find(c => c.tabs.some(x => x[0] === t)) || CATS[0];
-const HUD_BTNS = [...CATS.map(c => [c.k, c.n, c.key]), ['map', '地圖', 'M'], ['help', '說明', 'H'], ['menu', '選單', 'Esc']];
+const HUD_BTNS = [...CATS.map(c => [c.k, c.n, c.key]), ['map', '地圖', 'M'], ['help', '說明', 'H'], ['menu', '設定', 'Esc']];
 function buildCorner() {
   const c = $('#hud .corner');
   c.innerHTML = HUD_BTNS.map(([k, n, key]) => `<button data-hud="${k}" ${{ bag: 'id="btn-bag"', map: 'id="btn-map"', menu: 'id="btn-menu"' }[k] || ''} title="${n}（${key}）" aria-label="${n}">${ICO[k]}<span class="lb">${n}</span><kbd>${key}</kbd><i class="badge" hidden></i></button>`).join('')
@@ -401,7 +401,7 @@ function render() {
         <h3>技能與圖鑑</h3><ul class="tips"><li>農耕、採礦、採集、釣魚各有等級，升級會提高產量並讓理智上限 +2</li><li>取得新物品會登錄圖鑑，收集達 ${G.DEX_REWARDS.map(r => r.n).join('／')} 種有獎勵</li></ul>`, 'narrow');
       break;
     case 'menu':
-      h = panel('選單', `<div class="menu"><button class="primary" data-act="close">繼續遊戲</button><button data-act="open" data-n="help">操作說明</button><button data-act="save">立即存檔</button><button class="danger" data-act="reset">刪除存檔並重新開始</button></div>
+      h = panel('選單／設定', `<div class="menu"><button class="primary" data-act="close">繼續遊戲</button><button data-act="open" data-n="help">操作說明</button><button data-act="save">立即存檔</button><button class="danger" data-act="reset">開始新的生活（刪除存檔）</button></div>
         <p class="note">遊戲會在每晚睡覺時與每 30 秒自動存檔（存在這台裝置的瀏覽器內）。<br>美術素材 © Hypergryph／鷹角網絡，取自 PRTS 與 ArknightsGameResource，本作為非營利同人作品。</p>`, 'narrow');
       break;
     case 'inv': {
@@ -440,7 +440,7 @@ function render() {
       h = panel(`派駐 · ${esc(openArg.def.name)}`, assignHtml(openArg.def.id), 'narrow');
       break;
     case 'sleep':
-      h = panel('宿舍', `<p>要休息到明天嗎？<br><span class="muted">今天放進出貨箱的物品會在睡覺後結算。</span></p><div class="row"><button class="primary" data-act="sleep">睡覺</button><button data-act="tolifetab" data-t="storage">倉庫收納</button><button data-act="close">再等等</button></div>`, 'narrow');
+      h = panel('睡覺', `<p>要在床上休息到明天嗎？<br><span class="muted">今天放進出貨箱的物品會在睡覺後結算。</span></p><div class="row"><button class="primary" data-act="sleep">睡覺</button><button data-act="close">再等等</button></div>`, 'narrow');
       break;
     case 'clinic':
       h = panel('醫療部', `<p>凱爾希從文件中抬起頭。「理智不足？付費治療，一天一次。」</p><p class="muted">花費 100 龍門幣，回復 50 理智。</p>${ui.clinicMsg ? `<p class="say">${esc(ui.clinicMsg)}</p>` : ''}<div class="row"><button class="primary" data-act="heal">接受治療</button><button data-act="close">離開</button></div>`, 'narrow');
@@ -678,8 +678,8 @@ function onModalClick(e) {
     case 'close': UI.close(); return;
     case 'open': UI.close(); UI.open(b.dataset.n); return;
     case 'save': G.save(); UI.toast(null, '已存檔。'); return;
-    case 'reset': if (confirm('確定要刪除存檔並重新開始嗎？此動作無法復原。')) G.reset(); return;
-    case 'sleep': UI.close(); G.endDay(false); return;
+    case 'reset': if (confirm('確定要刪除存檔並開始新的生活嗎？此動作無法復原。') && confirm('再確認一次：目前的存檔會全部清除。')) G.reset(); return;
+    case 'sleep': UI.close(); sleepFx(() => G.endDay(false)); return;
     case 'heal': ui.clinicMsg = G.clinic(); break;
     case 'craft': if (G.craft(G.RECIPES[i])) UI.toast(G.ITEMS[G.RECIPES[i].out].icon, `製造了 ${G.ITEMS[G.RECIPES[i].out].name}`); break;
     case 'tab': ui.tab = b.dataset.t; break;
@@ -739,6 +739,16 @@ function onModalClick(e) {
   UI.hud(true); render();
 }
 
+// 睡覺短動畫：畫面暗下、飄出 Zzz，天亮後淡出（星露谷上床後的黑幕轉場）
+function sleepFx(done) {
+  const o = document.createElement('div'); o.className = 'sleepfx';
+  o.innerHTML = '<div class="zzz"><span>Z</span><span>z</span><span>z</span></div><p>晚安，阿米婭……</p>';
+  document.body.appendChild(o); requestAnimationFrame(() => o.classList.add('on'));
+  setTimeout(() => { done(); o.querySelector('p').textContent = '早安！新的一天開始了。'; }, 1400);
+  setTimeout(() => o.classList.remove('on'), 2300);
+  setTimeout(() => o.remove(), 3000);
+}
+
 function buildTitle() {
   const t = $('#title');
   const pick = 'amiya';
@@ -746,7 +756,7 @@ function buildTitle() {
     t.innerHTML = `<div class="title-card"><div class="logo"><small>RHODES ISLAND · HOMESTEAD</small><h1>羅德島田園記</h1><p>和阿米婭一起，在本艦旁的試驗田種田、釣魚、採礦，和幹員們一起生活。</p></div>
       <div class="hero"><img src="assets/avatar/char_002_amiya.png" alt=""><div><b>阿米婭</b><small>羅德島公開領導人。今天開始，她也是試驗田的田主。</small></div></div>
       ${G.hasSave() ? '<button class="primary wide" data-t="cont">繼續上次的生活</button>' : ''}
-      <button class="${G.hasSave() ? '' : 'primary'} wide" data-t="new">開始新的生活</button>
+      ${G.hasSave() ? '<small class="note">想重新開始？進遊戲後在右上角「設定」裡操作。</small>' : '<button class="primary wide" data-t="new">開始新的生活</button>'}
       <p class="note">2.5D 立體場景・基建小人 Spine 動畫・存檔保存在這台裝置。<br>美術素材 © Hypergryph／鷹角網絡（PRTS、ArknightsGameResource），非營利同人作品。</p></div>`;
   };
   draw();

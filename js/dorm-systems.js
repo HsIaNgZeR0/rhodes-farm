@@ -4,12 +4,15 @@ import { buildDormArt } from './dorm-art.js';
 // 室內在地圖外 x200～224 的獨立區域；每層各自保存家具，目前樓層的家具放在 s.placed，其他樓層收在 s.dorm.store。
 // 一開始開放 2 層，之後在管理台用龍門幣＋材料擴建到 5 層。
 export function installDorm(G, UI, { scene, T, refreshObjects }) {
-  const S = () => G.state, key = (x, z) => x + ',' + z;
+  const S = () => G.state, key = (x, z) => x + ',' + z, BED = [204, 16];
   const inBox = (x, z) => x >= DORM.x && x < DORM.x + DORM.w && z >= DORM.z && z < DORM.z + DORM.d;
   const door = (x, z) => x >= 211 && x <= 214 && z === 29;
   let art = null;
   G.DORM = DORM; G.DORM_UPGRADES = DORM_UPGRADES;
-  const ensure = () => { const s = S(); if (!s) return null; s.dorm ||= {}; const d = s.dorm; d.floors = Math.max(2, Math.min(DORM.maxFloors, d.floors || 2)); d.cur = Math.max(0, Math.min(d.floors - 1, d.cur || 0)); d.store ||= []; for (let i = 0; i < DORM.maxFloors; i++) d.store[i] ||= { placed: {}, food: {} }; return d; };
+  const ensure = () => { const s = S(); if (!s) return null; s.dorm ||= {}; const d = s.dorm; d.floors = Math.max(2, Math.min(DORM.maxFloors, d.floors || 2)); d.cur = Math.max(0, Math.min(d.floors - 1, d.cur || 0)); d.store ||= []; for (let i = 0; i < DORM.maxFloors; i++) d.store[i] ||= { placed: {}, food: {} };
+    // 開局（含舊存檔）送一張最基礎的床「實用氣墊」，擺在 1 樓原本固定床的位置；睡覺要用床
+    if (!d.bedGiven) { d.bedGiven = 1; const k = key(BED[0], BED[1]), fl = d.cur === 0 ? s.placed : d.store[0].placed; if (!fl[k]) fl[k] = 'fx_warehouse_bed_01'; else G.addItem?.('fx_warehouse_bed_01', 1, true); }
+    return d; };
   G.initDorm = s => { ensure(); };
   // 地形：室內地板可走，牆外圍不可走
   G.dormTile = (x, z) => inBox(x, z) ? (dormInside(x, z) || door(x, z) ? T.FLOOR : -1) : null;
@@ -82,7 +85,6 @@ export function installDorm(G, UI, { scene, T, refreshObjects }) {
     const P = DORM_POINTS, list = [
       { x: P.exit[0], z: P.exit[1] - .4, label: '走出宿舍', run: leave },
       { x: P.desk[0], z: P.desk[1] + .3, label: '宿舍管理台（擴建樓層）', run: () => UI.open('dorm') },
-      { x: P.bed[0] + 1.8, z: P.bed[1], label: '在床上休息（睡到明天）', run: () => UI.open('house') },
       { x: P.storage[0] + 1, z: P.storage[1], label: '打開倉庫', run: () => UI.open('storage') },
     ];
     if (d.cur > 0) list.push({ x: P.down[0], z: P.down[1], label: `下樓（到 ${d.cur} 樓）`, run: () => setFloor(d.cur - 1) });

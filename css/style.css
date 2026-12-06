@@ -479,3 +479,12 @@ button.need:disabled{cursor:default}
 .map-plaza{position:absolute;transform:translate(-50%,-50%);padding:3px 8px;line-height:1.2;font-size:12px;border:2px solid #f4ce70;border-radius:5px;background:#315b62;color:#fff;box-shadow:0 0 0 2px #142b37}
 .map-plaza:hover,.map-plaza:focus-visible{background:#487b7c;outline:2px solid #fff;outline-offset:2px}
 #modal .map-plaza{min-height:26px;min-width:42px;width:auto;height:auto;padding:3px 8px;font-size:12px;border-color:#f4ce70;background:#315b62}
+
+/* 睡覺短動畫 */
+.sleepfx{position:fixed;inset:0;z-index:9999;background:radial-gradient(#1c2740,#05070d);display:flex;flex-direction:column;align-items:center;justify-content:center;color:#f1eddb;opacity:0;transition:opacity .6s;pointer-events:none}
+.sleepfx.on{opacity:1;pointer-events:auto}
+.sleepfx .zzz{font:bold 46px sans-serif;letter-spacing:6px}
+.sleepfx .zzz span{display:inline-block;animation:zzz 1.2s ease-in-out infinite}
+.sleepfx .zzz span:nth-child(2){font-size:.75em;animation-delay:.2s}.sleepfx .zzz span:nth-child(3){font-size:.55em;animation-delay:.4s}
+.sleepfx p{margin-top:14px;font-size:18px;opacity:.85}
+@keyframes zzz{0%,100%{transform:translateY(0);opacity:.5}50%{transform:translateY(-14px);opacity:1}}
