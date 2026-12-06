@@ -377,7 +377,7 @@ function invGrid(filter, act) {
     return `<button class="slot ${ok ? '' : 'dim'} ${ui.swap === i ? 'sel' : ''}" data-act="${act}" data-i="${i}" ${sl ? `title="${esc(G.ITEMS[sl.id].name)}"` : ''}>${sl ? icon(sl.id) : ''}${sl && sl.n > 1 ? `<i class="n">${sl.n}</i>` : ''}</button>`;
   }).join('')}</div>`;
 }
-const needHtml = need => { const count=id=>openName==='craft'?G.craftCount(id):G.count(id); return need.map(([id, n]) => `<span class="need ${count(id) >= n ? 'ok' : 'no'}">${icon(id, 'sm')}${esc(G.ITEMS[id].name)} ${count(id)}/${n}</span>`).join(''); };
+const needHtml = need => { const count=id=>openName==='craft'||openName==='pen'?G.craftCount(id):G.count(id); return need.map(([id, n]) => `<span class="need ${count(id) >= n ? 'ok' : 'no'}">${icon(id, 'sm')}${esc(G.ITEMS[id].name)} ${count(id)}/${n}</span>`).join(''); };
 
 const av = id => { const n = G.NPCS.find(x => x.id === id); return `<img class="av" src="assets/avatar/${n.char}.png" alt="" title="${esc(n.name)}">`; };
 function assignHtml(id) {

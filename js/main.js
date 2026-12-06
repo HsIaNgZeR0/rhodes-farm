@@ -39,6 +39,8 @@ renderer.setPixelRatio(Math.min(1.5, devicePixelRatio || 1));
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.shadowMap.autoUpdate = false;
+// 正式站關閉同步的著色器錯誤檢查（它會強迫每次編譯等 GPU 完成，造成卡頓）；本機開發保留以便除錯
+renderer.debug.checkShaderErrors = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x9fd8f0);
 scene.fog = new THREE.Fog(0x9fd8f0, 60, 180);
@@ -1810,6 +1812,8 @@ G.start = async (char, cont) => {
   G.prepareVisitorSites();
   UI.loading(true);
   try { await Promise.all([spawnActors(), warmCreatures()]); } catch (e) { console.error(e); UI.toast(null, '小人載入失敗：' + e.message); }
+  // 載入畫面期間先把全場材質的著色器編譯好，避免第一次走到新區域時卡一下
+  try { await renderer.compileAsync(scene, camera); } catch (e) { console.warn('預先編譯著色器失敗', e); }
   UI.loading(false);
   if (!st) { // 第一天：採集物
     const R = rng(1);

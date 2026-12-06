@@ -502,7 +502,11 @@ export function buildScene(scene, map) {
   for (const b of BUILDINGS) {
     const g = makeBuilding(b, lampLights);
     // 每棟建築用自己的材質，被淡化時不影響其他建築
-    g.traverse(m => { if (m.isMesh) { const glow = lampLights.includes(m.material) || m.material === MAT.window; m.material = m.material.clone(); if (glow) lampLights.push(m.material); m.userData.op = m.material.opacity; } });
+    // 每棟建築用自己的材質（同一來源材質只複製一份），再依材質合併網格：淡化照常、繪製呼叫大減
+    const own = new Map();
+    g.traverse(m => { if (!m.isMesh || Array.isArray(m.material)) return; let c = own.get(m.material); if (!c) { const glow = lampLights.includes(m.material) || m.material === MAT.window; c = m.material.clone(); if (glow) lampLights.push(c); own.set(m.material, c); } m.material = c; });
+    const merged = mergeByMaterial(g); g.clear(); g.add(...merged.children);
+    g.traverse(m => { if (m.isMesh) m.userData.op = m.material.opacity; });
     g.userData.box = new THREE.Box3().setFromObject(g);
     g.userData.fade = 1;
     root.add(g); buildings.push(g);
@@ -512,15 +516,19 @@ export function buildScene(scene, map) {
   root.add(makeMuseum(SPOTS.museum.x, SPOTS.museum.z));
   root.add(makeFountain(...TOWN.hub));
 
-  for (const [x, z] of map.lamps) { const l = makeLamp(x + .5, z + .5); root.add(l); lampLights.push(l.userData.bulb); }
-  for (const [x, z] of map.benches) root.add(makeBench(x + .5, z + .5));
+  // 路燈與長椅全是靜態小物件：依材質合併成少數網格，省下上百次繪製呼叫（燈泡共用一個發光材質，夜晚照常點亮）
+  const props = new THREE.Group();
+  for (const [x, z] of map.lamps) props.add(makeLamp(x + .5, z + .5));
+  if (map.lamps.length) lampLights.push(LAMP_BULB);
+  for (const [x, z] of map.benches) props.add(makeBench(x + .5, z + .5));
+  root.add(mergeByMaterial(props));
   root.add(makeLandship());
   // 棧橋
   const pier = new THREE.Mesh(GEO.box, M(0x9a7350)); pier.scale.set(2, .18, 10); pier.position.set(61, .02, 55); pier.receiveShadow = pier.castShadow = true; root.add(pier);
   for (let z = 50.5; z < 60; z += 2) for (const x of [60.05, 61.95]) { const p = new THREE.Mesh(GEO.box, MAT.trunk); p.scale.set(.16, 1.2, .16); p.position.set(x, -.4, z); root.add(p); }
   // 商人攤位
   const stalls = {};
-  for (const m of MERCHANTS) { const g = makeStall(m); root.add(g); stalls[m.id] = g; }
+  for (const m of MERCHANTS) { const g = mergeByMaterial(makeStall(m)); root.add(g); stalls[m.id] = g; } // 攤位是靜態造型，合併後招牌貼圖保留
   // 場景裝飾（合批成少數網格）
   const batch = new Batch(), fires = [];
   for (const d of map.decos) buildDeco(batch, d, fires, lampLights);
@@ -750,11 +758,29 @@ function makeFountain(x, z) {
   const top = new THREE.Mesh(new THREE.OctahedronGeometry(.3, 0), glowMat(0x2ec4d6)); top.position.set(x, 1.45, z); g.add(top);
   return g;
 }
+const LAMP_BULB = new THREE.MeshToonMaterial({ color: 0xfff1c8, emissive: 0xffc860, emissiveIntensity: 0, gradientMap });
+// 把群組內的網格依材質合併（只保留位置與法線，適用沒有貼圖的靜態小物件）
+function mergeByMaterial(group) {
+  group.updateMatrixWorld(true);
+  const byMat = new Map();
+  const out = new THREE.Group(), keep = [];
+  // 有貼圖、多重材質或缺法線的網格保持原樣（只套上世界座標）
+  group.traverse(o => { if (!o.isMesh) return; if (Array.isArray(o.material) || o.material.map || !o.geometry.attributes.normal || o.isInstancedMesh || o.isSkinnedMesh) { keep.push(o); return; } const e = byMat.get(o.material) || { parts: [], shadow: false }; e.parts.push(o); e.shadow ||= o.castShadow; byMat.set(o.material, e); });
+  for (const o of keep) { const c = o.clone(false); o.matrixWorld.decompose(c.position, c.quaternion, c.scale); out.add(c); }
+  for (const [mat, { parts, shadow }] of byMat) {
+    const geos = parts.map(o => (o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone()).applyMatrix4(o.matrixWorld));
+    const n = geos.reduce((a, g) => a + g.attributes.position.count, 0), pos = new Float32Array(n * 3), nor = new Float32Array(n * 3);
+    let k = 0; for (const g of geos) { pos.set(g.attributes.position.array, k * 3); nor.set(g.attributes.normal.array, k * 3); k += g.attributes.position.count; g.dispose(); }
+    const bg = new THREE.BufferGeometry(); bg.setAttribute('position', new THREE.BufferAttribute(pos, 3)); bg.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); bg.computeBoundingSphere();
+    const m = new THREE.Mesh(bg, mat); m.castShadow = shadow; m.receiveShadow = true; out.add(m);
+  }
+  return out;
+}
 function makeLamp(x, z) {
   const g = new THREE.Group();
   const pole = new THREE.Mesh(new THREE.CylinderGeometry(.05, .07, 2, 6), MAT.dark); pole.position.set(x, 1, z); pole.castShadow = true; g.add(pole);
   const arm = new THREE.Mesh(GEO.box, MAT.dark); arm.scale.set(.06, .06, .4); arm.position.set(x, 2, z + .15); g.add(arm);
-  const bulbMat = new THREE.MeshToonMaterial({ color: 0xfff1c8, emissive: 0xffc860, emissiveIntensity: 0, gradientMap });
+  const bulbMat = LAMP_BULB;
   const bulb = new THREE.Mesh(new THREE.BoxGeometry(.26, .22, .26), bulbMat); bulb.position.set(x, 1.92, z + .3); g.add(bulb);
   const cap = new THREE.Mesh(new THREE.BoxGeometry(.34, .06, .34), MAT.dark); cap.position.set(x, 2.05, z + .3); g.add(cap);
   g.userData.bulb = bulbMat;
