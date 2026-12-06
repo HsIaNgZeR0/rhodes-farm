@@ -12,7 +12,7 @@ export function installExpeditions(G,UI,{scene,camera,act}){
  G.initExpeditions=s=>{visualDay='';s.exploration||={discovered:{},gathered:{},week:-1,visited:[],claimed:false};s.exploration.discovered||={};s.exploration.gathered||={};s.exploration.visited||=[];s.exploration.claimed??=false;s.exploration.week??=-1;G.expeditionSync();};
  G.expeditionSync=()=>{const e=S().exploration,w=Math.floor((S().day-1)/7);if(e.week!==w){e.week=w;e.visited=[];e.claimed=false;}return e;};
  G.expeditionNear=a=>Math.hypot(G.player.x-a.x,G.player.z-a.z)<=2.6;
- G.expeditionBlocked=(x,z)=>EXPEDITIONS.some(a=>Math.floor(a.x)===x&&Math.floor(a.z)===z);
+ G.expeditionBlocked=()=>false; // 補給箱已移除（使用者要求），不再佔格
  G.lowTide=()=>{const t=S().time%1440;return t>=360&&t<600||t>=1080&&t<1320;};
  G.discoverExpedition=id=>{
   const a=EXPEDITIONS.find(a=>a.id===id);if(!a||!G.expeditionNear(a))return false;
@@ -20,7 +20,7 @@ export function installExpeditions(G,UI,{scene,camera,act}){
  };
  G.recordExpedition=id=>{
   if(!G.discoverExpedition(id))return false;const e=G.expeditionSync();
-  if(!e.visited.includes(id)){e.visited.push(id);UI.toast(null,`本週巡訪：${e.visited.length}／3 地區。`);G.save();}return true;
+  if(!e.visited.includes(id)){e.visited.push(id);UI.toast(null,`本週巡訪：${e.visited.length}／3 地區。`);G.save();G.claimExpedition();}return true;
  };
  G.expeditionReward=(id,i)=>{
   if(id==='grove')return {id:Object.entries(FRUITS).find(([,f])=>f.season===G.season())[0],n:1};
@@ -43,7 +43,6 @@ export function installExpeditions(G,UI,{scene,camera,act}){
   if(G.addItem('fert_s',3)!==3)return false;e.claimed=true;G.money(1200);G.gainXp('forage',25);G.save();UI.toast(null,'本週巡訪完成：1200 龍門幣、速效肥料 ×3。');return true;
  };
  G.expeditionInteractions=()=>[
-  ...EXPEDITIONS.map(a=>({...a,hintKey:'expedition:'+a.id,label:`${a.name} · 巡訪補給箱`,run:()=>{G.recordExpedition(a.id);UI.open('expedition',a.id);}})),
   ...EXPEDITIONS.flatMap(a=>a.nodes.map(([x,z],i)=>({x,z,hintKey:`gather:${a.id}:${i}`,ready:S().exploration.gathered[a.id+':'+i]!==S().day&&(a.id!=='tide'||G.lowTide()),label:S().exploration.gathered[a.id+':'+i]===S().day?'今日已採集':a.id==='grove'?'採集當季野果':G.lowTide()?'採集退潮資源':'潮池（等待退潮）',run:()=>G.gatherExpedition(a.id,i)})))
  ];
  function build(){
@@ -52,7 +51,7 @@ export function installExpeditions(G,UI,{scene,camera,act}){
   // 棧橋採合批木板與欄杆；不逐幀重建地形或增加獨立動畫圖集。
   for(let z=50;z<=62;z++){cube(109.5,.06,z+.5,2.9,.12,.92,0x9c7956);for(const x of [108.05,110.95])if(z%2===0)cube(x,.55,z+.5,.1,1.05,.1,0x5a4e43);}
   for(const x of [108.05,110.95])cube(x,.9,56.5,.09,.1,13,0xb69972);
-  for(const a of EXPEDITIONS){cube(a.x,.35,a.z,.85,.7,.65,0x344a54);cube(a.x,.73,a.z,.75,.06,.6,a.color);
+  for(const a of EXPEDITIONS){
    a.nodes.forEach(([x,z],i)=>{const root=new THREE.Group();root.position.set(x,0,z);const mat=toon(a.id==='grove'?0x639552:0x87cdd4);
     const body=new THREE.Mesh(a.id==='grove'?new THREE.SphereGeometry(.5,7,5):new THREE.CylinderGeometry(.52,.62,.12,9),mat);body.position.y=a.id==='grove'?.42:.07;root.add(body);
     if(a.id==='tide'){const ring=new THREE.Mesh(new THREE.TorusGeometry(.54,.085,5,10),toon(0x718887));ring.rotation.x=-Math.PI/2;ring.position.y=.12;root.add(ring);}
@@ -66,7 +65,7 @@ export function installExpeditions(G,UI,{scene,camera,act}){
  }
  G.updateExpeditions=()=>{
   if(!S())return;if(!built)build();const e=G.expeditionSync();
-  for(const a of EXPEDITIONS)if(G.expeditionNear(a))G.discoverExpedition(a.id);
+  for(const a of EXPEDITIONS)if(G.expeditionNear(a))G.recordExpedition(a.id); // 走到地區即登記本週巡訪
   for(const b of drawn)b.quaternion.copy(camera.quaternion);
   const sig=S().day+':'+G.season()+':'+G.lowTide();if(sig!==visualDay){visualDay=sig;for(const n of nodes){const available=e.gathered[n.a.id+':'+n.i]!==S().day&&(n.a.id!=='tide'||G.lowTide());for(const m of n.resources)m.visible=available;if(n.a.id==='tide')n.root.children[0].material.color.setHex(G.lowTide()?0x87cdd4:0x368bac);}const f=Object.values(FRUITS).find(f=>f.season===G.season());for(const m of fruitMats)m.color.setHex(f.hex);}
  };

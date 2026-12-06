@@ -36,6 +36,7 @@ const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x9fd8f0);
 scene.fog = new THREE.Fog(0x9fd8f0, 60, 180);
 const camera = new THREE.PerspectiveCamera(32, 1, .5, 400);
+G.scene = scene; G.camera = camera; // 測試掛鉤
 // 自由視角：yaw＝水平旋轉（0＝從南方看）、pitch＝俯角、dist＝距離
 const cam = { yaw: 0, pitch: .68, dist: 18.5, tYaw: 0, tPitch: .68, tDist: 18.5 };
 const CAM_LIMIT = { pMin: .28, pMax: 1.35, dMin: 7, dMax: 30 };

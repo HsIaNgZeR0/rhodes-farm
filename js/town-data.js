@@ -1,5 +1,5 @@
 // 中央生活商圈＋宿舍家園；採動森廣場與自訂庭院、星露谷聚落商圈配置。
-export const TOWN={hub:[64.5,26.5],arrival:[61.5,28.5],home:[32.5,14.2],mail:[34.6,13.5],board:[58,23],museum:[68,23],festival:[60.5,24.5],yardBoard:[29.5,13.5]};
+export const TOWN={hub:[64.5,26.5],arrival:[61.5,28.5],home:[32.5,14.2],mail:[27.6,12.5],board:[58,23],museum:[68,23],festival:[60.5,24.5],yardBoard:[29.5,13.5]};
 export const YARD={x0:29,z0:15,x1:40,z1:25};
 export const inYard=(x,z)=>x>=YARD.x0&&x<=YARD.x1&&z>=YARD.z0&&z<=YARD.z1;
 export const inTown=(x,z)=>x>=44&&x<=78&&z>=10&&z<=37;
@@ -53,6 +53,6 @@ export function applyTownMap(map,T,key,buildings,spots,merchants,legacy){
  for(const[old,o]of displaced){let target=null;for(;cursor<candidates.length;cursor++){const[x,z]=candidates[cursor],k=key(x,z);if(!objs.has(k)&&!blockStatic.has(k)&&tiles[z][x]!==T.WATER){target=[x,z];cursor++;break;}}
   if(!target)continue;const[x,z]=target,k=key(x,z);objs.set(k,{...o,x,z,removed:false});if(o.type==='rock')tiles[z][x]=T.SAND;moves.push([old,k]);
  }
- blockStatic.add(key(34,13));blockStatic.add(key(29,12));
+ blockStatic.add(key(27,12)); // 信箱移到宿舍左前方，不擋門前道路
  map.townMoves=moves;
 }
