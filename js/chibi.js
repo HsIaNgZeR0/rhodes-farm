@@ -8,7 +8,7 @@ const WORLD_CELL = 2.1;          // 一格在世界中的寬度（1 格地磚＝
 const FOOT = 14;                  // 腳底距格子底邊的像素
 
 // 動畫名稱別名：幹員基建小人用 Relax／Move，敵人用 Idle／Move_Loop 等
-const ALIAS = { Relax: ['Relax', 'Idle', 'Default', 'Idle_Loop'], Move: ['Move', 'Move_Loop', 'Run_Loop', 'Move_Begin'], Interact: ['Interact', 'Attack', 'Skill'] };
+const ALIAS = { Relax: ['Relax', 'Idle', 'Idle_A', 'Default', 'Idle_Loop'], Move: ['Move', 'Move_A', 'Move_Loop', 'Run_Loop', 'Move_Begin'], Interact: ['Interact', 'Attack', 'Attack_A', 'Skill'] };
 
 export class ChibiAtlas {
   // opts.path(ch) → { base, file }；opts.size 圖集邊長（格數＝size/256）
@@ -74,11 +74,12 @@ export class ChibiAtlas {
             const off = new spine.Vector2(), size = new spine.Vector2(); sk.getBounds(off, size, []);
             res({ data, h: size.y, w: size.x, ox: off.x, oy: off.y });
           } catch (e) { rej(e); }
-        } else if (am.hasErrors() || performance.now() - t0 > 20000) rej(new Error('小人載入失敗 ' + ch));
+        } else if (am.hasErrors() || performance.now() - t0 > 60000) rej(new Error('小人載入失敗 ' + ch + ' ' + JSON.stringify(am.getErrors())));
         else setTimeout(wait, 30);
       };
       wait();
     });
+    p.catch(() => this.cache.delete(ch)); // 失敗不永久快取，下次出現可重試
     this.cache.set(ch, p);
     return p;
   }
