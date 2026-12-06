@@ -60,7 +60,7 @@ export function installVisitors(G,UI,{scene,camera,map,walkable}){
   c.fillStyle='#fff';c.textAlign='center';c.font='bold 31px sans-serif';c.fillText(v.name,192,52);c.font='24px sans-serif';c.fillText('流動攤位 · 查看來訪告示',192,96);
   const tex=new THREE.CanvasTexture(cv);tex.colorSpace=THREE.SRGBColorSpace;
   const group=new THREE.Group();group.position.set(p.x,0,p.z);
-  const board=new THREE.Mesh(new THREE.PlaneGeometry(2.3,.77),new THREE.MeshBasicMaterial({map:tex,side:THREE.DoubleSide}));board.position.set(0,2.6,0);group.add(board);
+  const board=new THREE.Mesh(new THREE.PlaneGeometry(2.3,.77),new THREE.MeshBasicMaterial({map:tex,side:THREE.DoubleSide}));board.position.set(0,2.6,0);board.visible=false; // 招牌不顯示（使用者要求）
   const rim=new THREE.Mesh(new THREE.TorusGeometry(.68,.045,5,20),new THREE.MeshBasicMaterial({color:v.color}));rim.rotation.x=-Math.PI/2;rim.position.y=.04;group.add(rim);
   const crate=new THREE.Mesh(new THREE.BoxGeometry(.55,.5,.4),new THREE.MeshLambertMaterial({color:0x7e6046}));crate.position.set(-.7,.25,.05);group.add(crate);
   group.userData.board=board;group.userData.rim=rim;scene.add(group);return group;

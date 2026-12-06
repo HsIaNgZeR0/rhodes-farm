@@ -43,10 +43,10 @@ export function installTown(G,UI,{scene,camera,map,walkable}){
  };
  G.setHomeTheme=theme=>{if(!G.nearHome()||!['grass','stone','wood'].includes(theme))return false;S().home.theme=theme;lastTheme='';G.save();UI.toast(null,'家園地坪已更新，擺設與作物會保留。');return true;};
  G.townBlocked=(x,z)=>!!G.state&&!!G.festOn()&&Math.abs(x+.5-TOWN.festival[0])<=1&&z>=23&&z<=24;
- G.townInteractions=()=>[{x:TOWN.yardBoard[0],z:TOWN.yardBoard[1],label:'家園布景工作台',run:()=>UI.open('home')}];
+ G.townInteractions=()=>[]; // 布景工作台已移除，改由宿舍管理台開啟
  G.updateTown=()=>{
   if(!S())return;if(!art)art=buildTownArt(scene);
-  if(lastTheme!==S().home.theme){lastTheme=S().home.theme;art.setTheme(lastTheme);}art.homeSign.quaternion.copy(camera.quaternion);
+  if(lastTheme!==S().home.theme){lastTheme=S().home.theme;art.setTheme(lastTheme);}art.homeSign?.quaternion.copy(camera.quaternion);
   let b=document.querySelector('#home-editor');if(!b){b=document.createElement('button');b.id='home-editor';b.textContent='家園布景';b.onclick=()=>UI.open('home');document.querySelector('#hud').append(b);}b.hidden=!G.nearHome();
  };
 }

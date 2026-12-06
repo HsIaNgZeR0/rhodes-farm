@@ -8,5 +8,5 @@ export function dormPanel(G, { icon, esc, needHtml, gold }) {
   const ok = up && s.money >= up.money && up.need.every(([id, n]) => G.countAny(id) >= n);
   return `<p>羅德島宿舍目前有 <b>${d.floors}</b> 層（最多 ${max} 層）。每層都能自由擺家具，所有樓層的家具都會計入舒適度（目前 ${G.comfort()}）。走到樓梯前互動即可上下樓。</p>
     <div class="list">${floors}</div>
-    ${up ? `<p class="dlabel">擴建到 ${up.floor} 樓</p><div class="needs">${needHtml(up.need)}</div><div class="dprice"><span>費用</span>${gold(up.money)}</div><button class="primary wide" data-act="dormup" ${ok ? '' : 'disabled'}>${ok ? '擴建' : '龍門幣或材料不足'}</button>` : '<p class="muted">已擴建到最高層。</p>'}`;
+    ${up ? `<p class="dlabel">擴建到 ${up.floor} 樓</p><div class="needs">${needHtml(up.need)}</div><div class="dprice"><span>費用</span>${gold(up.money)}</div><button class="primary wide" data-act="dormup" ${ok ? '' : 'disabled'}>${ok ? '擴建' : '龍門幣或材料不足'}</button>` : '<p class="muted">已擴建到最高層。</p>'}<button class="wide" data-act="open" data-n="home">家園布景管理（地坪樣式）</button>`;
 }

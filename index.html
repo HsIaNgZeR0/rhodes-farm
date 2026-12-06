@@ -3,11 +3,11 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
-<title>羅德島田園記</title>
-<meta name="description" content="明日方舟同人 2.5D 種田生活遊戲：在羅德島本艦旁的試驗田種田、採礦、和幹員們交朋友。">
+<title>蝢噸撜嗥??</title>
+<meta name="description" content="??寡??犖 2.5D 蝔桃?暑?嚗蝢噸撜嗆?行??岫撽蝔桃?蝷艾?撟孵?漱????>
 <meta name="theme-color" content="#1c1f25">
 <link rel="icon" href="assets/item/MTL_SL_STRG1.png">
-<link rel="stylesheet" href="css/style.css?v=20261206-9">
+<link rel="stylesheet" href="css/style.css?v=20261206-10">
 </head>
 <body>
 <canvas id="view"></canvas>
@@ -20,23 +20,23 @@
   </div>
   <div class="corner"></div>
   <div id="prompt" hidden></div>
-  <div id="hand"><button id="hand-btn" aria-label="打開工具輪盤"><span id="hand-ic"></span><i id="hand-water"><b></b></i></button><div id="hand-info"><b id="hand-name"></b><small id="hand-hint"></small></div></div>
+  <div id="hand"><button id="hand-btn" aria-label="??撌亙頛芰"><span id="hand-ic"></span><i id="hand-water"><b></b></i></button><div id="hand-info"><b id="hand-name"></b><small id="hand-hint"></small></div></div>
   <div id="wheel" hidden><div class="ring"></div><div class="center"><b></b><small></small></div></div>
   <div id="toasts"></div>
   <div id="touch">
     <div id="joy"><i></i></div>
-    <div class="btns"><button id="btn-talk">互動</button><button id="btn-use">使用</button></div>
+    <div class="btns"><button id="btn-talk">鈭?</button><button id="btn-use">雿輻</button></div>
   </div>
 </div>
 
 <div id="modal" hidden></div>
 <div id="title"></div>
-<div id="rotate"><div class="phone"></div><p>請將手機<b>橫放</b>遊玩</p><small>左半邊拖曳移動・右半邊滑動轉視角・雙指縮放</small><button id="rotate-ok">仍要直向遊玩</button></div>
-<div id="loading" hidden><div class="spin"></div><p>正在召集幹員……</p></div>
+<div id="rotate"><div class="phone"></div><p>隢???<b>璈急</b>?</p><small>撌血????喟宏??喳?????閬??駁??葬??/small><button id="rotate-ok">隞??游??</button></div>
+<div id="loading" hidden><div class="spin"></div><p>甇??祇?撟孵?色?/p></div>
 
 <script src="vendor/spine-webgl-3.8.js"></script>
-<!-- 版本標籤：每次更新改 V 的值，玩家就不會讀到快取裡新舊混雜的檔案 -->
-<script type="importmap">{"imports":{"./js/dorm-data.js":"./js/dorm-data.js?v=20261206-9","./js/dorm-art.js":"./js/dorm-art.js?v=20261206-9","./js/dorm-systems.js":"./js/dorm-systems.js?v=20261206-9","./js/dorm-panels.js":"./js/dorm-panels.js?v=20261206-9","./js/furniture-data.js":"./js/furniture-data.js?v=20261206-9","./js/furniture-systems.js":"./js/furniture-systems.js?v=20261206-9","./js/furniture-panels.js":"./js/furniture-panels.js?v=20261206-9","./js/frontier-data.js":"./js/frontier-data.js?v=20261206-9","./js/frontier-art.js":"./js/frontier-art.js?v=20261206-9","./js/frontier-systems.js":"./js/frontier-systems.js?v=20261206-9","./js/frontier-panels.js":"./js/frontier-panels.js?v=20261206-9","./js/town-data.js":"./js/town-data.js?v=20261206-9","./js/town-systems.js":"./js/town-systems.js?v=20261206-9","./js/town-art.js":"./js/town-art.js?v=20261206-9","./js/town-panels.js":"./js/town-panels.js?v=20261206-9","./js/food-data.js":"./js/food-data.js?v=20261206-9","./js/food-systems.js":"./js/food-systems.js?v=20261206-9","./js/food-panels.js":"./js/food-panels.js?v=20261206-9","./js/expedition-art.js":"./js/expedition-art.js?v=20261206-9","./js/expedition-data.js":"./js/expedition-data.js?v=20261206-9","./js/expedition-systems.js":"./js/expedition-systems.js?v=20261206-9","./js/expedition-panels.js":"./js/expedition-panels.js?v=20261206-9","./js/visitor-data.js":"./js/visitor-data.js?v=20261206-9","./js/visitor-systems.js":"./js/visitor-systems.js?v=20261206-9","./js/visitor-panels.js":"./js/visitor-panels.js?v=20261206-9","./js/data.js":"./js/data.js?v=20261206-9","./js/world.js":"./js/world.js?v=20261206-9","./js/ui.js":"./js/ui.js?v=20261206-9","./js/look.js":"./js/look.js?v=20261206-9","./js/action-motion.js":"./js/action-motion.js?v=20261206-9","./js/chibi.js":"./js/chibi.js?v=20261206-9","./js/interaction-hints.js":"./js/interaction-hints.js?v=20261206-9","./js/wheel-config.js":"./js/wheel-config.js?v=20261206-9","./js/creatures.js":"./js/creatures.js?v=20261206-9","./js/life-panels.js":"./js/life-panels.js?v=20261206-9","./js/life-data.js":"./js/life-data.js?v=20261206-9","./js/life-systems.js":"./js/life-systems.js?v=20261206-9","./js/item-guide.js":"./js/item-guide.js?v=20261206-9"}}</script>
-<script type="module" src="js/main.js?v=20261206-9"></script>
+<!-- ?璅惜嚗?甈⊥?唳 V ?潘??拙振撠曹????啣翰?ㄐ?啗?瘛琿???獢?-->
+<script type="importmap">{"imports":{"./js/dorm-data.js":"./js/dorm-data.js?v=20261206-10","./js/dorm-art.js":"./js/dorm-art.js?v=20261206-10","./js/dorm-systems.js":"./js/dorm-systems.js?v=20261206-10","./js/dorm-panels.js":"./js/dorm-panels.js?v=20261206-10","./js/furniture-data.js":"./js/furniture-data.js?v=20261206-10","./js/furniture-systems.js":"./js/furniture-systems.js?v=20261206-10","./js/furniture-panels.js":"./js/furniture-panels.js?v=20261206-10","./js/frontier-data.js":"./js/frontier-data.js?v=20261206-10","./js/frontier-art.js":"./js/frontier-art.js?v=20261206-10","./js/frontier-systems.js":"./js/frontier-systems.js?v=20261206-10","./js/frontier-panels.js":"./js/frontier-panels.js?v=20261206-10","./js/town-data.js":"./js/town-data.js?v=20261206-10","./js/town-systems.js":"./js/town-systems.js?v=20261206-10","./js/town-art.js":"./js/town-art.js?v=20261206-10","./js/town-panels.js":"./js/town-panels.js?v=20261206-10","./js/food-data.js":"./js/food-data.js?v=20261206-10","./js/food-systems.js":"./js/food-systems.js?v=20261206-10","./js/food-panels.js":"./js/food-panels.js?v=20261206-10","./js/expedition-art.js":"./js/expedition-art.js?v=20261206-10","./js/expedition-data.js":"./js/expedition-data.js?v=20261206-10","./js/expedition-systems.js":"./js/expedition-systems.js?v=20261206-10","./js/expedition-panels.js":"./js/expedition-panels.js?v=20261206-10","./js/visitor-data.js":"./js/visitor-data.js?v=20261206-10","./js/visitor-systems.js":"./js/visitor-systems.js?v=20261206-10","./js/visitor-panels.js":"./js/visitor-panels.js?v=20261206-10","./js/data.js":"./js/data.js?v=20261206-10","./js/world.js":"./js/world.js?v=20261206-10","./js/ui.js":"./js/ui.js?v=20261206-10","./js/look.js":"./js/look.js?v=20261206-10","./js/action-motion.js":"./js/action-motion.js?v=20261206-10","./js/chibi.js":"./js/chibi.js?v=20261206-10","./js/interaction-hints.js":"./js/interaction-hints.js?v=20261206-10","./js/wheel-config.js":"./js/wheel-config.js?v=20261206-10","./js/creatures.js":"./js/creatures.js?v=20261206-10","./js/life-panels.js":"./js/life-panels.js?v=20261206-10","./js/life-data.js":"./js/life-data.js?v=20261206-10","./js/life-systems.js":"./js/life-systems.js?v=20261206-10","./js/item-guide.js":"./js/item-guide.js?v=20261206-10"}}</script>
+<script type="module" src="js/main.js?v=20261206-10"></script>
 </body>
 </html>
