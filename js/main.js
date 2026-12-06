@@ -19,6 +19,7 @@ import { installFurniture } from './furniture-systems.js';
 import { installRoomRenderer } from './room-renderer.js';
 import { installOutings } from './outing-systems.js';
 import { installCompanions } from './companion-systems.js';
+import { installMoments } from './moment-systems.js';
 import { installDorm } from './dorm-systems.js';
 
 const SAVE_KEY = 'rhodesFarm.save.v1';
@@ -1375,6 +1376,7 @@ const MAIL_GIFTS = [['biscuit', 2], ['ap_tea', 1], ['f_ration', 2], ['seed_peppe
 G.mailUnread = () => (S().mail || []).filter(m => !m.read).length;
 G.readMail = i => { const m = S().mail[i]; if (!m) return; m.read = 1; };
 G.takeMail = i => { const m = S().mail[i]; if (!m?.item || m.got || !G.canReceive(m.item[0],m.item[1])) return; if (G.addItem(m.item[0], m.item[1], true)) { m.got = 1; UI.toast(ITEMS[m.item[0]].icon, `收下了 ${ITEMS[m.item[0]].name} ×${m.item[1]}`); } };
+G.sendMail = (...a) => sendMail(...a);
 function sendMail(from, text, item) { const s = S(); s.mail ||= []; s.mail.unshift({ day: s.day, from, text, item: item || null, read: 0, got: 0 }); s.mail = s.mail.slice(0, 30); }
 function seasonLetter() {
   const se = G.season(), crops = Object.values(CROPS).filter(c => c.seasons?.includes(se)).map(c => c.name).join('、');
@@ -1786,6 +1788,7 @@ G.start = async (char, cont) => {
   G.initFrontier(s);
   G.initDorm?.(s);
   const companionAdded=G.initCompanions(s);
+  G.initMoments?.(s);
   G.initOutings(s);
   delete s.assign.amiya;
   for (const sl of s.inv) if (sl && ITEMS[sl.id] && ITEMS[sl.id].type !== 'tool' && ITEMS[sl.id].type !== 'seed') s.seen[sl.id] ||= s.day;
@@ -2106,6 +2109,7 @@ installFurniture(G,UI,{scene,iconTex,sitAt});
 installDorm(G,UI,{scene,T,refreshObjects});
 installCompanions(G,UI,{scene,sitAt});
 installOutings(G,UI,{sitAt,groundY,screenSign});
+installMoments(G,UI);
 installRoomRenderer(G,{scene,hemi,sun,cursor,hints:interactionHints,placedMeshes});
 UI.init(G);
 requestAnimationFrame(frame);
