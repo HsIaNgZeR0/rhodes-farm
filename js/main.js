@@ -21,6 +21,7 @@ import { installOutings } from './outing-systems.js';
 import { installCompanions } from './companion-systems.js';
 import { installMoments } from './moment-systems.js';
 import { installStory } from './story-systems.js';
+import { installAnimals } from './animal-systems.js';
 import { installHearts } from './heart-systems.js';
 import { installDorm } from './dorm-systems.js';
 
@@ -1061,7 +1062,7 @@ function placeMachine(slot, it, x, z, k) {
   G.removeItem(id, 1); refreshObjects(); act('Interact'); burst(x + .5, .3, z + .5, 0x2ec4d6, 12);
   UI.toast(it.icon, `部署了${it.name}。（用十字鎬可收回）`);
 }
-function removePlaced(k) { const s = S(); for (const [fk, c] of Object.entries(s.foot || {})) if (c === k) delete s.foot[fk]; delete s.placed[k]; delete s.mach[k]; delete s.pens[k]; }
+function removePlaced(k) { const s = S(); for (const [fk, c] of Object.entries(s.foot || {})) if (c === k) delete s.foot[fk]; delete s.placed[k]; delete s.mach[k]; delete s.pens[k]; if (s.penLv) delete s.penLv[k]; }
 // ───────── 放置物完整回收（動森家具收回，星露谷設施退料） ─────────
 G.recoveryPlan = tile => {
   const s=S(), k=G.placedKeyAt(tile), id=k&&s.placed[k];if(!ITEMS[id])return null;
@@ -1146,7 +1147,7 @@ G.penAdd =(k, an) => {
   if (!ANIMALS[an] || !G.count(an) || !ITEMS[S().placed[k]]?.cap) return;
   const s = S(), pen = s.pens[k] ||= [], def = ITEMS[s.placed[k]];
   if (ITEMS[an].big && !def.big) return UI.toast(ITEMS[an].icon, `${ANIMALS[an].name}太大了，要住大型獸欄。`);
-  if (pen.length >= def.cap) return UI.toast(def.icon, `${def.name}已經住滿了（${def.cap} 隻）。`);
+  if (pen.length >= G.penCap(k)) return UI.toast(def.icon, `${def.name}已經住滿了（${G.penCap(k)} 隻）。`);
   pen.push({ id: an, love: 0, fed: 0, pet: 0 }); G.removeItem(an, 1); refreshPens();
   UI.toast(ITEMS[an].icon, `把${ANIMALS[an].name}放進了${def.name}。`);
 };
@@ -1703,11 +1704,13 @@ G.endDay = (passout = false) => {
     }
     if (id === 'm_lure') { removePlaced(k); s.lured.push({ x, z: z + 1, id: LURE_BUGS[Math.floor(Math.random() * LURE_BUGS.length)] }); sum.lines.push('源石蟲引誘器I 觸發了！有稀有的源石蟲被吸引過來。'); }
     if (ITEMS[id].cap) {
-      let got = 0;
+      let got = 0; sum.lines.push(...G.penNight(k));
       for (const a of s.pens[k] || []) {
-        const d = ANIMALS[a.id], p = d.p * (a.fed === s.day - 1 ? 1.7 : 1) * (1 + a.love / 150);
+        if (a.born === s.day) continue; // 剛出生的隔天才開始產出
+        const hungry = a.fed !== s.day - 1, d = ANIMALS[a.id], p = d.p * (hungry ? .6 : 1.7) * (1 + a.love / 150);
         if (a.pet !== s.day - 1) a.love = Math.max(0, a.love - 1);
-        if (Math.random() < p) { const [oid, on] = d.out[Math.floor(Math.random() * d.out.length)]; addOut(k, oid, on); got++; }
+        if (hungry) a.love = Math.max(0, a.love - 2); // 星露谷：沒吃飯會不開心
+        if (Math.random() < p) { const [oid, on] = d.out[Math.floor(Math.random() * d.out.length)]; addOut(k, G.animalQuality(a, oid, hungry), on); got++; }
         if (d.rare && Math.random() < d.rare[1] * (1 + a.love / 100)) { addOut(k, d.rare[0], 1); got++; }
       }
       if (got) sum.lines.push(`${ITEMS[id].name}裡的狩獵物產出了食材，記得去收。`);
@@ -1792,6 +1795,7 @@ G.start = async (char, cont) => {
   const companionAdded=G.initCompanions(s);
   G.initMoments?.(s);
   G.initStory?.(s);
+  G.initAnimals?.(s);
   G.initHearts?.(s);
   G.initOutings(s);
   delete s.assign.amiya;
@@ -2103,6 +2107,7 @@ G.travelTo=(cx,cz,label='廣場')=>{
 
 G.teleportPlaza=()=>G.travelTo(...TOWN.arrival,'中央廣場');
 
+installAnimals(G, UI);
 installLifeSystems(G, UI);
 installFood(G,UI);
 installVisitors(G,UI,{scene,camera,map,walkable});

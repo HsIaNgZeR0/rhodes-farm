@@ -534,9 +534,9 @@ function render() {
       const animals = s.inv.map((v, i) => [v, i]).filter(([v]) => v && G.ITEMS[v.id].type === 'animal');
       h = panel(esc(def.name), `<p class="muted">${esc(def.desc)} 每天摸摸牠們、餵馴獸口糧，好感越高越容易產出食材。拆卸會退還本體、動物與產物；放不下的送入倉庫。</p><button data-act="penrecover">拆卸並回收全部</button>
         ${out ? `<div class="li out"><div class="grow"><b>今天的產物</b><div class="needs">${Object.entries(out).map(([id, n]) => `<span class="need ok">${icon(id, 'sm')}${esc(G.ITEMS[id].name)} ×${n}</span>`).join('')}</div></div><button class="primary" data-act="pencol">收取</button></div>` : ''}
-        <div class="list">${pen.map((a, i) => { const d = G.ANIMALS[a.id]; return `<div class="li">${icon(a.id)}<div class="grow"><b>${esc(d.name)}</b> <span class="muted">好感 ${a.love}${a.fed === s.day ? '・今天吃飽了' : ''}</span><div class="xp"><i style="width:${a.love}%"></i></div></div><button ${a.pet === s.day ? 'disabled' : ''} data-act="penpet" data-i="${i}">${a.pet === s.day ? '摸過了' : '摸摸'}</button><button data-act="penrel" data-i="${i}">放回背包</button></div>`; }).join('') || '<p class="muted">獸欄是空的。用捕獵籠抓到狩獵物後，在這裡放進來。</p>'}</div>
-        <div class="row left"><button ${pen.length && G.count('feed') ? '' : 'disabled'} data-act="penfeed">餵馴獸口糧（持有 ${G.count('feed')}）</button><span class="muted">${pen.length}/${def.cap} 隻</span></div>
-        ${animals.length && pen.length < def.cap ? `<h3>放進獸欄</h3><div class="grid">${animals.map(([v, i]) => `<button class="slot" data-act="penadd" data-i="${i}" title="${esc(G.ITEMS[v.id].name)}">${icon(v.id)}${v.n > 1 ? `<i class="n">${v.n}</i>` : ''}</button>`).join('')}</div>` : ''}`, 'narrow');
+        <div class="list">${pen.map((a, i) => { const d = G.ANIMALS[a.id]; return `<div class="li">${icon(a.id)}<div class="grow"><b>${esc(d.name)}</b> <span class="hearts" title="好感 ${a.love}">${'♥'.repeat(G.animalHearts(a))}<span class="muted">${'♡'.repeat(5 - G.animalHearts(a))}</span></span> <span class="muted">${{hungry:'肚子餓',happy:'很開心',ok:'普通'}[G.animalMood(a)]}${a.fed === s.day ? '・今天吃飽了' : ''}${a.born ? '・獸欄出生' : ''}</span><div class="xp"><i style="width:${a.love}%"></i></div></div><button ${a.pet === s.day ? 'disabled' : ''} data-act="penpet" data-i="${i}">${a.pet === s.day ? '摸過了' : '摸摸'}</button><button data-act="penrel" data-i="${i}">放回背包</button></div>`; }).join('') || '<p class="muted">獸欄是空的。用捕獵籠抓到狩獵物後，在這裡放進來。</p>'}</div>
+        <div class="row left"><button ${pen.length && G.count('feed') ? '' : 'disabled'} data-act="penfeed">餵馴獸口糧（持有 ${G.count('feed')}）</button><span class="muted">${pen.length}/${G.penCap(k)} 隻</span></div>${(()=>{const lv=G.penLv(k),up=G.penUpgradeNext(k);return `<div class="li"><div class="grow"><b>獸欄設施 Lv${lv}</b>${lv>=1?' <span class="tag">自動餵食槽</span>':''}${lv>=2?' <span class="tag">擴建</span>':''}${up?`<small class="muted">下一級「${esc(up.name)}」：${esc(up.text)}</small><div class="needs">${needHtml(up.need)}</div>`:'<small class="muted">已升到最高級。</small>'}</div>${up?`<button class="primary" ${s.money>=up.money&&up.need.every(([id,n])=>G.craftCount(id)>=n)?'':'disabled'} data-act="penup">升級（${up.money.toLocaleString()} 龍門幣）</button>`:''}</div>`;})()}<p class="muted">兩隻同種、好感 60 以上的狩獵物，在獸欄有空位時偶爾會生下小寶寶。好感越高，產物越容易是銀星、金星品質；沒吃飯的話會不開心，產量和好感都會下降。</p>
+        ${animals.length && pen.length < G.penCap(k) ? `<h3>放進獸欄</h3><div class="grid">${animals.map(([v, i]) => `<button class="slot" data-act="penadd" data-i="${i}" title="${esc(G.ITEMS[v.id].name)}">${icon(v.id)}${v.n > 1 ? `<i class="n">${v.n}</i>` : ''}</button>`).join('')}</div>` : ''}`, 'narrow');
       break;
     }
     case 'fest': {
@@ -730,6 +730,7 @@ function onModalClick(e) {
     case 'penpet': G.penPet(openArg, i); break;
     case 'penrel': G.penRelease(openArg, i); break;
     case 'penfeed': G.penFeed(openArg); break;
+    case 'penup': G.penUpgrade(openArg); break;
     case 'pencol': G.collectMach(openArg); break;
     case 'penadd': G.penAdd(openArg, s.inv[i]?.id); break;
     case 'festreg': G.festRegister(i); break;

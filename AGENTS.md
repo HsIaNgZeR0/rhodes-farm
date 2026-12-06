@@ -127,3 +127,6 @@
 
 ## 幹員好感劇情（2026-12-06，Claude）
 - `heart-data.js`：六位幹員各三段，信賴 25／50／75 依序、隔天才接下一段；`heart-systems.js` 在 `UI.open('talk')` 時改播劇情（`heart` 面板），選擇後信賴 +5 並寫入相處日誌。狀態 `s.heart[id]={n,day,picks}`。新增幹員劇情前先依 `docs/operator-reference.md` 查證。測試 `tests/hearts.html`；`G.UI` 為測試掛鉤。
+
+## 獸欄加深（2026-12-06，Claude）
+- `animal-systems.js`：替狩獵物產物（ANIMAL_PRODUCTS）產生 `_q1/_q2` 品質道具；`G.animalQuality` 依好感決定品質，餓肚子不出品質且好感 −2；`s.penLv[k]` Lv1 自動餵食槽（每晚從口袋或倉庫取 1 份口糧）、Lv2 容量 +2（`G.penCap`）；`G.penNight` 在過夜產出前處理餵食與同種繁殖（兩隻好感 ≥60、有空位、6%）。測試 `tests/animals.html`。
