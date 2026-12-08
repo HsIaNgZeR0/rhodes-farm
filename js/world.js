@@ -260,7 +260,7 @@ const vcMats = new Map();
 const vcMat = c => { if (!vcMats.has(c)) vcMats.set(c, realMat({ color: artColor(c), gradientMap, vertexColors: true })); return vcMats.get(c); };
 const MAT = {
   trunk: M(0x7a5236), fence: M(0xd2b88e), window: realMat({ color: 0x8fc8e0, emissive: 0xffd27a, emissiveIntensity: 0, gradientMap }),
-  dark: M(0x2a2e35), stone: M(0xc4c0b8), water: realMat({ color: 0x3fc0dc, transparent: true, opacity: .8, shininess: 90, specular: 0x666666 }),
+  dark: M(0x5a4636), stone: M(0xc4c0b8), water: realMat({ color: 0x3fc0dc, transparent: true, opacity: .8, shininess: 90, specular: 0x666666 }),
 };
 export const windowMat = MAT.window;
 const glowMat = c => realMat({ color: c, emissive: c, emissiveIntensity: .3, gradientMap });
@@ -622,11 +622,12 @@ export function buildScene(scene, map) {
   };
 }
 
-function labelTex(text, bg = '#24282f', fg = '#ffffff', accent = '#2ec4d6') {
+// 動森風木牌：奶油底、代表色粗框、咖啡色字
+function labelTex(text, bg = '#fff6df', fg = '#6b5838', accent = '#2ec4d6') {
   const c = document.createElement('canvas'); c.width = 256; c.height = 64;
   const g = c.getContext('2d');
-  g.fillStyle = bg; g.fillRect(0, 0, 256, 64);
-  g.fillStyle = accent; g.fillRect(0, 0, 10, 64); g.fillRect(0, 56, 256, 8);
+  g.fillStyle = accent; g.fillRect(0, 0, 256, 64);
+  g.fillStyle = bg; g.beginPath(); g.roundRect(7, 7, 242, 50, 16); g.fill();
   g.fillStyle = fg; g.font = 'bold 34px "Noto Sans TC","Microsoft JhengHei",sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
   g.fillText(text, 133, 30);
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
@@ -718,7 +719,7 @@ function makeBuilding(b, glows) {
   add(GEO.rbox, MAT.window, b.x + .02, 1.5, cz, .04, .5, .9, false);
   add(GEO.rbox, MAT.window, b.x + b.w - .02, 1.5, cz, .04, .5, .9, false);
   // 招牌
-  const sign = new THREE.Mesh(new THREE.PlaneGeometry(2.1, .52), new THREE.MeshBasicMaterial({ map: labelTex(b.label, '#24282f', '#fff', hex(b.accent)) }));
+  const sign = new THREE.Mesh(new THREE.PlaneGeometry(2.1, .52), new THREE.MeshBasicMaterial({ map: labelTex(b.label, '#fff6df', '#6b5838', hex(b.accent)) }));
   sign.position.set(cx, b.h + .78, front + .1); sign.rotation.x = -.22; g.add(sign);
   riLogo(g, b.x + b.w - .55, b.h - .45, front + .04, .9, 0x2b2f36);
   // 屋頂設備：空調外機與天線
@@ -801,7 +802,7 @@ function makeMuseum(x, z) {
   const cols = [0xff8a2a, 0x2ec4d6, 0xe8c860];
   for (let i = 0; i < 3; i++) { const c = new THREE.Mesh(GEO.crystal, M(cols[i])); c.scale.set(.7, 1.1, .7); c.position.set(x + .22 + i * .28, .66, z + .5); g.add(c); }
   const top = new THREE.Mesh(GEO.rbox, M(0x2b2f36)); top.scale.set(1.05, .06, .75); top.position.set(x + .5, 1.13, z + .5); g.add(top);
-  const sign = new THREE.Mesh(new THREE.PlaneGeometry(.9, .3), new THREE.MeshBasicMaterial({ map: labelTex('資料室', '#24282f', '#f2efe6', '#2ec4d6') }));
+  const sign = new THREE.Mesh(new THREE.PlaneGeometry(.9, .3), new THREE.MeshBasicMaterial({ map: labelTex('資料室', '#fff6df', '#6b5838', '#2ec4d6') }));
   sign.position.set(x + .5, 1.4, z + .86); g.add(sign);
   return g;
 }
@@ -1022,7 +1023,7 @@ function makeStall(def) {
   const aw = new THREE.Mesh(awningGeo(3.2, 1.9), realMat({ map: tex, side: THREE.DoubleSide, gradientMap }));
   aw.position.set(0, 2.25, .05); aw.rotation.x = -1.25; aw.castShadow = true; inner.add(aw);
   const val = new THREE.Mesh(new THREE.PlaneGeometry(3.2, .3), valanceMat(col)); val.position.set(0, 1.83, .97); inner.add(val);
-  const sign = new THREE.Mesh(new THREE.PlaneGeometry(2.6, .55), new THREE.MeshBasicMaterial({ map: labelTex(m.title.length > 7 ? m.title.slice(0, 7) : m.title, '#24282f', '#fff', hex(col)) }));
+  const sign = new THREE.Mesh(new THREE.PlaneGeometry(2.6, .55), new THREE.MeshBasicMaterial({ map: labelTex(m.title.length > 7 ? m.title.slice(0, 7) : m.title, '#fff6df', '#6b5838', hex(col)) }));
   sign.position.set(0, 2.65, .95); sign.rotation.x = -.2; inner.add(sign);
   // 背面也掛一塊招牌（從另一側看也認得出是誰的攤位）
   const back = sign.clone(); back.position.set(0, 1.55, -.87); back.rotation.set(0, Math.PI, 0); inner.add(back);

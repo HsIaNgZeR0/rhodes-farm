@@ -1,7 +1,7 @@
 import * as THREE from '../vendor/three.module.min.js';
 // 宿舍只渲染室內場景；保留同一套家具／桌上料理資料，不複製或搬動玩家物品。
 export function installRoomRenderer(G,{scene,hemi,sun,cursor,hints,placedMeshes}){
- const room=new THREE.Scene();room.background=new THREE.Color(0x30444d);G.renderScene=scene;let inside=false;
+ const room=new THREE.Scene();room.background=new THREE.Color(0xcfe9dc);G.renderScene=scene;let inside=false;
  const move=(obj,to)=>{if(obj&&obj.parent!==to)to.add(obj);};
  G.resetRoomRenderer=()=>{move(hemi,scene);move(sun,scene);move(sun.target,scene);move(G.player?.chibi?.group,scene);move(cursor,scene);move(hints.group,scene);inside=false;G.renderScene=scene;};
  G.syncRoomRenderer=()=>{

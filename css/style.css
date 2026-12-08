@@ -532,3 +532,6 @@ html,body{font-family:"Arial Rounded MT Bold","Noto Sans TC","Microsoft JhengHei
 #home-editor{background:#fffaf0!important;color:var(--ink)!important;border:2px solid #ead9b2!important;border-radius:999px!important}
 #loading{background:rgba(246,239,217,.6)!important;color:var(--ink)}
 #modal .cats kbd,.panel kbd{color:#6b5838!important;background:#f3e6c6!important}
+#modal .panel button.card,#modal .panel .grid button,#modal .panel button.li,#modal .panel button.need,#modal .panel .sgrid .card{border-radius:18px!important}
+#modal .panel button.config-slot{padding:0!important;overflow:hidden}
+.corner kbd{color:#6b5838!important;background:#f3e6c6!important;border-radius:6px!important}
