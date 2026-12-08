@@ -88,7 +88,7 @@ export function installVisitors(G,UI,{scene,camera,map,walkable}){
    a.sign.userData.board.quaternion.copy(camera.quaternion);
    const nearby=Math.hypot(p.x-G.player.x,p.z-G.player.z)<24;
    if(open&&nearby&&!a.api&&!a.loading&&!a.error){
-    if(!atlas)atlas=new ChibiAtlas({size:512,cell:256,fps:24,fitBounds:true,path:id=>({base:`assets/visitors/${id}/`,file:VISITORS.find(v=>v.id===id).file})});
+    if(!atlas)atlas=new ChibiAtlas({size:512,cell:256,fps:15,fitBounds:true,path:id=>({base:`assets/visitors/${id}/`,file:VISITORS.find(v=>v.id===id).file})});
     a.loading=true;atlas.create(v.id,v.height).then(api=>{if(a.disposed){api.dispose();return;}a.api=api;a.loading=false;api.group.position.set(p.x,0,p.z);scene.add(api.group);api.setAnim('Relax');api.show(G.visitorOpen(v));}).catch(e=>{a.error=e.message;console.error('流動商人模型載入失敗',v.name,e);});
    }
    if(a.api){a.api.show(open);a.api.setCulled(!open||!nearby);a.api.mesh.quaternion.copy(camera.quaternion);}

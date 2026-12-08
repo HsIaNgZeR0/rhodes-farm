@@ -432,7 +432,7 @@ export function buildScene(scene, map) {
   const crownMat = realMat({ color: 0xffffff, gradientMap, vertexColors: true });
   const trunkMat = realMat({ color: artColor(0x7a5236), gradientMap, vertexColors: true });
   // 動森風：圓滾平滑的樹冠團、層層圓錐的杉樹，不用葉片貼圖
-  const NG = { crown: acCrown(.62, 1), top: acCrown(.5, 7), side: acCrown(.5, 13), pine: pineTier(0), trunk: trunkGeo() };
+  const NG = { crown: acCrown(.62, 1), top: acCrown(.5, 7, 2), side: acCrown(.5, 13, 2), pine: pineTier(0), trunk: trunkGeo() };
   const pineMat = crownMat;
   const leafMat = crownMat;
   const chunks = new Map(), treeLayers = [], cc = new THREE.Color();
@@ -1060,6 +1060,7 @@ export function makeCrop(id, stage) {
 }
 const rockMats = new Map();
 const rockMat = c => { if (!rockMats.has(c)) rockMats.set(c, realMat({ color: artColor(c), gradientMap, vertexColors: true })); return rockMats.get(c); };
+const ORE_SPOT = new THREE.SphereGeometry(.5, 9, 6); // 礦斑很小，低面數即可
 export function makeRock(o) {
   const r = ROCKS[o.kind], g = new THREE.Group();
   const s = r.small ? .55 : o.kind === 'big' ? 1.25 : 1;
@@ -1074,7 +1075,7 @@ export function makeRock(o) {
     const cm = realMat({ color: r.crystal, emissive: r.crystal, emissiveIntensity: .18, shininess: 70 });
     const n = r.small ? 2 : 4;
     for (let k = 0; k < n; k++) {
-      const c = new THREE.Mesh(GEO.smooth, cm), a = (o.rot || 0) + k * 2.1 + .4, el = k === 0 ? 1.2 : .55;
+      const c = new THREE.Mesh(ORE_SPOT, cm), a = (o.rot || 0) + k * 2.1 + .4, el = k === 0 ? 1.2 : .55;
       const sz = (k === 0 ? .2 : .13) * s;
       c.scale.set(sz * 1.15, sz * .85, sz);
       c.position.set(Math.cos(a) * Math.cos(el) * .34 * s * 1.1, .2 * s + Math.sin(el) * .25 * s, Math.sin(a) * Math.cos(el) * .34 * s);

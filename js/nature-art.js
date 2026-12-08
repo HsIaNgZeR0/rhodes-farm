@@ -97,8 +97,8 @@ export function leafCardCrown(r = .62, seed = 1, n = 46) {
 }
 
 // 動森風樹冠：圓滾滾的一大團，表面只有幾個柔和大鼓包，底部略收平
-export function acCrown(r = .62, seed = 1) {
-  const g = smooth(new THREE.IcosahedronGeometry(r, 4)), p = g.attributes.position, v = new THREE.Vector3();
+export function acCrown(r = .62, seed = 1, detail = 3) {
+  const g = smooth(new THREE.IcosahedronGeometry(r, detail)), p = g.attributes.position, v = new THREE.Vector3();
   const bumps = []; let sd = seed * 131 + 7; const R = () => (sd = (sd * 16807) % 2147483647) / 2147483647;
   for (let i = 0; i < 9; i++) { const y = R() * 1.6 - .5, a = R() * 6.28, rr = Math.sqrt(Math.max(0, 1 - y * y)); bumps.push(new THREE.Vector3(Math.cos(a) * rr, y, Math.sin(a) * rr).normalize()); }
   for (let k = 0; k < p.count; k++) {
@@ -113,14 +113,14 @@ export function acCrown(r = .62, seed = 1) {
 
 // 動森風杉樹層：圓潤平滑的裙狀錐，邊緣微微捲起，沒有鋸齒
 export function pineTier() {
-  const g = new THREE.LatheGeometry([[0, -.56], [.42, -.6], [.6, -.54], [.64, -.46], [.5, -.24], [.32, .06], [.16, .36], [.04, .58], [0, .6]].map(([x, y]) => new THREE.Vector2(x, y)), 32);
+  const g = new THREE.LatheGeometry([[0, -.56], [.42, -.6], [.6, -.54], [.64, -.46], [.5, -.24], [.32, .06], [.16, .36], [.04, .58], [0, .6]].map(([x, y]) => new THREE.Vector2(x, y)), 14);
   g.computeVertexNormals();
   return shadeByHeight(g, .7, 1.06);
 }
 
 // 樹幹：圓潤平滑、往上略收、根部微微外擴
 export function trunkGeo() {
-  const g = new THREE.LatheGeometry([[.2, 0], [.16, .05], [.135, .16], [.12, .5], [.11, .82], [0, .86]].map(([x, y]) => new THREE.Vector2(x, y)), 16);
+  const g = new THREE.LatheGeometry([[.2, 0], [.16, .05], [.135, .16], [.12, .5], [.11, .82], [0, .86]].map(([x, y]) => new THREE.Vector2(x, y)), 9);
   g.computeVertexNormals();
   return shadeByHeight(g, .78, 1);
 }
@@ -130,7 +130,7 @@ const rockCache = new Map();
 export function rockGeo(seed = 0, flat = .78) {
   const k = seed + ':' + flat; if (rockCache.has(k)) return rockCache.get(k);
   // 動森風：圓潤的鵝卵石形，起伏很小、表面平滑
-  const g = smooth(new THREE.IcosahedronGeometry(.38, 4)), p = g.attributes.position, v = new THREE.Vector3();
+  const g = smooth(new THREE.IcosahedronGeometry(.38, 3)), p = g.attributes.position, v = new THREE.Vector3();
   for (let i = 0; i < p.count; i++) {
     v.fromBufferAttribute(p, i); const n = v.clone().normalize();
     const d = 1 + (noise(n.x * 1.1 + seed * 3.1, n.y * 1.1, n.z * 1.1 + seed) - .5) * .32;
@@ -147,15 +147,15 @@ export function rockGeo(seed = 0, flat = .78) {
 const nonIdx = g => { const n = g.index ? g.toNonIndexed() : g; n.deleteAttribute('uv'); return n; };
 export const flowerPetals = (() => {
   const parts = [];
-  for (let k = 0; k < 5; k++) { const a = k / 5 * Math.PI * 2; parts.push(nonIdx(new THREE.SphereGeometry(.055, 10, 6).scale(1, .4, .8).translate(Math.cos(a) * .06, .3, Math.sin(a) * .06))); }
+  for (let k = 0; k < 5; k++) { const a = k / 5 * Math.PI * 2; parts.push(nonIdx(new THREE.SphereGeometry(.055, 6, 3).scale(1, .4, .8).translate(Math.cos(a) * .06, .3, Math.sin(a) * .06))); }
   return merge(parts);
 })();
-export const flowerStem = (() => merge([nonIdx(new THREE.CylinderGeometry(.012, .016, .3, 6).translate(0, .15, 0)), nonIdx(new THREE.SphereGeometry(.07, 8, 6).scale(1.2, .35, .5).translate(.06, .08, 0))]))();
-export const flowerCenter = (() => merge([nonIdx(new THREE.SphereGeometry(.035, 10, 6).scale(1, .6, 1).translate(0, .315, 0))]))();
+export const flowerStem = (() => merge([nonIdx(new THREE.CylinderGeometry(.012, .016, .3, 4, 1, true).translate(0, .15, 0)), nonIdx(new THREE.SphereGeometry(.07, 5, 3).scale(1.2, .35, .5).translate(.06, .08, 0))]))();
+export const flowerCenter = (() => merge([nonIdx(new THREE.SphereGeometry(.035, 6, 3).scale(1, .6, 1).translate(0, .315, 0))]))();
 // 動森風草叢：幾片圓潤的立體草葉（扁錐），不再是貼圖片
 export const grassTuft = (() => {
   const parts = [];
-  for (let k = 0; k < 5; k++) { const a = k * 2.4, h = .2 + (k % 3) * .05, r = k ? .06 : 0; parts.push(nonIdx(new THREE.ConeGeometry(.035, h, 5).scale(1, 1, .45).translate(0, h / 2, 0).rotateZ(Math.cos(a) * .35).rotateX(Math.sin(a) * .35).translate(Math.cos(a) * r, 0, Math.sin(a) * r))); }
+  for (let k = 0; k < 4; k++) { const a = k * 2.4, h = .2 + (k % 3) * .05, r = k ? .06 : 0; parts.push(nonIdx(new THREE.ConeGeometry(.035, h, 3, 1, true).scale(1, 1, .45).translate(0, h / 2, 0).rotateZ(Math.cos(a) * .35).rotateX(Math.sin(a) * .35).translate(Math.cos(a) * r, 0, Math.sin(a) * r))); }
   return shadeByHeight(merge(parts), .7, 1.08);
 })();
 

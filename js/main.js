@@ -52,7 +52,7 @@ const CAM_LIMIT = { pMin: .28, pMax: 1.35, dMin: 7, dMax: 30 };
 const screenSign = (dx, dz) => Math.sign(dx * Math.cos(cam.yaw) - dz * Math.sin(cam.yaw)) || 1;
 const hemi = new THREE.HemisphereLight(0xeef6ff, 0x8a9670, 1.1); scene.add(hemi);
 const sun = new THREE.DirectionalLight(0xfff3dd, 2.2);
-sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
+sun.castShadow = true; sun.shadow.mapSize.set(1536, 1536);
 Object.assign(sun.shadow.camera, { left: -22, right: 22, top: 22, bottom: -22, near: 1, far: 80 });
 sun.shadow.bias = -.0006; sun.shadow.normalBias = .02;
 scene.add(sun, sun.target);
@@ -320,7 +320,7 @@ async function spawnActors() {
   if(player.chibi){scene.remove(player.chibi.group);player.chibi.dispose();}
   for(const a of G.npcs){scene.remove(a.chibi.group);a.chibi.dispose();}
   atlas?.dispose();playerAtlas?.dispose();
-  atlas = G.atlas = new ChibiAtlas({ size: 960, cell: 192, fps:24 });
+  atlas = G.atlas = new ChibiAtlas({ size: 960, cell: 192, fps:16 });
   playerAtlas = G.playerAtlas = new ChibiAtlas({size:256,cell:256,fps:30});
   const me = NPCS.find(n => n.id === S().char);
   player.chibi = await playerAtlas.create(me.char);

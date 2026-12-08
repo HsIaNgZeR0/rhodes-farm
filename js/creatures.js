@@ -8,7 +8,7 @@ const atlases = [], actors = new Set();
 const inverse = new THREE.Quaternion();
 function worldAtlas() {
   let atlas = atlases.find(a => (a.reserved || 0) - a.free.length < 16);
-  if (!atlas) { atlas = new ChibiAtlas({ path, size: 512, cell: 128, fitBounds: true, fps: 24 }); atlases.push(atlas); }
+  if (!atlas) { atlas = new ChibiAtlas({ path, size: 512, cell: 128, fitBounds: true, fps: 16 }); atlases.push(atlas); }
   return atlas;
 }
 export async function warmCreatures() {
